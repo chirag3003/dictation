@@ -118,3 +118,23 @@ func TestLiveTextInAppIsOffByDefaultAndSettable(t *testing.T) {
 		t.Fatalf("Load = %+v, %v", c, err)
 	}
 }
+
+func TestLLMCleanupIsOffByDefaultWithSmallestModelSelected(t *testing.T) {
+	c := config.Default()
+	if c.CleanupLLM {
+		t.Fatal("cleanup_llm must be off by default")
+	}
+	if c.CleanupModel != "qwen3.5-0.8b-q8_0" {
+		t.Fatalf("cleanup_model = %q", c.CleanupModel)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	for k, v := range map[string]string{"cleanup_llm": "true", "cleanup_model": "gemma-4-e2b", "llama_dir": "/opt/llama"} {
+		if err := config.Set(path, k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := config.Load(path)
+	if err != nil || !c.CleanupLLM || c.CleanupModel != "gemma-4-e2b" || c.LlamaDir != "/opt/llama" {
+		t.Fatalf("Load = %+v, %v", c, err)
+	}
+}

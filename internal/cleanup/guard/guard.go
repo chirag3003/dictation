@@ -1,0 +1,125 @@
+// Package guard runs the optional LLM pass of Cleanup behind a divergence
+// guard (issue #24): the model's output replaces the rules-only text only
+// when it keeps the speaker's wording, adds no unspoken words beyond
+// grammar fixes, and arrives before the context's deadline.
+package guard
+
+import (
+	"context"
+	"strings"
+	"unicode"
+
+	"github.com/chirag3003/dictation/internal/cleanup/eval"
+)
+
+// DefaultMaxDivergence is the share of words the model may change.
+const DefaultMaxDivergence = 0.4
+
+// Model completes a prompt, e.g. eval.ServerCompleter.
+type Model interface {
+	Complete(ctx context.Context, prompt string) (string, error)
+}
+
+// Verdict says why Clean returned what it did.
+type Verdict int
+
+const (
+	Accepted   Verdict = iota // the LLM output is used
+	Diverged                  // too many words changed
+	AddedWords                // words that were not spoken
+	Failed                    // error, empty output or deadline missed
+)
+
+func (v Verdict) String() string {
+	return [...]string{"accepted", "diverged", "added words", "failed"}[v]
+}
+
+// Guard asks Model to clean up rules-only text and guards the answer.
+type Guard struct {
+	Model         Model
+	MaxDivergence float64 // 0 means DefaultMaxDivergence
+}
+
+// Clean returns the LLM's Cleanup of rules, or rules itself when the guard
+// rejects the output. It returns no later than ctx's deadline.
+func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict) {
+	type answer struct {
+		out string
+		err error
+	}
+	ch := make(chan answer, 1)
+	go func() {
+		out, err := g.Model.Complete(ctx, eval.Prompt(rules))
+		ch <- answer{out, err}
+	}()
+	var a answer
+	select {
+	case a = <-ch:
+	case <-ctx.Done():
+		return rules, Failed
+	}
+	out := strings.TrimSpace(a.out)
+	if a.err != nil || out == "" {
+		return rules, Failed
+	}
+	max := g.MaxDivergence
+	if max == 0 {
+		max = DefaultMaxDivergence
+	}
+	if eval.Divergence(rules, out) > max {
+		return rules, Diverged
+	}
+	if added(rules, out) {
+		return rules, AddedWords
+	}
+	return out, Accepted
+}
+
+// grammar words may be added by a grammar fix.
+var grammar = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`a an the and or but to of in on at for with by from
+		is are was were be been being am do does did doesn't don't didn't isn't aren't wasn't
+		weren't has have had hasn't haven't will would shall should can could may might must
+		i me my we us our you your he him his she her it its they them their that which who
+		this these those not no so as if then than there here i'm it's that's`) {
+		grammar[w] = true
+	}
+}
+
+func norm(s string) []string {
+	var out []string
+	for _, w := range strings.Fields(s) {
+		w = strings.ToLower(strings.TrimFunc(w, func(r rune) bool { return unicode.IsPunct(r) && r != '\'' }))
+		w = strings.Trim(w, "'")
+		if w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+func prefix(w string, n int) string {
+	r := []rune(w)
+	if len(r) > n {
+		r = r[:n]
+	}
+	return string(r)
+}
+
+// added reports whether out has a word that is neither spoken (allowing a
+// changed inflection, matched by a shared 4-letter stem) nor a grammar word.
+func added(rules, out string) bool {
+	spoken := map[string]bool{}
+	for _, w := range norm(rules) {
+		spoken[w] = true
+		spoken[prefix(w, 4)] = true
+	}
+	for _, w := range norm(out) {
+		if !spoken[w] && !spoken[prefix(w, 4)] && !grammar[w] {
+			return true
+		}
+	}
+	return false
+}

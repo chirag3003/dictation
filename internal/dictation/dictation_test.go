@@ -1,6 +1,7 @@
 package dictation_test
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -73,5 +74,33 @@ func TestAudioAfterStopIsDropped(t *testing.T) {
 	d.Feed(chunk()) // must not panic or change anything
 	if res.Transcript != "word" {
 		t.Fatalf("Transcript = %q", res.Transcript)
+	}
+}
+
+func TestStopRunsLLMCleanupOnRulesTextWithinDeadline(t *testing.T) {
+	var gotRules string
+	var left time.Duration
+	d := dictation.Begin(&fakeEngine{}, dictation.Options{
+		LLMCleanup: func(ctx context.Context, rules string) string {
+			gotRules = rules
+			dl, ok := ctx.Deadline()
+			if !ok {
+				t.Error("LLM Cleanup has no deadline")
+			}
+			left = time.Until(dl)
+			return "Words, words."
+		},
+	})
+	d.Feed(chunk())
+	d.Feed(chunk())
+	res := d.Stop()
+	if gotRules != "Word word." {
+		t.Fatalf("LLM got %q, want the rules-only text", gotRules)
+	}
+	if res.Text != "Words, words." {
+		t.Fatalf("Text = %q", res.Text)
+	}
+	if left <= 0 || left > dictation.CleanupDeadline {
+		t.Fatalf("deadline %v from now, want within %v of release", left, dictation.CleanupDeadline)
 	}
 }

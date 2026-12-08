@@ -191,6 +191,10 @@ func run() error {
 		log.Printf("test mode: playing %s instead of the mic", *testWAV)
 	}
 
+	llm := &llmCleanup{store: store}
+	llm.set(cfg)
+	defer llm.stop()
+
 	shell := dbusapi.NewShell(conn)
 	// Without the extension, Insertion falls back to the portals.
 	fallback := &portal.Inserter{Conn: conn, Tokens: portal.TokenFile(paths.RemoteDesktopTokenFile())}
@@ -200,6 +204,7 @@ func run() error {
 		TrailingAudio: cfg.TrailingAudio(),
 		WarmMic:       cfg.WarmMic(),
 		TapThreshold:  cfg.TapThreshold(),
+		LLMCleanup:    llm.clean,
 		Finish: func(r dictation.Result) string {
 			histMu.Lock()
 			histOn := hist != nil
@@ -266,6 +271,7 @@ func run() error {
 		srv.SetSounds(c.Sounds)
 		srv.SetLiveTextInApp(c.LiveTextInApp)
 		rightCtrl.set(c.RightCtrl)
+		llm.set(c)
 		if err := setHistory(c.History, c.HistoryRetention()); err != nil {
 			return err
 		}

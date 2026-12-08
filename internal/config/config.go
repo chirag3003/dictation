@@ -51,6 +51,14 @@ type Config struct {
 	// text when the Dictation ends. Off by default: only apps with an
 	// input-method focus show it, and some show it badly.
 	LiveTextInApp bool `toml:"live_text_in_app"`
+	// CleanupLLM turns on the optional LLM pass of Cleanup. Off by default;
+	// rules-only Cleanup always runs.
+	CleanupLLM bool `toml:"cleanup_llm"`
+	// CleanupModel is the catalogue ID of the Cleanup LLM.
+	CleanupModel string `toml:"cleanup_model"`
+	// LlamaDir holds the llama-server-{cuda,vulkan,cpu} builds; empty means
+	// the directory of the dictationd executable.
+	LlamaDir string `toml:"llama_dir"`
 }
 
 // Default returns the built-in settings.
@@ -64,6 +72,7 @@ func Default() Config {
 		History:         true,
 		HistoryDays:     30,
 		Sounds:          true,
+		CleanupModel:    models.CleanupModels()[0].ID,
 	}
 }
 

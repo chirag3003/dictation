@@ -1,6 +1,7 @@
 package dictation
 
 import (
+	"context"
 	"errors"
 	"math"
 	"sync"
@@ -52,6 +53,8 @@ type ServiceOptions struct {
 	// TapThreshold separates a tap of the hotkey (Hands-free) from a hold
 	// (Hold-to-talk). Zero means DefaultTapThreshold.
 	TapThreshold time.Duration
+	// LLMCleanup is passed to every Dictation.
+	LLMCleanup func(ctx context.Context, rules string) string
 }
 
 // DefaultTapThreshold is the default TapThreshold.
@@ -235,6 +238,7 @@ func (s *Service) start(insert bool) error {
 	s.active = Begin(s.engine, Options{
 		TrailingAudio: s.opts.TrailingAudio,
 		OnLiveText:    s.opts.Events.LiveText,
+		LLMCleanup:    s.opts.LLMCleanup,
 	})
 	s.insert = insert
 	s.setState(Listening)

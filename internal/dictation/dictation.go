@@ -3,6 +3,7 @@
 package dictation
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -18,7 +19,15 @@ type Options struct {
 	// TrailingAudio is how long audio is still accepted after Stop, to catch
 	// a word still being spoken.
 	TrailingAudio time.Duration
+	// LLMCleanup, if set, runs the optional LLM pass of Cleanup on the
+	// rules-only text and returns the final text. Its context expires
+	// CleanupDeadline after release; it must return the rules-only text
+	// when it cannot do better in time.
+	LLMCleanup func(ctx context.Context, rules string) string
 }
+
+// CleanupDeadline bounds release to text when the LLM pass runs.
+const CleanupDeadline = 800 * time.Millisecond
 
 // Timings break down where a Dictation's time went.
 type Timings struct {
@@ -159,6 +168,11 @@ func (d *Dictation) Stop() Result {
 
 	t0 = time.Now()
 	clean := cleanup.Rules(text)
+	if d.opts.LLMCleanup != nil && clean != "" {
+		ctx, cancel := context.WithDeadline(context.Background(), release.Add(CleanupDeadline))
+		clean = d.opts.LLMCleanup(ctx, clean)
+		cancel()
+	}
 	cleanTime := time.Since(t0)
 
 	return Result{
