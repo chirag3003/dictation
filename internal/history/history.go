@@ -17,8 +17,8 @@ import (
 type Entry struct {
 	ID              int64
 	Time            time.Time // when the Dictation finished
-	Transcript      string // raw speech-to-text output; empty for entries saved before it was kept
-	Text            string // final text after Cleanup and Formatting
+	Transcript      string    // raw speech-to-text output; empty for entries saved before it was kept
+	Text            string    // final text after Cleanup and Formatting
 	Model           string
 	Latency         time.Duration // release-to-text
 	InsertionMethod string        // commit, paste, clipboard-only, or empty
