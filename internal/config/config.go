@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -85,16 +87,51 @@ func Load(path string) (Config, error) {
 	return c, err
 }
 
-var modelLine = regexp.MustCompile(`^\s*model\s*=`)
-
 // SetModel persists the selected speech model in the config file at path,
 // keeping every other line (and comment) as it is.
 func SetModel(path, id string) error {
+	return Set(path, "model", id)
+}
+
+// Set persists one setting, given by its config key and written as on the
+// command line (true, 5, USB Mic), in the config file at path, keeping
+// every other line (and comment) as it is. Unknown keys and invalid
+// values are refused and leave the file untouched.
+func Set(path, key, value string) error {
+	var f reflect.StructField
+	t := reflect.TypeOf(Config{})
+	for i := range t.NumField() {
+		if t.Field(i).Tag.Get("toml") == key {
+			f = t.Field(i)
+		}
+	}
+	if f.Name == "" {
+		return fmt.Errorf("unknown setting %q", key)
+	}
+	var line string
+	switch f.Type.Kind() {
+	case reflect.String:
+		line = fmt.Sprintf("%s = %q", key, value)
+	case reflect.Bool:
+		v, err := strconv.ParseBool(value)
+		if err != nil {
+			return fmt.Errorf("%s: want true or false, got %q", key, value)
+		}
+		line = fmt.Sprintf("%s = %t", key, v)
+	case reflect.Int:
+		v, err := strconv.Atoi(value)
+		if err != nil || v < 0 {
+			return fmt.Errorf("%s: want a whole number of at least 0, got %q", key, value)
+		}
+		line = fmt.Sprintf("%s = %d", key, v)
+	default:
+		return fmt.Errorf("setting %q cannot be set", key)
+	}
+	keyLine := regexp.MustCompile(`^\s*` + regexp.QuoteMeta(key) + `\s*=`)
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	line := fmt.Sprintf("model = %q", id)
 	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 	if len(b) == 0 {
 		lines = nil
@@ -107,7 +144,7 @@ func SetModel(path, id string) error {
 			insertAt = min(insertAt, i)
 			break
 		}
-		if modelLine.MatchString(l) {
+		if keyLine.MatchString(l) {
 			lines[i] = line
 			done = true
 			break

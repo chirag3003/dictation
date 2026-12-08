@@ -87,14 +87,38 @@ func run() error {
 	}
 	log.Printf("loaded %s in %v, RSS %.0f MB", m.ID, time.Since(t0).Round(time.Millisecond), float64(procstat.RSS())/(1<<20))
 
+	// hist is nil while History is off; the config reloader may swap it.
+	var histMu sync.Mutex
 	var hist *history.Store
-	if cfg.History {
-		hist, err = history.Open(paths.HistoryFile(), cfg.HistoryRetention())
-		if err != nil {
-			return fmt.Errorf("opening history: %w", err)
+	histOn, histRetention := false, time.Duration(0)
+	setHistory := func(on bool, retention time.Duration) error {
+		histMu.Lock()
+		defer histMu.Unlock()
+		if on == histOn && retention == histRetention {
+			return nil
 		}
-		defer hist.Close()
+		var h *history.Store
+		if on {
+			var err error
+			if h, err = history.Open(paths.HistoryFile(), retention); err != nil {
+				return fmt.Errorf("opening history: %w", err)
+			}
+		}
+		if hist != nil {
+			hist.Close()
+		}
+		hist, histOn, histRetention = h, on, retention
+		if h == nil {
+			srv.SetHistory(nil) // a nil *Store would not read as off
+		} else {
+			srv.SetHistory(h)
+		}
+		return nil
 	}
+	if err := setHistory(cfg.History, cfg.HistoryRetention()); err != nil {
+		return err
+	}
+	defer setHistory(false, 0)
 	// targetApps holds the focused app seen at Insertion, by Dictation ID,
 	// until the Dictation is saved to History.
 	var targetMu sync.Mutex
@@ -107,6 +131,7 @@ func run() error {
 		app := targetApps[r.ID]
 		delete(targetApps, r.ID)
 		targetMu.Unlock()
+		histMu.Lock()
 		if hist != nil && r.Transcript != "" {
 			_, err := hist.Add(history.Entry{
 				Time: time.Now(), Text: r.Transcript, Model: r.Model,
@@ -116,6 +141,7 @@ func run() error {
 				log.Printf("saving dictation %d to history: %v", r.ID, err)
 			}
 		}
+		histMu.Unlock()
 		t := r.Timings
 		log.Printf("dictation %d: %d chars, audio %v, release-to-text %v (final decode %v, insert %v via %q), %d buffers",
 			r.ID, len(r.Transcript), r.Audio.Round(time.Millisecond),
@@ -149,7 +175,10 @@ func run() error {
 		WarmMic:       cfg.WarmMic(),
 		TapThreshold:  cfg.TapThreshold(),
 		Finish: func(r dictation.Result) string {
-			if hist != nil {
+			histMu.Lock()
+			histOn := hist != nil
+			histMu.Unlock()
+			if histOn {
 				if a, err := shell.FocusedApp(); err == nil {
 					app := a.ID
 					if app == "" {
@@ -187,9 +216,25 @@ func run() error {
 	})
 	srv.SetSounds(cfg.Sounds)
 	srv.Serve(svc, procstat.RSS)
-	if hist != nil {
-		srv.SetHistory(hist)
-	}
+	srv.SetConfigReloader(func() error {
+		c, err := config.Load(paths.ConfigFile())
+		if err != nil {
+			return err
+		}
+		svc.SetSettings(dictation.Settings{
+			TrailingAudio: c.TrailingAudio(), WarmMic: c.WarmMic(), TapThreshold: c.TapThreshold(),
+		})
+		srv.SetSounds(c.Sounds)
+		if err := setHistory(c.History, c.HistoryRetention()); err != nil {
+			return err
+		}
+		if c.Device != cfg.Device || c.NumThreads != cfg.NumThreads {
+			log.Printf("config reloaded; device and num_threads apply after a restart")
+		} else {
+			log.Printf("config reloaded")
+		}
+		return nil
+	})
 	log.Printf("serving %s on the session bus", dbusapi.BusName)
 
 	sig := make(chan os.Signal, 1)

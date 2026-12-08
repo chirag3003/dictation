@@ -23,6 +23,8 @@ commands:
   dict list           list the personal dictionary
   dict add <phrase> [--boost N]  add or update a word or phrase (streaming models)
   dict rm <phrase>    remove a word or phrase
+  config [show]       show the settings
+  config set <key> <value>  change a setting (a running service applies it)
 `
 
 func main() {
@@ -42,6 +44,8 @@ func main() {
 		err = cmdHistory(os.Args[2:])
 	case "dict":
 		err = cmdDict(os.Args[2:])
+	case "config":
+		err = cmdConfig(os.Args[2:])
 	case "models":
 		err = cmdModels(os.Args[2:])
 	case "-h", "--help", "help":

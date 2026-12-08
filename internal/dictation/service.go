@@ -152,6 +152,27 @@ func (s *Service) SetEngine(e stt.Engine) (stt.Engine, error) {
 	return old, nil
 }
 
+// Settings are the Service options that can change while it runs.
+type Settings struct {
+	TrailingAudio time.Duration
+	WarmMic       time.Duration
+	TapThreshold  time.Duration // zero means DefaultTapThreshold
+}
+
+// SetSettings applies changed settings live. A Dictation already in
+// progress keeps its TrailingAudio; an armed warm-mic timer keeps its
+// deadline.
+func (s *Service) SetSettings(st Settings) {
+	if st.TapThreshold <= 0 {
+		st.TapThreshold = DefaultTapThreshold
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.opts.TrailingAudio = st.TrailingAudio
+	s.opts.WarmMic = st.WarmMic
+	s.opts.TapThreshold = st.TapThreshold
+}
+
 // State returns the current state.
 func (s *Service) State() State {
 	s.mu.Lock()

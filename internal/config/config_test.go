@@ -55,3 +55,38 @@ func TestSetModelPutsTheKeyBeforeAnyTable(t *testing.T) {
 		t.Fatalf("Model = %q, %v", c.Model, err)
 	}
 }
+
+func TestSetWritesTypedValues(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("# keep\nsounds = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"sounds": "false", "warm_mic_seconds": "5", "device": "USB Mic", "history_days": "0"} {
+		if err := config.Set(path, k, v); err != nil {
+			t.Fatalf("Set(%s): %v", k, err)
+		}
+	}
+	c, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Sounds || c.WarmMicSeconds != 5 || c.Device != "USB Mic" || c.HistoryDays != 0 {
+		t.Fatalf("config = %+v", c)
+	}
+	b, _ := os.ReadFile(path)
+	if !strings.Contains(string(b), "# keep") || strings.Count(string(b), "sounds") != 1 {
+		t.Fatalf("file = %q", b)
+	}
+}
+
+func TestSetRejectsUnknownKeysAndBadValues(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	for _, kv := range [][2]string{{"nope", "1"}, {"sounds", "maybe"}, {"warm_mic_seconds", "x"}, {"tap_threshold_ms", "-1"}} {
+		if err := config.Set(path, kv[0], kv[1]); err == nil {
+			t.Errorf("Set(%s, %s) succeeded", kv[0], kv[1])
+		}
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Fatal("file written for invalid settings")
+	}
+}
