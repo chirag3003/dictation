@@ -125,29 +125,46 @@ func run() error {
 		return err
 	}
 	defer setHistory(false, 0)
-	// targetApps holds the focused app seen at Insertion, by Dictation ID,
-	// until the Dictation is saved to History.
+	// targetApps holds the pending focused-app lookup started at Insertion,
+	// by Dictation ID, until the Dictation is saved to History. The lookup
+	// runs concurrently so it neither delays Insertion nor counts toward the
+	// measured latency.
 	var targetMu sync.Mutex
-	targetApps := map[uint64]string{}
+	targetApps := map[uint64]chan string{}
 
 	events := srv.Events()
 	emitFinished := events.Finished
 	events.Finished = func(r dictation.Result) {
 		targetMu.Lock()
-		app := targetApps[r.ID]
+		appCh := targetApps[r.ID]
 		delete(targetApps, r.ID)
 		targetMu.Unlock()
-		histMu.Lock()
-		if hist != nil && r.Transcript != "" {
-			_, err := hist.Add(history.Entry{
-				Time: time.Now(), Text: r.Transcript, Model: r.Model,
-				Latency: r.Timings.ReleaseToText, InsertionMethod: r.InsertionMethod, TargetApp: app,
-			})
-			if err != nil {
-				log.Printf("saving dictation %d to history: %v", r.ID, err)
+		if r.Transcript != "" {
+			now := time.Now()
+			save := func() {
+				app := ""
+				if appCh != nil {
+					app = <-appCh
+				}
+				histMu.Lock()
+				defer histMu.Unlock()
+				if hist == nil {
+					return
+				}
+				_, err := hist.Add(history.Entry{
+					Time: now, Text: r.Transcript, Model: r.Model,
+					Latency: r.Timings.ReleaseToText, InsertionMethod: r.InsertionMethod, TargetApp: app,
+				})
+				if err != nil {
+					log.Printf("saving dictation %d to history: %v", r.ID, err)
+				}
+			}
+			if appCh != nil {
+				go save() // wait for the lookup off the Dictation path
+			} else {
+				save()
 			}
 		}
-		histMu.Unlock()
 		t := r.Timings
 		log.Printf("dictation %d: %d chars, audio %v, release-to-text %v (final decode %v, insert %v via %q), %d buffers",
 			r.ID, len(r.Transcript), r.Audio.Round(time.Millisecond),
@@ -188,15 +205,20 @@ func run() error {
 			histOn := hist != nil
 			histMu.Unlock()
 			if histOn {
-				if a, err := shell.FocusedApp(); err == nil {
-					app := a.ID
-					if app == "" {
-						app = a.WMClass
+				ch := make(chan string, 1)
+				targetMu.Lock()
+				targetApps[r.ID] = ch
+				targetMu.Unlock()
+				go func() {
+					app := ""
+					if a, err := shell.FocusedApp(); err == nil {
+						app = a.ID
+						if app == "" {
+							app = a.WMClass
+						}
 					}
-					targetMu.Lock()
-					targetApps[r.ID] = app
-					targetMu.Unlock()
-				}
+					ch <- app
+				}()
 			}
 			insert := shell.Insert
 			if !shell.Running() {
