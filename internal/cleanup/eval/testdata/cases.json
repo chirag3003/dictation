@@ -1,0 +1,17 @@
+[
+  {"name": "plain", "transcript": "send the report to priya before lunch", "cleanup": "Send the report to Priya before lunch."},
+  {"name": "fillers", "transcript": "um so uh i think we should ship it on friday", "cleanup": "So I think we should ship it on Friday."},
+  {"name": "number-correction", "transcript": "book a table for 2 actually 3 people", "cleanup": "Book a table for 3 people."},
+  {"name": "name-correction", "transcript": "ask Bob I mean Alice to review the doc", "cleanup": "Ask Alice to review the doc."},
+  {"name": "spoken-punctuation", "transcript": "are you free tomorrow question mark", "cleanup": "Are you free tomorrow?"},
+  {"name": "question-no-mark", "transcript": "can you send me the slides from yesterday", "cleanup": "Can you send me the slides from yesterday?"},
+  {"name": "grammar-agreement", "transcript": "the tests is failing on main", "cleanup": "The tests are failing on main."},
+  {"name": "keep-wording", "transcript": "yeah that works for me let's do it", "cleanup": "Yeah, that works for me, let's do it."},
+  {"name": "two-sentences", "transcript": "the build is green i'll merge it after standup", "cleanup": "The build is green. I'll merge it after standup."},
+  {"name": "restart-correction", "transcript": "let's meet on monday no wait tuesday at ten", "cleanup": "Let's meet on Tuesday at ten."},
+  {"name": "list", "transcript": "things to buy eggs milk bread and coffee", "cleanup": "Things to buy: eggs, milk, bread and coffee.", "formatting": "Things to buy:\n- eggs\n- milk\n- bread\n- coffee"},
+  {"name": "numbered-steps", "transcript": "first pull the latest main second run the migrations third restart the service", "cleanup": "First, pull the latest main. Second, run the migrations. Third, restart the service.", "formatting": "1. Pull the latest main.\n2. Run the migrations.\n3. Restart the service."},
+  {"name": "no-list-in-prose", "transcript": "i went to the shop and bought eggs and milk", "cleanup": "I went to the shop and bought eggs and milk."},
+  {"name": "technical-terms", "transcript": "bump the go version in go dot mod and rerun go vet", "cleanup": "Bump the Go version in go.mod and rerun go vet."},
+  {"name": "short", "transcript": "thanks", "cleanup": "Thanks."}
+]

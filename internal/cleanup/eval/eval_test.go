@@ -1,0 +1,76 @@
+package eval_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chirag3003/dictation/internal/cleanup/eval"
+)
+
+func TestDivergenceIsWordEditDistanceOverLength(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want float64
+	}{
+		{"send it to Bob.", "Send it to Bob", 0},
+		{"one two three four", "one two three five", 0.25},
+		{"one two", "", 1},
+	}
+	for _, c := range cases {
+		if got := eval.Divergence(c.a, c.b); got != c.want {
+			t.Errorf("Divergence(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+type stub struct {
+	out   map[string]string
+	clock *time.Time
+}
+
+func (s stub) Complete(_ context.Context, prompt string) (string, error) {
+	*s.clock = s.clock.Add(100 * time.Millisecond)
+	for in, out := range s.out {
+		if strings.Contains(prompt, in) {
+			return out, nil
+		}
+	}
+	return "", errors.New("no answer")
+}
+
+func TestRunScoresAccuracyDivergenceAndLatency(t *testing.T) {
+	cases := []eval.Case{
+		{Name: "exact", Transcript: "um send it to bob", Cleanup: "Send it to bob."},
+		{Name: "rephrased", Transcript: "call me tomorrow", Cleanup: "Call me tomorrow."},
+		{Name: "list", Transcript: "buy eggs milk", Cleanup: "Buy eggs, milk.", Formatting: "Buy:\n- eggs\n- milk"},
+		{Name: "error", Transcript: "nothing here", Cleanup: "Nothing here."},
+	}
+	now := time.Unix(0, 0)
+	s := stub{clock: &now, out: map[string]string{
+		"Input: Send it to bob.":   "Send it to bob.",
+		"Input: Call me tomorrow.": "Phone me later today.",
+		"Input: Buy eggs milk.":    "Buy:\n- eggs\n- milk",
+	}}
+	r := eval.Runner{Now: func() time.Time { return now }, Threshold: 0.5}
+	got := r.Run(context.Background(), "m1", s, cases)
+
+	if got.Model != "m1" || got.Cases != 4 || got.Correct != 2 || got.Errors != 1 {
+		t.Fatalf("got %+v", got)
+	}
+	if got.Accuracy != 0.5 {
+		t.Errorf("Accuracy = %v, want 0.5", got.Accuracy)
+	}
+	// "call me tomorrow" -> "phone me later today": 3 of 3 words changed.
+	if got.FellBack != 1 {
+		t.Errorf("FellBack = %d, want 1 (only the rephrased case passes 0.5)", got.FellBack)
+	}
+	if got.MaxDivergence != 1 {
+		t.Errorf("MaxDivergence = %v, want 1", got.MaxDivergence)
+	}
+	if got.P50 != 100*time.Millisecond {
+		t.Errorf("P50 = %v, want 100ms", got.P50)
+	}
+}

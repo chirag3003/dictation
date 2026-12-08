@@ -1,0 +1,63 @@
+package eval
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+)
+
+// ServerCompleter asks a llama-server child through its OpenAI-compatible
+// chat endpoint, greedily (temperature 0) so runs are repeatable.
+type ServerCompleter struct {
+	URL       func(context.Context) (string, error) // e.g. Supervisor.Ensure
+	MaxTokens int                                   // default 512
+	Client    *http.Client                          // nil means http.DefaultClient
+}
+
+func (s ServerCompleter) Complete(ctx context.Context, prompt string) (string, error) {
+	base, err := s.URL(ctx)
+	if err != nil {
+		return "", err
+	}
+	maxTok := s.MaxTokens
+	if maxTok == 0 {
+		maxTok = 512
+	}
+	body, _ := json.Marshal(map[string]any{
+		"messages":    []map[string]string{{"role": "user", "content": prompt}},
+		"temperature": 0,
+		"max_tokens":  maxTok,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := s.Client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("eval: llama-server: %s", resp.Status)
+	}
+	var out struct {
+		Choices []struct {
+			Message struct{ Content string } `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", err
+	}
+	if len(out.Choices) == 0 {
+		return "", fmt.Errorf("eval: llama-server returned no choices")
+	}
+	return strings.TrimSpace(out.Choices[0].Message.Content), nil
+}

@@ -9,7 +9,7 @@ EXT_DIR     ?= $(HOME)/.local/share/gnome-shell/extensions/$(EXT_UUID)
 # (libgtk-3-dev, libwebkit2gtk-4.1-dev).
 HUB_TAGS := gtk3
 
-.PHONY: build hub test e2e vet install install-extension uninstall clean deb
+.PHONY: build hub test e2e eval vet install install-extension uninstall clean deb
 
 build:
 	go build -o bin/dictation ./cmd/dictation
@@ -31,6 +31,15 @@ e2e: build
 	@fails=0; for t in $(E2E_TESTS); do echo "== $$t"; \
 	  systemd-run --user --scope --quiet -p MemoryMax=$(E2E_MEMORY_MAX) -p MemorySwapMax=0 \
 	    dbus-run-session -- test/e2e/harness.sh test/e2e/$$t.sh || fails=1; done; exit $$fails
+
+# Cleanup evaluation (issue #23): scores each installed Cleanup model on the
+# bundled test set and prints a per-model report. Loads real models, so it
+# never runs as part of `make test`. Example:
+#   make eval LLAMA_DIR=/path/to/llama-server-builds EVAL_ARGS="-pull"
+LLAMA_DIR ?=
+EVAL_ARGS ?=
+eval:
+	go run -tags eval ./cmd/cleanup-eval -llama-dir "$(LLAMA_DIR)" $(EVAL_ARGS)
 
 vet:
 	go vet ./...
