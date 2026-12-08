@@ -29,6 +29,10 @@ type Model struct {
 	Size   int64  // download size in bytes, for display only
 	Dir    string // top-level directory inside the archive; the install directory
 	File   string // for single-file models, the file name under Dir
+
+	// Cleanup models only (Kind == KindCleanupLLM).
+	VRAM  int64 // estimated GPU memory in bytes when loaded by llama-server
+	OptIn bool  // over the 3 GB default budget (ADR 0002); never a default
 }
 
 // Progress is called as bytes arrive. total is -1 when unknown.

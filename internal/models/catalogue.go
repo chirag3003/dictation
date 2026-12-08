@@ -72,6 +72,7 @@ var Catalogue = []Model{
 		Dir:    "sherpa-onnx-moonshine-base-en-quantized-2026-02-27",
 	},
 	SileroVAD,
+	qwen35_08B, qwen35_2B, gemma4E2B, qwen35_4B, qwen35_9B,
 }
 
 // SpeechModels lists the catalogue models that can be selected for
@@ -79,7 +80,7 @@ var Catalogue = []Model{
 func SpeechModels() []Model {
 	var out []Model
 	for _, m := range Catalogue {
-		if m.Kind != KindVAD {
+		if m.Kind != KindVAD && m.Kind != KindCleanupLLM {
 			out = append(out, m)
 		}
 	}
@@ -94,4 +95,66 @@ func Lookup(id string) (Model, bool) {
 		}
 	}
 	return Model{}, false
+}
+
+// KindCleanupLLM marks a GGUF model served by the llama-server child for the
+// Cleanup LLM pass (ADR 0005).
+const KindCleanupLLM = "cleanup-llm"
+
+// CleanupVRAMBudget is the GPU memory the default Cleanup model must fit in
+// (ADR 0002). Larger models are opt-in.
+const CleanupVRAMBudget = 3 << 30
+
+const hf = "https://huggingface.co/"
+
+// VRAM figures are estimates, not yet measured on hardware: weights plus
+// about 350 MB of KV cache (2k context) and compute buffers, excluding the
+// CUDA context itself. Gemma 4 E2B's per-layer embeddings stay in host RAM.
+var (
+	qwen35_08B = Model{
+		ID: "qwen3.5-0.8b-q8_0", Name: "Qwen3.5 0.8B (Q8_0)", Kind: KindCleanupLLM,
+		URL:    hf + "unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q8_0.gguf",
+		SHA256: "0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c",
+		Size:   811843840, Dir: "qwen3.5-0.8b-q8_0", File: "Qwen3.5-0.8B-Q8_0.gguf",
+		VRAM: 1150 << 20,
+	}
+	qwen35_2B = Model{
+		ID: "qwen3.5-2b-q4_k_m", Name: "Qwen3.5 2B (Q4_K_M)", Kind: KindCleanupLLM,
+		URL:    hf + "unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf",
+		SHA256: "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+		Size:   1280835840, Dir: "qwen3.5-2b-q4_k_m", File: "Qwen3.5-2B-Q4_K_M.gguf",
+		VRAM: 1600 << 20,
+	}
+	gemma4E2B = Model{
+		ID: "gemma-4-e2b-it-q4_k_m", Name: "Gemma 4 E2B (Q4_K_M)", Kind: KindCleanupLLM,
+		URL:    hf + "unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf",
+		SHA256: "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
+		Size:   3106738272, Dir: "gemma-4-e2b-it-q4_k_m", File: "gemma-4-E2B-it-Q4_K_M.gguf",
+		VRAM: 2300 << 20,
+	}
+	qwen35_4B = Model{
+		ID: "qwen3.5-4b-q4_k_m", Name: "Qwen3.5 4B (Q4_K_M)", Kind: KindCleanupLLM,
+		URL:    hf + "unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+		SHA256: "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+		Size:   2740937888, Dir: "qwen3.5-4b-q4_k_m", File: "Qwen3.5-4B-Q4_K_M.gguf",
+		VRAM: 2950 << 20,
+	}
+	qwen35_9B = Model{
+		ID: "qwen3.5-9b-q4_k_m", Name: "Qwen3.5 9B (Q4_K_M, opt-in, over budget)", Kind: KindCleanupLLM,
+		URL:    hf + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
+		SHA256: "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+		Size:   5680522464, Dir: "qwen3.5-9b-q4_k_m", File: "Qwen3.5-9B-Q4_K_M.gguf",
+		VRAM: 5800 << 20, OptIn: true,
+	}
+)
+
+// CleanupModels lists the Cleanup LLMs, smallest first.
+func CleanupModels() []Model {
+	var out []Model
+	for _, m := range Catalogue {
+		if m.Kind == KindCleanupLLM {
+			out = append(out, m)
+		}
+	}
+	return out
 }

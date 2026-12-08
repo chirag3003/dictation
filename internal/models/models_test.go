@@ -160,3 +160,27 @@ func sha256Hex(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }
+
+func TestCleanupModelsListGGUFsWithVRAMAndBudget(t *testing.T) {
+	cm := models.CleanupModels()
+	if len(cm) != 5 {
+		t.Fatalf("CleanupModels = %d, want 5", len(cm))
+	}
+	for _, m := range cm {
+		if m.Kind != models.KindCleanupLLM || m.File == "" || m.VRAM <= 0 {
+			t.Errorf("%s: bad cleanup entry %+v", m.ID, m)
+		}
+		overBudget := m.VRAM > models.CleanupVRAMBudget
+		if overBudget != m.OptIn {
+			t.Errorf("%s: VRAM %d vs 3 GB budget but OptIn=%v", m.ID, m.VRAM, m.OptIn)
+		}
+	}
+	if !cm[len(cm)-1].OptIn || cm[0].OptIn {
+		t.Errorf("want smallest first and Qwen3.5 9B last as opt-in")
+	}
+	for _, m := range models.SpeechModels() {
+		if m.Kind == models.KindCleanupLLM {
+			t.Errorf("SpeechModels lists cleanup model %s", m.ID)
+		}
+	}
+}
