@@ -10,9 +10,9 @@ import (
 const usage = `usage: dictation <command> [args]
 
 commands:
-  listen              run a Dictation through the service: print Live text, then the Transcript
+  listen              run a Dictation through the service: print Live text, then the Transcript (not inserted)
   listen --local      load the model in this process; prints per-step timings (add --wav FILE)
-  start|stop|cancel   control a Dictation in the service
+  start|stop|cancel   control a Dictation in the service (inserted into the focused app)
   stats               show the service's memory, model and recent latencies
   models list         list known models and whether they are installed
   models pull [id]    download a model (the only network access the app makes)

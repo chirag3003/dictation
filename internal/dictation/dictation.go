@@ -3,7 +3,6 @@
 package dictation
 
 import (
-	"math"
 	"sync"
 	"time"
 
@@ -111,7 +110,7 @@ func (d *Dictation) decodeLoop() {
 			d.stream.Accept(buf)
 			d.chunks = append(d.chunks, time.Since(t0))
 			d.samples += len(buf)
-			if p := d.stream.Partial(); p != last {
+			if p := d.stream.LiveText(); p != last {
 				last = p
 				if d.opts.OnLiveText != nil {
 					d.opts.OnLiveText(p)
@@ -170,15 +169,4 @@ func (d *Dictation) Cancel() {
 	d.close(true)
 	<-d.done
 	d.stream.Close()
-}
-
-func rms(samples []float32) float64 {
-	if len(samples) == 0 {
-		return 0
-	}
-	var sum float64
-	for _, v := range samples {
-		sum += float64(v) * float64(v)
-	}
-	return math.Sqrt(sum / float64(len(samples)))
 }

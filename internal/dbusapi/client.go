@@ -43,8 +43,8 @@ func fromDBus(err error) error {
 	return err
 }
 
-// Start begins a Hold-to-talk Dictation.
-func (c *Client) Start() error { return fromDBus(c.call("Start", "hold").Err) }
+// Start begins a Dictation in ModeHold or ModeListen.
+func (c *Client) Start(mode string) error { return fromDBus(c.call("Start", mode).Err) }
 
 // Stop ends the current Dictation; the result arrives as a Finished event.
 func (c *Client) Stop() error { return fromDBus(c.call("Stop").Err) }

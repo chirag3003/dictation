@@ -47,7 +47,7 @@ func cmdClient(name string) error {
 	}
 	switch name {
 	case "start":
-		err = c.Start()
+		err = c.Start(dbusapi.ModeHold)
 	case "stop":
 		err = c.Stop()
 	case "cancel":
@@ -74,7 +74,7 @@ func listenService() error {
 	}
 	defer unsubscribe()
 
-	if err := c.Start(); err != nil {
+	if err := c.Start(dbusapi.ModeListen); err != nil {
 		return serviceErr(err)
 	}
 	fmt.Fprintln(os.Stderr, "listening; press Enter (or Ctrl+C) to stop")

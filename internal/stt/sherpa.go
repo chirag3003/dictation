@@ -82,7 +82,7 @@ func (s *sherpaStream) Accept(samples []float32) {
 	}
 }
 
-func (s *sherpaStream) Partial() string {
+func (s *sherpaStream) LiveText() string {
 	return strings.TrimSpace(s.rec.GetResult(s.s).Text)
 }
 
@@ -93,7 +93,7 @@ func (s *sherpaStream) Finish() string {
 	for s.rec.IsReady(s.s) {
 		s.rec.Decode(s.s)
 	}
-	return s.Partial()
+	return s.LiveText()
 }
 
 func (s *sherpaStream) Close() { sherpa.DeleteOnlineStream(s.s) }

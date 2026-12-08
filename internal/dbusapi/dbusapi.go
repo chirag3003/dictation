@@ -22,6 +22,10 @@ const (
 	Path      = dbus.ObjectPath("/io/github/chirag3003/Dictation")
 	Interface = "io.github.chirag3003.Dictation1"
 
+	// Start modes.
+	ModeHold   = "hold"   // Hold-to-talk: insert the text when done
+	ModeListen = "listen" // only report the text (the CLI's listen)
+
 	errNotListening = Interface + ".Error.NotListening"
 	errFailed       = Interface + ".Error.Failed"
 	errNotReady     = Interface + ".Error.NotReady"
@@ -29,7 +33,7 @@ const (
 
 // Backend is what the server exposes: in practice a *dictation.Service.
 type Backend interface {
-	Start() error
+	Start(insert bool) error
 	Stop() error
 	Cancel()
 	State() dictation.State
@@ -140,14 +144,20 @@ func toDBus(err error) *dbus.Error {
 	}
 }
 
-// Start begins a Dictation. mode is "hold" or "hands-free"; both behave the
-// same until Hands-free is implemented.
+// Start begins a Dictation. In ModeHold the text is inserted into the
+// focused app when it finishes; in ModeListen it is only reported.
 func (m methods) Start(mode string) *dbus.Error {
 	b, derr := m.backend()
 	if derr != nil {
 		return derr
 	}
-	return toDBus(b.Start())
+	switch mode {
+	case ModeHold:
+		return toDBus(b.Start(true))
+	case ModeListen:
+		return toDBus(b.Start(false))
+	}
+	return dbus.NewError(errFailed, []any{fmt.Sprintf("unknown mode %q", mode)})
 }
 
 // HotkeyDown is the extension forwarding a hotkey press. For now a press
@@ -158,7 +168,7 @@ func (m methods) HotkeyDown() *dbus.Error {
 	if derr != nil {
 		return derr
 	}
-	return toDBus(b.Start())
+	return toDBus(b.Start(true))
 }
 
 // HotkeyUp is the extension forwarding a hotkey release, which ends a

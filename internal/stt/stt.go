@@ -20,8 +20,8 @@ type Engine interface {
 type Stream interface {
 	// Accept pushes audio and decodes every chunk that is ready.
 	Accept(samples []float32)
-	// Partial is the Live text so far.
-	Partial() string
+	// LiveText is the Live text so far.
+	LiveText() string
 	// Finish marks the end of input, decodes what remains and returns the
 	// Transcript.
 	Finish() string

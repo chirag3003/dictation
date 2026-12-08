@@ -25,7 +25,7 @@ func TestServiceRunsADictationFromStartToFinished(t *testing.T) {
 	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
 	defer svc.Close()
 
-	if err := svc.Start(); err != nil {
+	if err := svc.Start(true); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	if svc.State() != dictation.Listening {
@@ -58,13 +58,13 @@ func TestMicStaysWarmBetweenDictationsThenCloses(t *testing.T) {
 	})
 	defer svc.Close()
 
-	svc.Start()
+	svc.Start(true)
 	svc.Stop()
 	waitFinished(t, rec)
 	if !mic.isOpen() {
 		t.Fatal("mic closed right after the Dictation, want it warm")
 	}
-	svc.Start() // within the warm window: reuses the open mic
+	svc.Start(true) // within the warm window: reuses the open mic
 	svc.Stop()
 	waitFinished(t, rec)
 	if n := mic.openCount(); n != 1 {
@@ -81,7 +81,7 @@ func TestCancelDiscardsTheDictation(t *testing.T) {
 	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
 	defer svc.Close()
 
-	svc.Start()
+	svc.Start(true)
 	mic.speak(chunk())
 	svc.Cancel()
 
@@ -103,7 +103,7 @@ func TestStartReportsMicFailure(t *testing.T) {
 	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
 	defer svc.Close()
 
-	if err := svc.Start(); err == nil {
+	if err := svc.Start(true); err == nil {
 		t.Fatal("Start succeeded without a mic")
 	}
 	if svc.State() != dictation.Idle {
@@ -121,7 +121,7 @@ func TestLevelIsRateLimited(t *testing.T) {
 	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
 	defer svc.Close()
 
-	svc.Start()
+	svc.Start(true)
 	// 100 audio buffers over ~200 ms: at ~30 Hz that is about 6 levels.
 	for i := 0; i < 100; i++ {
 		mic.speak(make([]float32, 32))
@@ -141,7 +141,7 @@ func TestStatsRecordRecentLatencies(t *testing.T) {
 	defer svc.Close()
 
 	for i := 0; i < 3; i++ {
-		svc.Start()
+		svc.Start(true)
 		svc.Stop()
 		res := waitFinished(t, rec)
 		if res.ID != uint64(i+1) {
@@ -170,7 +170,7 @@ func TestFinishedDictationIsInsertedBeforeBeingReported(t *testing.T) {
 	})
 	defer svc.Close()
 
-	svc.Start()
+	svc.Start(true)
 	mic.speak(chunk())
 	svc.Stop()
 	res := waitFinished(t, rec)
@@ -199,10 +199,46 @@ func TestEmptyTranscriptIsNotInserted(t *testing.T) {
 	})
 	defer svc.Close()
 
-	svc.Start()
+	svc.Start(true)
 	svc.Stop() // no speech
 	res := waitFinished(t, rec)
 	if called || res.InsertionMethod != "" {
 		t.Fatalf("empty Transcript was inserted (method %q)", res.InsertionMethod)
+	}
+}
+
+func TestDictationStartedWithoutInsertionIsOnlyReported(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	called := false
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{
+		Events: rec.events(),
+		Finish: func(dictation.Result) string { called = true; return "commit" },
+	})
+	defer svc.Close()
+
+	svc.Start(false)
+	mic.speak(chunk())
+	svc.Stop()
+	res := waitFinished(t, rec)
+	if called || res.InsertionMethod != "" || res.Transcript != "word" {
+		t.Fatalf("got %+v, inserted=%v; want Transcript reported but not inserted", res, called)
+	}
+}
+
+func TestCloseWaitsForAFinishingDictation(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{
+		Events:        rec.events(),
+		TrailingAudio: 50 * time.Millisecond,
+	})
+	svc.Start(true)
+	mic.speak(chunk())
+	svc.Stop()
+	svc.Close() // the engine is freed after this returns, so nothing may still use it
+
+	select {
+	case <-rec.finished:
+	default:
+		t.Fatal("Close returned before the finishing Dictation completed")
 	}
 }

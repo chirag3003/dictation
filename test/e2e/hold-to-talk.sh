@@ -22,9 +22,9 @@ DPID=$!
 for i in $(seq 300); do grep -q serving $W/dictationd.log && break; sleep 0.2; done
 
 # GTK 4 text field, both release orders.
-gjs "$T/typing.js" $W/out.txt > /dev/null 2>&1 &
+gjs "$T/insertion-target.js" $W/out.txt > /dev/null 2>&1 &
 TPID=$!
-wait_focus typing-target
+wait_focus insertion-target
 hold 7.2 z; sleep 1.5
 check "GTK field, Z released first" "$(cat $W/out.txt)" "$TEXT0"
 hold 7.2 Super; sleep 1.5
@@ -42,6 +42,10 @@ if command -v gnome-text-editor >/dev/null; then
   check "GNOME Text Editor" "$(cat $W/gte.txt)" "$TEXT0"
   kill $GPID
 fi
+# A quick tap must not leave the service listening (release overtaking
+# press would).
+for i in 1 2 3 4 5; do hold 0.01 z; done; sleep 1
+check "quick taps leave the service idle" "$(gdbus call --session --dest io.github.chirag3003.Dictation --object-path /io/github/chirag3003/Dictation --method io.github.chirag3003.Dictation1.GetState)" "('idle',)"
 kill $DPID
 
 echo; grep -h "Dictation: inserted" $W/shell.log | sed 's/.*Dictation: /extension: /'

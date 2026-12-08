@@ -2,6 +2,7 @@ package dictation
 
 import (
 	"errors"
+	"math"
 	"sync"
 	"time"
 
@@ -71,13 +72,16 @@ type Service struct {
 	mu        sync.Mutex
 	state     State
 	active    *Dictation
-	finishing map[*Dictation]bool
+	insert    bool                // whether the active Dictation is inserted
+	finishing map[*Dictation]bool // Dictations decoding their last audio
 	micOpen   bool
 	warm      *time.Timer
+	warmGen   uint64 // bumped to invalidate a warm timer that already fired
 	lastLevel time.Time
 	nextID    uint64
 	latencies []time.Duration
 	closed    bool
+	wg        sync.WaitGroup // finishing goroutines
 }
 
 // NewService creates a service around a loaded engine.
@@ -125,9 +129,10 @@ func (s *Service) emitError(code, msg string) {
 	}
 }
 
-// Start begins a Dictation, opening the mic if it is not already warm.
+// Start begins a Dictation, opening the mic if it is not already warm. With
+// insert false the text is only reported, not inserted (e.g. for the CLI).
 // Starting while already listening does nothing.
-func (s *Service) Start() error {
+func (s *Service) Start(insert bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -136,10 +141,7 @@ func (s *Service) Start() error {
 	if s.active != nil {
 		return nil
 	}
-	if s.warm != nil {
-		s.warm.Stop()
-		s.warm = nil
-	}
+	s.stopWarmTimer()
 	if !s.micOpen {
 		if err := s.mic.Open(s.onAudio); err != nil {
 			s.emitError(ErrMic, err.Error())
@@ -151,6 +153,7 @@ func (s *Service) Start() error {
 		TrailingAudio: s.opts.TrailingAudio,
 		OnLiveText:    s.opts.Events.LiveText,
 	})
+	s.insert = insert
 	s.setState(Listening)
 	return nil
 }
@@ -165,20 +168,22 @@ func (s *Service) Stop() error {
 		return ErrNotListening
 	}
 	s.active = nil
-	s.finishing[d] = true
+	s.finishing[d] = s.insert
 	s.setState(Finishing)
+	s.wg.Add(1)
 	go s.finish(d)
 	return nil
 }
 
 func (s *Service) finish(d *Dictation) {
+	defer s.wg.Done()
 	res := d.Stop()
 
 	s.mu.Lock()
 	s.nextID++
 	res.ID = s.nextID
 	insert := s.opts.Finish
-	if res.Transcript == "" {
+	if res.Transcript == "" || !s.finishing[d] {
 		insert = nil
 	}
 	if insert != nil && s.active == nil {
@@ -232,51 +237,83 @@ func (s *Service) settle() {
 		return
 	}
 	s.setState(Idle)
-	if s.micOpen && s.warm == nil {
-		s.warm = time.AfterFunc(s.opts.WarmMic, s.coolDown)
+	if s.micOpen && s.warm == nil && !s.closed {
+		gen := s.warmGen
+		s.warm = time.AfterFunc(s.opts.WarmMic, func() { s.coolDown(gen) })
 	}
 }
 
-func (s *Service) coolDown() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.warm = nil
-	if s.active == nil && len(s.finishing) == 0 && s.micOpen {
-		s.mic.Close()
-		s.micOpen = false
+// stopWarmTimer cancels the warm-mic timer, including one that has already
+// fired but not yet taken the lock. Called with s.mu held.
+func (s *Service) stopWarmTimer() {
+	s.warmGen++
+	if s.warm != nil {
+		s.warm.Stop()
+		s.warm = nil
 	}
+}
+
+func (s *Service) coolDown(gen uint64) {
+	s.mu.Lock()
+	if gen != s.warmGen || s.active != nil || len(s.finishing) > 0 || !s.micOpen {
+		s.mu.Unlock()
+		return
+	}
+	s.warm = nil
+	s.micOpen = false
+	s.mu.Unlock()
+	// Outside the lock: closing waits for the audio thread, which may be
+	// waiting for the lock in onAudio.
+	s.mic.Close()
 }
 
 // onAudio routes captured audio to the Dictations that still accept it.
 func (s *Service) onAudio(samples []float32) {
+	level := -1.0
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.active != nil {
 		s.active.Feed(samples)
-		if f := s.opts.Events.Level; f != nil {
-			if now := time.Now(); now.Sub(s.lastLevel) >= levelInterval {
-				s.lastLevel = now
-				f(rms(samples))
-			}
+		if now := time.Now(); now.Sub(s.lastLevel) >= levelInterval {
+			s.lastLevel = now
+			level = rms(samples)
 		}
 	}
 	for d := range s.finishing {
 		d.Feed(samples) // dropped once its trailing window has passed
 	}
+	s.mu.Unlock()
+	// Outside the lock, so a slow bus never stalls capture of other calls.
+	if f := s.opts.Events.Level; f != nil && level >= 0 {
+		f(level)
+	}
 }
 
-// Close cancels any Dictation and closes the mic.
+// Close cancels the active Dictation, waits for finishing ones and closes
+// the mic. The engine may be freed once it returns.
 func (s *Service) Close() {
-	s.Cancel()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.closed = true
-	if s.warm != nil {
-		s.warm.Stop()
-		s.warm = nil
-	}
-	if s.micOpen {
+	s.mu.Unlock()
+	s.Cancel()
+	s.wg.Wait()
+
+	s.mu.Lock()
+	s.stopWarmTimer()
+	open := s.micOpen
+	s.micOpen = false
+	s.mu.Unlock()
+	if open {
 		s.mic.Close()
-		s.micOpen = false
 	}
+}
+
+func rms(samples []float32) float64 {
+	if len(samples) == 0 {
+		return 0
+	}
+	var sum float64
+	for _, v := range samples {
+		sum += float64(v) * float64(v)
+	}
+	return math.Sqrt(sum / float64(len(samples)))
 }

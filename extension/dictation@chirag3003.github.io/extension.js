@@ -62,6 +62,7 @@ export default class DictationExtension extends Extension {
         this._held = false;
         this._pollId = 0;
         this._serviceWarned = false;
+        this._queue = Promise.resolve();
 
         Main.wm.addKeybinding(HOTKEY_KEY, this._settings,
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT | Meta.KeyBindingFlags.TRIGGER_RELEASE,
@@ -133,21 +134,27 @@ export default class DictationExtension extends Extension {
         }
     }
 
+    // Calls go out one at a time: D-Bus does not keep the order of calls
+    // the service handles concurrently, and a release must never overtake
+    // its press.
     _callService(method) {
-        Gio.DBus.session.call(SERVICE_NAME, SERVICE_PATH, SERVICE_IFACE, method,
-            null, null, Gio.DBusCallFlags.NONE, CALL_TIMEOUT_MS, null,
-            (conn, res) => {
-                try {
-                    conn.call_finish(res);
-                    this._serviceWarned = false;
-                } catch (e) {
-                    // The service is down or still loading: nothing to show
-                    // yet (the Overlay will report it), so log once.
-                    if (!this._serviceWarned)
-                        console.warn(`Dictation: ${method} failed: ${e.message}`);
-                    this._serviceWarned = true;
-                }
-            });
+        this._queue = (this._queue ?? Promise.resolve()).then(() => new Promise(resolve => {
+            Gio.DBus.session.call(SERVICE_NAME, SERVICE_PATH, SERVICE_IFACE, method,
+                null, null, Gio.DBusCallFlags.NONE, CALL_TIMEOUT_MS, null,
+                (conn, res) => {
+                    try {
+                        conn.call_finish(res);
+                        this._serviceWarned = false;
+                    } catch (e) {
+                        // The service is down or still loading: nothing to
+                        // show yet (the Overlay will report it), so log once.
+                        if (!this._serviceWarned)
+                            console.warn(`Dictation: ${method} failed: ${e.message}`);
+                        this._serviceWarned = true;
+                    }
+                    resolve();
+                });
+        }));
     }
 
     // Shell1.Insert, called by the service with the final text.

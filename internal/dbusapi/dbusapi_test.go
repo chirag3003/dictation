@@ -30,8 +30,14 @@ func TestClientMethodsReachTheService(t *testing.T) {
 	b := &fakeBackend{state: dictation.Listening}
 	_, c := serve(t, b)
 
-	if err := c.Start(); err != nil {
+	if err := c.Start(dbusapi.ModeHold); err != nil {
 		t.Fatalf("Start: %v", err)
+	}
+	if err := c.Start(dbusapi.ModeListen); err != nil {
+		t.Fatalf("Start listen: %v", err)
+	}
+	if err := c.Start("bogus"); err == nil {
+		t.Fatal("Start with an unknown mode succeeded")
 	}
 	if err := c.Stop(); !errors.Is(err, dbusapi.ErrNotListening) {
 		t.Fatalf("Stop = %v, want ErrNotListening passed through", err)
@@ -39,7 +45,7 @@ func TestClientMethodsReachTheService(t *testing.T) {
 	if err := c.Cancel(); err != nil {
 		t.Fatalf("Cancel: %v", err)
 	}
-	if got := b.callLog(); !slices.Equal(got, []string{"start", "stop", "cancel"}) {
+	if got := b.callLog(); !slices.Equal(got, []string{"start", "start-no-insert", "stop", "cancel"}) {
 		t.Fatalf("calls = %v", got)
 	}
 	st, err := c.State()

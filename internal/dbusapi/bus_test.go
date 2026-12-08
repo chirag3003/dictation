@@ -45,7 +45,7 @@ func connect(t *testing.T, addr string) *dbus.Conn {
 // fakeBackend records the calls the D-Bus server makes.
 type fakeBackend struct {
 	mu    sync.Mutex
-	calls []string
+	calls []string // "start", "start-no-insert", "stop", "cancel"
 	state dictation.State
 }
 
@@ -54,7 +54,14 @@ func (b *fakeBackend) record(c string) {
 	b.calls = append(b.calls, c)
 	b.mu.Unlock()
 }
-func (b *fakeBackend) Start() error { b.record("start"); return nil }
+func (b *fakeBackend) Start(insert bool) error {
+	if insert {
+		b.record("start")
+	} else {
+		b.record("start-no-insert")
+	}
+	return nil
+}
 func (b *fakeBackend) Stop() error {
 	b.record("stop")
 	return dictation.ErrNotListening

@@ -30,7 +30,7 @@ type fakeStream struct {
 }
 
 func (s *fakeStream) Accept(samples []float32) { s.samples += len(samples) }
-func (s *fakeStream) Partial() string          { return words(s.samples / 1600) }
+func (s *fakeStream) LiveText() string          { return words(s.samples / 1600) }
 func (s *fakeStream) Finish() string           { return words((s.samples + 1599) / 1600) }
 func (s *fakeStream) Close()                   { s.closed = true }
 
