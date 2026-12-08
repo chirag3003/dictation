@@ -17,6 +17,7 @@ import (
 	"github.com/chirag3003/dictation/internal/audio"
 	"github.com/chirag3003/dictation/internal/config"
 	"github.com/chirag3003/dictation/internal/dbusapi"
+	"github.com/chirag3003/dictation/internal/desktop/portal"
 	"github.com/chirag3003/dictation/internal/dictation"
 	"github.com/chirag3003/dictation/internal/dictionary"
 	"github.com/chirag3003/dictation/internal/history"
@@ -70,6 +71,10 @@ func run() error {
 		return err
 	}
 	defer conn.Close()
+	// Portals need the app id registered before any other portal call.
+	if err := portal.Register(conn, portal.AppID); err != nil {
+		log.Printf("portal registry: %v (fallback without the extension may not work)", err)
+	}
 	srv, err := dbusapi.NewServer(conn)
 	if err != nil {
 		return err
@@ -169,6 +174,9 @@ func run() error {
 	}
 
 	shell := dbusapi.NewShell(conn)
+	// Without the extension, Insertion falls back to the portals.
+	fallback := &portal.Inserter{Conn: conn, Tokens: portal.TokenFile(paths.RemoteDesktopTokenFile())}
+	defer fallback.Close()
 	svc := dictation.NewService(engine, mic, dictation.ServiceOptions{
 		Events:        events,
 		TrailingAudio: cfg.TrailingAudio(),
@@ -189,7 +197,11 @@ func run() error {
 					targetMu.Unlock()
 				}
 			}
-			method, err := shell.Insert(r.Transcript)
+			insert := shell.Insert
+			if !shell.Running() {
+				insert = fallback.Insert
+			}
+			method, err := insert(r.Transcript)
 			if err != nil {
 				events.Error(ErrInsert, err.Error())
 				return ""
@@ -236,6 +248,20 @@ func run() error {
 		return nil
 	})
 	log.Printf("serving %s on the session bus", dbusapi.BusName)
+
+	// Without the extension the hotkey comes from the GlobalShortcuts portal.
+	if !shell.Running() {
+		gate := &portal.Gate{RepeatWindow: 100 * time.Millisecond}
+		sc, err := portal.BindShortcuts(conn, "CTRL+ALT+d", gate, svc, func(err error) {
+			log.Printf("portal hotkey: %v", err)
+		})
+		if err != nil {
+			log.Printf("GNOME extension not running and portal shortcut unavailable: %v", err)
+		} else {
+			log.Printf("GNOME extension not running; hotkey from the GlobalShortcuts portal")
+			defer sc.Close()
+		}
+	}
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)

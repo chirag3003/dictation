@@ -34,3 +34,9 @@ func HistoryFile() string {
 func DictionaryFile() string {
 	return filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "dictation", "dictionary.txt")
 }
+
+// RemoteDesktopTokenFile is ~/.local/state/dictation/remote-desktop-token,
+// the portal restore token for Insertion without the GNOME extension.
+func RemoteDesktopTokenFile() string {
+	return filepath.Join(xdg("XDG_STATE_HOME", ".local/state"), "dictation", "remote-desktop-token")
+}

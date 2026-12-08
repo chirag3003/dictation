@@ -21,12 +21,13 @@ const shellCallTimeout = 2 * time.Second
 
 // Shell calls the extension.
 type Shell struct {
-	obj dbus.BusObject
+	conn *dbus.Conn
+	obj  dbus.BusObject
 }
 
 // NewShell returns a Shell client using conn.
 func NewShell(conn *dbus.Conn) *Shell {
-	return &Shell{obj: conn.Object(ShellBusName, ShellPath)}
+	return &Shell{conn: conn, obj: conn.Object(ShellBusName, ShellPath)}
 }
 
 // Insert asks the extension to place text in the focused application and
@@ -54,4 +55,11 @@ func (s *Shell) FocusedApp() (App, error) {
 	err := s.obj.CallWithContext(ctx, ShellInterface+".GetFocusedApp", dbus.FlagNoAutoStart).
 		Store(&a.ID, &a.WMClass, &a.Terminal)
 	return a, err
+}
+
+// Running reports whether the extension is on the bus.
+func (s *Shell) Running() bool {
+	var has bool
+	err := s.conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, ShellBusName).Store(&has)
+	return err == nil && has
 }

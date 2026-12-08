@@ -193,7 +193,14 @@ End-to-end test: `make e2e` runs a headless GNOME Shell with the extension, play
 
 ### 1d: polish to the done criteria
 
-- [ ] Portal fallback without the extension: GlobalShortcuts (with `Registry.Register` and its own debounce) and RemoteDesktop paste with a stored restore token.
+- [x] Portal fallback without the extension: GlobalShortcuts (with `Registry.Register` and its own debounce) and RemoteDesktop paste with a stored restore token.
+  Known limits of the fallback (`internal/desktop/portal`):
+  - No Overlay and no top-bar indicator: only the extension can draw them.
+  - No per-app behaviour: the focused app is unknown, so History records no target app and Insertion always pastes with Shift+Insert (works in GUI apps and terminals) instead of committing through the input method.
+  - GNOME shows the screen-sharing indicator while the RemoteDesktop session is open, which is from the first Insertion until the service stops.
+  - The first Insertion asks for Remote Desktop permission (allow clipboard access too); the restore token in `~/.local/state/dictation/remote-desktop-token` skips the prompt afterwards. The first start also asks to confirm the shortcut (suggested Ctrl+Alt+D) in GNOME Settings, where it can be rebound.
+  - Only text clipboard contents are restored after the paste; images or files on the clipboard are lost.
+  - The hotkey cannot be a lone modifier, and the fallback is chosen at service start: start the extension later and restart the service to switch back.
 - [ ] Opt-in evdev Right Ctrl mode, with a udev rule and Hub instructions explaining the security trade-off.
 - [ ] Experimental inline Live text (`SetPreedit`), tested per app.
 - [ ] Tune by hand: first-syllable clipping, trailing-audio padding, tap threshold, VAD thresholds.

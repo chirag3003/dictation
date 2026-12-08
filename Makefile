@@ -1,6 +1,7 @@
 PREFIX_BIN  ?= $(HOME)/.local/bin
 SYSTEMD_DIR ?= $(HOME)/.config/systemd/user
 DBUS_DIR    ?= $(HOME)/.local/share/dbus-1/services
+APPS_DIR    ?= $(HOME)/.local/share/applications
 EXT_UUID    := dictation@chirag3003.github.io
 EXT_DIR     ?= $(HOME)/.local/share/gnome-shell/extensions/$(EXT_UUID)
 
@@ -34,6 +35,7 @@ install: build
 	install -Dm755 bin/dictationd $(PREFIX_BIN)/dictationd
 	install -Dm644 packaging/systemd/dictationd.service $(SYSTEMD_DIR)/dictationd.service
 	install -Dm644 packaging/dbus/io.github.chirag3003.Dictation.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service
+	install -Dm644 packaging/applications/io.github.chirag3003.Dictation.desktop $(APPS_DIR)/io.github.chirag3003.Dictation.desktop
 	systemctl --user daemon-reload
 	systemctl --user enable dictationd.service
 	systemctl --user restart dictationd.service
@@ -52,7 +54,7 @@ uninstall:
 	rm -f $(PREFIX_BIN)/dictation $(PREFIX_BIN)/dictationd
 	-gnome-extensions disable $(EXT_UUID)
 	rm -rf $(EXT_DIR)
-	rm -f $(SYSTEMD_DIR)/dictationd.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service
+	rm -f $(SYSTEMD_DIR)/dictationd.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service $(APPS_DIR)/io.github.chirag3003.Dictation.desktop
 	systemctl --user daemon-reload
 
 clean:
