@@ -5,8 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chirag3003/dictation/internal/config"
+	"github.com/chirag3003/dictation/internal/llmserver"
 )
 
 func TestSetModelCreatesTheFile(t *testing.T) {
@@ -170,5 +172,34 @@ func TestCleanupDefaultsFollowDiscreteGPU(t *testing.T) {
 	}
 	if c, _ := config.Load(path); c.CleanupLLM || !c.Formatting {
 		t.Fatalf("explicit setting not kept: %+v", c)
+	}
+}
+
+func TestIdlePolicyDefaultsToADR0002AndIsConfigurable(t *testing.T) {
+	if got := config.Default().IdlePolicy(); got != llmserver.DefaultPolicy {
+		t.Fatalf("default IdlePolicy = %+v; want %+v", got, llmserver.DefaultPolicy)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := config.Set(path, "cleanup_idle_ac_minutes", "30"); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Set(path, "cleanup_idle_battery_minutes", "2"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Load(path)
+	want := llmserver.Policy{ACIdle: 30 * time.Minute, BatteryIdle: 2 * time.Minute}
+	if err != nil || c.IdlePolicy() != want {
+		t.Fatalf("IdlePolicy = %+v, %v; want %+v", c.IdlePolicy(), err, want)
+	}
+}
+
+func TestEffectiveFormattingNeedsCleanupLLM(t *testing.T) {
+	for _, c := range []struct{ llm, fmt, want bool }{
+		{true, true, true}, {false, true, false}, {true, false, false},
+	} {
+		got := config.Config{CleanupLLM: c.llm, Formatting: c.fmt}.EffectiveFormatting()
+		if got != c.want {
+			t.Errorf("cleanup_llm %v formatting %v: EffectiveFormatting = %v", c.llm, c.fmt, got)
+		}
 	}
 }

@@ -30,6 +30,16 @@ func item(line string) (string, string) {
 	return "", strings.TrimSpace(line)
 }
 
+// StripMarkers removes the list marker ("- ", "1. ") from each line of
+// text, leaving only the spoken words.
+func StripMarkers(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		_, lines[i] = item(l)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // HTML derives text/html from text's plain-text structure: dash and
 // numbered lines become lists, other lines paragraphs.
 func HTML(text string) string {

@@ -73,10 +73,11 @@ func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict) {
 	if max == 0 {
 		max = DefaultMaxDivergence
 	}
-	if eval.Divergence(rules, out) > max {
+	words := format.StripMarkers(out) // list markers are structure, not words
+	if eval.Divergence(rules, words) > max {
 		return rules, Diverged
 	}
-	if added(rules, out) {
+	if added(rules, words) {
 		return rules, AddedWords
 	}
 	return out, Accepted
@@ -107,26 +108,43 @@ func norm(s string) []string {
 	return out
 }
 
-func prefix(w string, n int) string {
-	r := []rune(w)
-	if len(r) > n {
-		r = r[:n]
+// related reports whether a and b look like inflections of one word: they
+// share a prefix as long as the shorter word, up to 4 letters, and the
+// shorter word has at least 2 ("goes"/"go", "running"/"run").
+func related(a, b string) bool {
+	x, y := []rune(a), []rune(b)
+	n := min(len(x), len(y))
+	if n < 2 {
+		return false
 	}
-	return string(r)
+	need := min(4, n)
+	for i := range need {
+		if x[i] != y[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // added reports whether out has a word that is neither spoken (allowing a
-// changed inflection, matched by a shared 4-letter stem) nor a grammar word.
+// changed inflection, see related) nor a grammar word.
 func added(rules, out string) bool {
-	spoken := map[string]bool{}
-	for _, w := range norm(rules) {
-		spoken[w] = true
-		spoken[prefix(w, 4)] = true
+	spoken := norm(rules)
+	seen := map[string]bool{}
+	for _, w := range spoken {
+		seen[w] = true
 	}
+next:
 	for _, w := range norm(out) {
-		if !spoken[w] && !spoken[prefix(w, 4)] && !grammar[w] {
-			return true
+		if seen[w] || grammar[w] {
+			continue
 		}
+		for _, s := range spoken {
+			if related(w, s) {
+				continue next
+			}
+		}
+		return true
 	}
 	return false
 }

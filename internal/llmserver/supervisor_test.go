@@ -30,6 +30,9 @@ func fakeServer() {
 			port = os.Args[i+1]
 		}
 	}
+	if d, err := time.ParseDuration(os.Getenv("FAKE_LLAMA_DELAY")); err == nil {
+		time.Sleep(d) // a slow model load
+	}
 	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"status":"ok"}`)
 	})
@@ -138,5 +141,38 @@ func TestStartFailsWhenBinaryMissing(t *testing.T) {
 	defer s.Stop()
 	if _, err := s.Ensure(context.Background()); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+// slowSup's child takes far longer than the test to become healthy.
+func slowSup(t *testing.T) *llmserver.Supervisor {
+	t.Helper()
+	t.Setenv("FAKE_LLAMA_DELAY", "30s")
+	return newSup(t, llmserver.DefaultPolicy, true)
+}
+
+func TestEnsureReturnsWhenContextEndsDuringLoad(t *testing.T) {
+	s := slowSup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	t0 := time.Now()
+	if _, err := s.Ensure(ctx); err == nil {
+		t.Fatal("want error")
+	}
+	if d := time.Since(t0); d > time.Second {
+		t.Fatalf("Ensure took %v after its context ended", d)
+	}
+}
+
+func TestStopDoesNotWaitForLoad(t *testing.T) {
+	s := slowSup(t)
+	go func() { _, _ = s.Ensure(context.Background()) }()
+	time.Sleep(100 * time.Millisecond) // load in progress
+	done := make(chan struct{})
+	go func() { s.Stop(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("Stop blocked behind a model load")
 	}
 }

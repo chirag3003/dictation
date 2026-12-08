@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -21,26 +22,28 @@ type llmCleanup struct {
 	store models.Store
 
 	mu    sync.Mutex
-	key   string // model path + binary of the running supervisor
+	key   string // model path, binary and idle policy of the running supervisor
 	sup   *llmserver.Supervisor
 	guard *guard.Guard
 }
 
 // set applies the Cleanup settings, starting, switching or stopping the
-// child as needed.
+// child as needed. l.mu is only held for field swaps, never across a model
+// load, so clean (on the release path) is never kept waiting by it.
 func (l *llmCleanup) set(c config.Config) {
+	formatting := c.EffectiveFormatting()
+	key, cfg, ok := l.resolve(c)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	key, cfg, ok := l.resolve(c)
 	if ok && key == l.key {
-		if l.guard.Formatting != c.Formatting { // no need to restart the child
-			l.guard = &guard.Guard{Model: l.guard.Model, Formatting: c.Formatting}
-			log.Printf("Formatting %v", c.Formatting)
+		if l.guard.Formatting != formatting { // no need to restart the child
+			l.guard = &guard.Guard{Model: l.guard.Model, Formatting: formatting}
+			log.Printf("Formatting %v", formatting)
 		}
 		return
 	}
 	if l.sup != nil {
-		l.sup.Stop()
+		l.sup.Stop() // does not wait for a load in progress
 		l.sup, l.guard, l.key = nil, nil, ""
 		log.Printf("LLM cleanup off")
 	}
@@ -49,7 +52,7 @@ func (l *llmCleanup) set(c config.Config) {
 	}
 	sup := llmserver.New(cfg)
 	l.sup, l.key = sup, key
-	l.guard = &guard.Guard{Model: eval.ServerCompleter{URL: sup.Ensure}, Formatting: c.Formatting}
+	l.guard = &guard.Guard{Model: eval.ServerCompleter{URL: sup.Ensure}, Formatting: formatting}
 	go func() { // load now so the first Dictation does not wait for it
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -85,8 +88,9 @@ func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, bool) {
 		return "", llmserver.Config{}, false
 	}
 	path := l.store.FilePath(m)
-	return path + "\x00" + b.Path, llmserver.Config{
+	return path + "\x00" + b.Path + "\x00" + fmt.Sprint(c.IdlePolicy()), llmserver.Config{
 		Binary: b.Path, ModelPath: path, Args: []string{"-ngl", "99", "-c", "2048"},
+		Policy: c.IdlePolicy(),
 	}, true
 }
 

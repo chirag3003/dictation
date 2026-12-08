@@ -59,7 +59,8 @@ type Config struct {
 	// text when the Dictation ends. Off by default: only apps with an
 	// input-method focus show it, and some show it badly.
 	LiveTextInApp bool `toml:"live_text_in_app"`
-	// CleanupLLM turns on the optional LLM pass of Cleanup. Off by default;
+	// CleanupLLM turns on the optional LLM pass of Cleanup. When not set,
+	// Load turns it on with a usable discrete GPU and off without one;
 	// rules-only Cleanup always runs.
 	CleanupLLM bool `toml:"cleanup_llm"`
 	// CleanupModel is the catalogue ID of the Cleanup LLM.
@@ -70,7 +71,24 @@ type Config struct {
 	// Formatting lets the Cleanup LLM give structure, such as a list, to
 	// the final text; needs cleanup_llm. Never applied in terminals.
 	Formatting bool `toml:"formatting"`
+	// CleanupIdleACMinutes is how long the Cleanup LLM may sit idle on AC
+	// power before it is unloaded; 0 keeps it loaded (ADR 0002).
+	CleanupIdleACMinutes int `toml:"cleanup_idle_ac_minutes"`
+	// CleanupIdleBatteryMinutes is the same on battery; 0 keeps it loaded.
+	CleanupIdleBatteryMinutes int `toml:"cleanup_idle_battery_minutes"`
 }
+
+// IdlePolicy is the Cleanup LLM's residency policy (ADR 0002).
+func (c Config) IdlePolicy() llmserver.Policy {
+	return llmserver.Policy{
+		ACIdle:      time.Duration(c.CleanupIdleACMinutes) * time.Minute,
+		BatteryIdle: time.Duration(c.CleanupIdleBatteryMinutes) * time.Minute,
+	}
+}
+
+// EffectiveFormatting is whether Formatting applies: it needs cleanup_llm,
+// so a stored formatting = true without it has no effect.
+func (c Config) EffectiveFormatting() bool { return c.Formatting && c.CleanupLLM }
 
 // Default returns the built-in settings.
 func Default() Config {
@@ -84,6 +102,9 @@ func Default() Config {
 		HistoryDays:     30,
 		Sounds:          true,
 		CleanupModel:    models.CleanupModels()[0].ID,
+
+		CleanupIdleACMinutes:      int(llmserver.DefaultPolicy.ACIdle / time.Minute),
+		CleanupIdleBatteryMinutes: int(llmserver.DefaultPolicy.BatteryIdle / time.Minute),
 	}
 }
 

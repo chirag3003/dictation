@@ -36,6 +36,10 @@ func TestClean(t *testing.T) {
 		{"rephrase rejected", rules, "Tomorrow we shall visit a shop together.", rules, guard.Diverged},
 		{"answer rejected", rules, "Me and him goes to the store tomorrow. Have a great trip!", rules, guard.Diverged},
 		{"added words rejected", rules, "Me and him goes to the big grocery store tomorrow.", rules, guard.AddedWords},
+		{"numbered list accepted", "Steps open the lid add water then stir.",
+			"Steps:\n1. Open the lid.\n2. Add water.\n3. Then stir.", "Steps:\n1. Open the lid.\n2. Add water.\n3. Then stir.", guard.Accepted},
+		{"inflection fix accepted", rules, "Me and him go to the store tomorrow.", "Me and him go to the store tomorrow.", guard.Accepted},
+		{"invented word rejected", "We went to the store.", "We went to the grocery store.", "We went to the store.", guard.AddedWords},
 		{"empty output rejected", rules, "  ", rules, guard.Failed},
 	}
 	for _, c := range cases {

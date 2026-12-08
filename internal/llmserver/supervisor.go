@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"sync"
 	"syscall"
@@ -46,15 +47,27 @@ type Config struct {
 }
 
 // Supervisor owns at most one llama-server child.
+//
+// The mutex is never held across a model load: a load runs in its own
+// goroutine as an attempt, Ensure waits for it (or its ctx), and Unload and
+// Stop abort it without waiting.
 type Supervisor struct {
 	cfg Config
 
-	mu      sync.Mutex
-	cmd     *exec.Cmd
-	url     string
-	lastUse time.Time
-	closed  bool
-	quit    chan struct{}
+	mu       sync.Mutex
+	cmd      *exec.Cmd
+	url      string
+	lastUse  time.Time
+	closed   bool
+	quit     chan struct{}
+	starting *attempt // load in progress, or nil
+}
+
+// attempt is one load of the child.
+type attempt struct {
+	done  chan struct{} // closed when the load ends
+	abort chan struct{} // closed by Unload to give up the load
+	err   error         // set before done is closed
 }
 
 // New returns a Supervisor. Nothing is started until Ensure is called.
@@ -77,19 +90,35 @@ func New(cfg Config) *Supervisor {
 }
 
 // Ensure returns the base URL of a healthy child, starting one if needed,
-// and counts as a use for the idle timeout.
+// and counts as a use for the idle timeout. It returns when ctx ends even
+// if a load is still in progress; the load carries on for later callers.
 func (s *Supervisor) Ensure(ctx context.Context) (string, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		return "", errors.New("llmserver: supervisor stopped")
 	}
 	s.lastUse = time.Now()
 	if s.cmd != nil {
-		return s.url, nil
+		url := s.url
+		s.mu.Unlock()
+		return url, nil
 	}
-	if err := s.startLocked(ctx); err != nil {
-		return "", err
+	a := s.startLocked()
+	s.mu.Unlock()
+
+	select {
+	case <-a.done:
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	if a.err != nil {
+		return "", a.err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cmd == nil { // unloaded or crashed right after the load
+		return "", errors.New("llmserver: llama-server went away")
 	}
 	return s.url, nil
 }
@@ -101,14 +130,15 @@ func (s *Supervisor) Running() bool {
 	return s.cmd != nil
 }
 
-// Unload kills the child, freeing its GPU memory. The next Ensure reloads.
+// Unload kills the child, or gives up a load, freeing its GPU memory. The
+// next Ensure reloads.
 func (s *Supervisor) Unload() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.killLocked()
 }
 
-// Stop kills the child and stops supervising.
+// Stop kills the child and stops supervising. It does not wait for a load.
 func (s *Supervisor) Stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -121,6 +151,10 @@ func (s *Supervisor) Stop() {
 }
 
 func (s *Supervisor) killLocked() {
+	if s.starting != nil {
+		close(s.starting.abort)
+		s.starting = nil
+	}
 	if s.cmd == nil {
 		return
 	}
@@ -129,39 +163,102 @@ func (s *Supervisor) killLocked() {
 	_ = cmd.Process.Kill()
 }
 
-func (s *Supervisor) startLocked(ctx context.Context) error {
+// startLocked returns the load in progress, beginning one if there is none.
+func (s *Supervisor) startLocked() *attempt {
+	if s.starting != nil {
+		return s.starting
+	}
+	a := &attempt{done: make(chan struct{}), abort: make(chan struct{})}
+	s.starting = a
+	go s.load(a)
+	return a
+}
+
+// load starts the child and waits for it to be healthy, without s.mu.
+func (s *Supervisor) load(a *attempt) {
+	cmd, url, exited, err := s.spawn()
+	if err == nil {
+		err = s.waitHealthy(url, exited, a.abort)
+		if err != nil {
+			_ = cmd.Process.Kill()
+		}
+	}
+	s.mu.Lock()
+	if s.starting == a {
+		s.starting = nil
+	}
+	if err == nil {
+		select {
+		case <-a.abort:
+			err = errors.New("llmserver: load aborted")
+		default:
+			s.cmd, s.url = cmd, url
+		}
+		if err != nil {
+			_ = cmd.Process.Kill()
+		}
+	}
+	a.err = err
+	close(a.done)
+	s.mu.Unlock()
+}
+
+// spawn starts the child. It asks the kernel to SIGKILL the child when the
+// service dies (Pdeathsig), so a crashed dictationd never leaks a model in
+// GPU memory. Pdeathsig fires when the forking OS *thread* exits, not the
+// process, and the Go runtime may retire idle threads at any time; so the
+// fork happens on a goroutine locked to its thread that stays alive,
+// waiting on the child, for the child's whole life. The thread is never
+// unlocked, so the runtime discards it only once the child is gone.
+func (s *Supervisor) spawn() (*exec.Cmd, string, chan struct{}, error) {
 	port, err := freePort()
 	if err != nil {
-		return err
+		return nil, "", nil, err
 	}
 	args := append([]string{"-m", s.cfg.ModelPath, "--host", "127.0.0.1", "--port", strconv.Itoa(port)}, s.cfg.Args...)
 	cmd := exec.Command(s.cfg.Binary, args...)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	// Never outlive the service.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("llmserver: start %s: %w", s.cfg.Binary, err)
-	}
+
+	started := make(chan error, 1)
 	exited := make(chan struct{})
 	go func() {
+		runtime.LockOSThread() // never unlocked: see above
+		if err := cmd.Start(); err != nil {
+			started <- err
+			return
+		}
+		started <- nil
 		_ = cmd.Wait()
 		close(exited)
 		s.onExit(cmd)
 	}()
+	if err := <-started; err != nil {
+		return nil, "", nil, fmt.Errorf("llmserver: start %s: %w", s.cfg.Binary, err)
+	}
+	return cmd, "http://127.0.0.1:" + strconv.Itoa(port), exited, nil
+}
 
-	url := "http://127.0.0.1:" + strconv.Itoa(port)
-	ctx, cancel := context.WithTimeout(ctx, s.cfg.StartTimeout)
+func (s *Supervisor) waitHealthy(url string, exited, abort <-chan struct{}) error {
+	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.StartTimeout)
 	defer cancel()
+	go func() {
+		select {
+		case <-abort:
+			cancel()
+		case <-s.quit:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	for {
 		if healthy(ctx, url) {
-			s.cmd, s.url = cmd, url
 			return nil
 		}
 		select {
 		case <-exited:
 			return errors.New("llmserver: llama-server exited during startup")
 		case <-ctx.Done():
-			_ = cmd.Process.Kill()
 			return fmt.Errorf("llmserver: llama-server not healthy: %w", ctx.Err())
 		case <-time.After(50 * time.Millisecond):
 		}
@@ -188,9 +285,13 @@ func (s *Supervisor) onExit(cmd *exec.Cmd) {
 	if s.closed || s.cmd != nil {
 		return
 	}
-	if err := s.startLocked(context.Background()); err != nil {
-		fmt.Fprintln(os.Stderr, "llmserver: restart:", err)
-	}
+	a := s.startLocked()
+	go func() {
+		<-a.done
+		if a.err != nil {
+			fmt.Fprintln(os.Stderr, "llmserver: restart:", a.err)
+		}
+	}()
 }
 
 func (s *Supervisor) idleLoop() {
