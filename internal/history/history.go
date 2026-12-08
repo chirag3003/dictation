@@ -17,7 +17,8 @@ import (
 type Entry struct {
 	ID              int64
 	Time            time.Time // when the Dictation finished
-	Text            string
+	Transcript      string // raw speech-to-text output; empty for entries saved before it was kept
+	Text            string // final text after Cleanup and Formatting
 	Model           string
 	Latency         time.Duration // release-to-text
 	InsertionMethod string        // commit, paste, clipboard-only, or empty
@@ -40,7 +41,8 @@ const schema = `CREATE TABLE IF NOT EXISTS entries (
 	model TEXT NOT NULL,
 	latency_ms INTEGER NOT NULL,
 	insertion_method TEXT NOT NULL,
-	target_app TEXT NOT NULL
+	target_app TEXT NOT NULL,
+	transcript TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS entries_time ON entries(time_ms);`
 
@@ -59,12 +61,30 @@ func Open(path string, retention time.Duration) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	s := &Store{db: db, retention: retention}
 	if err := s.prune(); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return s, nil
+}
+
+// migrate brings a database from an older schema up to date. Entries saved
+// before Transcripts were kept get an empty Transcript: the raw text is gone.
+func migrate(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = 'transcript'`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := db.Exec(`ALTER TABLE entries ADD COLUMN transcript TEXT NOT NULL DEFAULT ''`)
+	return err
 }
 
 // Close closes the database.
@@ -80,9 +100,9 @@ func (s *Store) prune() error {
 
 // Add stores e and returns its ID. e.ID is ignored.
 func (s *Store) Add(e Entry) (int64, error) {
-	res, err := s.db.Exec(`INSERT INTO entries (time_ms, text, model, latency_ms, insertion_method, target_app)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		e.Time.UnixMilli(), e.Text, e.Model, e.Latency.Milliseconds(), e.InsertionMethod, e.TargetApp)
+	res, err := s.db.Exec(`INSERT INTO entries (time_ms, text, model, latency_ms, insertion_method, target_app, transcript)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		e.Time.UnixMilli(), e.Text, e.Model, e.Latency.Milliseconds(), e.InsertionMethod, e.TargetApp, e.Transcript)
 	if err != nil {
 		return 0, err
 	}
@@ -92,12 +112,12 @@ func (s *Store) Add(e Entry) (int64, error) {
 	return res.LastInsertId()
 }
 
-const columns = `id, time_ms, text, model, latency_ms, insertion_method, target_app`
+const columns = `id, time_ms, text, model, latency_ms, insertion_method, target_app, transcript`
 
 func scan(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var t, l int64
-	err := row.Scan(&e.ID, &t, &e.Text, &e.Model, &l, &e.InsertionMethod, &e.TargetApp)
+	err := row.Scan(&e.ID, &t, &e.Text, &e.Model, &l, &e.InsertionMethod, &e.TargetApp, &e.Transcript)
 	e.Time = time.UnixMilli(t)
 	e.Latency = time.Duration(l) * time.Millisecond
 	return e, err
@@ -125,12 +145,12 @@ func (s *Store) List(limit int) ([]Entry, error) {
 	return s.query(`SELECT `+columns+` FROM entries ORDER BY time_ms DESC, id DESC LIMIT ?`, limit)
 }
 
-// Search returns up to limit entries whose text contains query, ignoring
+// Search returns up to limit entries whose text or Transcript contains query, ignoring
 // ASCII case, newest first.
 func (s *Store) Search(query string, limit int) ([]Entry, error) {
 	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(query)
-	return s.query(`SELECT `+columns+` FROM entries WHERE text LIKE ? ESCAPE '\'
-		ORDER BY time_ms DESC, id DESC LIMIT ?`, "%"+esc+"%", limit)
+	return s.query(`SELECT `+columns+` FROM entries WHERE (text LIKE ? ESCAPE '\' OR transcript LIKE ? ESCAPE '\')
+		ORDER BY time_ms DESC, id DESC LIMIT ?`, "%"+esc+"%", "%"+esc+"%", limit)
 }
 
 // Get returns the entry with id.

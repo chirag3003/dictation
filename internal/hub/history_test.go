@@ -48,7 +48,7 @@ func (f *fakeService) Insert(text string) (string, error) {
 
 var entry = history.Entry{
 	ID: 7, Time: time.UnixMilli(1700000000000), Text: "hello world", Model: "nemotron",
-	Latency: 180 * time.Millisecond, InsertionMethod: "commit", TargetApp: "org.gnome.TextEditor",
+	Latency: 180 * time.Millisecond, InsertionMethod: "commit", TargetApp: "org.gnome.TextEditor", Transcript: "hello world um",
 }
 
 func TestListMapsEntries(t *testing.T) {
@@ -62,7 +62,7 @@ func TestListMapsEntries(t *testing.T) {
 		t.Fatalf("got %+v", page)
 	}
 	got := page.Entries[0]
-	want := Entry{ID: 7, TimeMs: 1700000000000, Text: "hello world", Model: "nemotron", LatencyMs: 180, InsertionMethod: "commit", TargetApp: "org.gnome.TextEditor"}
+	want := Entry{ID: 7, TimeMs: 1700000000000, Text: "hello world", Model: "nemotron", LatencyMs: 180, InsertionMethod: "commit", TargetApp: "org.gnome.TextEditor", Transcript: "hello world um"}
 	if got != want {
 		t.Fatalf("got %+v want %+v", got, want)
 	}
@@ -149,5 +149,17 @@ func TestTextOf(t *testing.T) {
 	s, err := NewHistory(f, f).Text(7)
 	if err != nil || s != "hello world" {
 		t.Fatalf("got %q, %v", s, err)
+	}
+}
+
+func TestTranscriptReturnsRawText(t *testing.T) {
+	f := &fakeService{entries: []history.Entry{entry}}
+	h := NewHistory(f, f)
+	got, err := h.Transcript(7)
+	if err != nil || got != "hello world um" {
+		t.Fatalf("Transcript = %q, %v", got, err)
+	}
+	if text, _ := h.Text(7); text != "hello world" {
+		t.Fatalf("Text = %q", text)
 	}
 }

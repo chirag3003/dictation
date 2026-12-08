@@ -1,12 +1,14 @@
 package history_test
 
 import (
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/chirag3003/dictation/internal/history"
+	_ "github.com/mattn/go-sqlite3"
 )
 
 func open(t *testing.T, retention time.Duration) *history.Store {
@@ -110,5 +112,61 @@ func TestEntriesSurviveReopen(t *testing.T) {
 	defer s.Close()
 	if got, _ := s.List(10); len(got) != 1 {
 		t.Fatalf("List after reopen = %+v", got)
+	}
+}
+
+func TestTranscriptIsKeptBesideFinalText(t *testing.T) {
+	s := open(t, 0)
+	e := entry("Hello, world.", time.Now())
+	e.Transcript = "hello world"
+	id, err := s.Add(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(id)
+	if err != nil || got.Transcript != "hello world" || got.Text != "Hello, world." {
+		t.Fatalf("Get = %+v, %v", got, err)
+	}
+}
+
+func TestSearchMatchesTranscript(t *testing.T) {
+	s := open(t, 0)
+	e := entry("Final text.", time.Now())
+	e.Transcript = "um raw words"
+	s.Add(e)
+	if got, _ := s.Search("raw words", 10); len(got) != 1 {
+		t.Fatalf("Search = %+v", got)
+	}
+}
+
+func TestOpenMigratesHistoryWithoutTranscripts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE entries (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, time_ms INTEGER NOT NULL, text TEXT NOT NULL,
+		model TEXT NOT NULL, latency_ms INTEGER NOT NULL, insertion_method TEXT NOT NULL,
+		target_app TEXT NOT NULL);
+		INSERT INTO entries (time_ms, text, model, latency_ms, insertion_method, target_app)
+		VALUES (1700000000000, 'old note', 'm', 100, 'commit', '');`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := history.Open(path, 0)
+	if err != nil {
+		t.Fatalf("Open old db: %v", err)
+	}
+	defer s.Close()
+	got, err := s.List(10)
+	if err != nil || len(got) != 1 || got[0].Text != "old note" || got[0].Transcript != "" {
+		t.Fatalf("List = %+v, %v", got, err)
+	}
+	e := entry("new", time.Now())
+	e.Transcript = "raw"
+	if _, err := s.Add(e); err != nil {
+		t.Fatalf("Add after migration: %v", err)
 	}
 }

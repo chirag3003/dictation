@@ -153,7 +153,7 @@ func run() error {
 					return
 				}
 				_, err := hist.Add(history.Entry{
-					Time: now, Text: r.Text, Model: r.Model,
+					Time: now, Transcript: r.Transcript, Text: r.Text, Model: r.Model,
 					Latency: r.Timings.ReleaseToText, InsertionMethod: r.InsertionMethod, TargetApp: app,
 				})
 				if err != nil {

@@ -121,9 +121,13 @@ func (s *HubService) Delete(id int64) error { return s.history.Delete(id) }
 // Reinsert places a History entry's text in the focused app.
 func (s *HubService) Reinsert(id int64) (string, error) { return s.history.Reinsert(id) }
 
-// Copy puts a History entry's text on the clipboard.
-func (s *HubService) Copy(id int64) error {
-	text, err := s.history.Text(id)
+// Copy puts a History entry's final text on the clipboard.
+func (s *HubService) Copy(id int64) error { return s.copy(s.history.Text(id)) }
+
+// CopyTranscript puts a History entry's raw Transcript on the clipboard.
+func (s *HubService) CopyTranscript(id int64) error { return s.copy(s.history.Transcript(id)) }
+
+func (s *HubService) copy(text string, err error) error {
 	if err != nil {
 		return err
 	}
