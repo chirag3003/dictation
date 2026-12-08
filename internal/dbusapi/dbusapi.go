@@ -48,12 +48,13 @@ type Backend interface {
 type Server struct {
 	conn *dbus.Conn
 
-	mu      sync.RWMutex
-	backend Backend
-	rss     func() int64
-	history HistoryStore // nil when History is off
-	sounds  bool
-	models  ModelSwitcher // nil until set
+	mu            sync.RWMutex
+	backend       Backend
+	rss           func() int64
+	history       HistoryStore // nil when History is off
+	sounds        bool
+	liveTextInApp bool
+	models        ModelSwitcher // nil until set
 
 	reloadConfig func() error // nil until set
 }
@@ -104,6 +105,14 @@ func (s *Server) SetSounds(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sounds = on
+}
+
+// SetLiveTextInApp tells the extension whether to show Live text inside
+// the focused field (experimental).
+func (s *Server) SetLiveTextInApp(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.liveTextInApp = on
 }
 
 func (s *Server) emit(name string, args ...any) {
@@ -242,6 +251,17 @@ func (m methods) GetSounds() (bool, *dbus.Error) {
 	m.s.mu.RLock()
 	defer m.s.mu.RUnlock()
 	return m.s.sounds, nil
+}
+
+// GetLiveTextInApp reports whether Live text is shown inside the focused
+// field (experimental).
+func (m methods) GetLiveTextInApp() (bool, *dbus.Error) {
+	if _, derr := m.backend(); derr != nil {
+		return false, derr
+	}
+	m.s.mu.RLock()
+	defer m.s.mu.RUnlock()
+	return m.s.liveTextInApp, nil
 }
 
 func (m methods) GetState() (string, *dbus.Error) {

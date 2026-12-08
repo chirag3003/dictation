@@ -53,11 +53,13 @@ export class Inserter {
         this._restoreId = 0;
         this._saved = null; // the clipboard text to restore
         this._queue = Promise.resolve();
+        this._preedit = false; // provisional text is showing in the field
         this._keyboard = Clutter.get_default_backend().get_default_seat()
             .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     }
 
     destroy() {
+        this.clearProvisional();
         if (this._restoreId) {
             GLib.source_remove(this._restoreId);
             this._restoreId = 0;
@@ -78,17 +80,52 @@ export class Inserter {
         return run;
     }
 
+    /**
+     * Shows Live text as provisional text (the input-method preedit, which
+     * apps draw greyed out or underlined) in the focused field. Only for
+     * clients the commit reaches; elsewhere nothing is shown. Experimental.
+     */
+    showProvisional(text, app) {
+        if (!this._canCommit(app.window)) {
+            this.clearProvisional();
+            return;
+        }
+        if (!text && !this._preedit)
+            return;
+        Main.inputMethod.set_preedit_text(text || null, [...text].length, [...text].length,
+            Clutter.PreeditResetMode.CLEAR);
+        this._preedit = Boolean(text);
+    }
+
+    /** Removes provisional text, as on cancel. */
+    clearProvisional() {
+        if (!this._preedit)
+            return;
+        this._preedit = false;
+        try {
+            Main.inputMethod.set_preedit_text(null, 0, 0, Clutter.PreeditResetMode.CLEAR);
+        } catch (e) {
+            console.warn(`Dictation: clearing provisional text: ${e.message}`);
+        }
+    }
+
+    _canCommit(window) {
+        return Boolean(window && Main.inputMethod.currentFocus &&
+            window.get_client_type() === Meta.WindowClientType.WAYLAND);
+    }
+
     async _insert(text, app) {
         if (!this._keyboard)
             throw new Error('extension disabled');
+        // The final text replaces the provisional text.
+        this.clearProvisional();
         const {window} = app;
         if (!window) {
             this._cancelRestore();
             St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
             return 'clipboard-only';
         }
-        if (Main.inputMethod.currentFocus &&
-            window.get_client_type() === Meta.WindowClientType.WAYLAND) {
+        if (this._canCommit(window)) {
             Main.inputMethod.commit(text);
             return 'commit';
         }

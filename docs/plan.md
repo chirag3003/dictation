@@ -202,7 +202,18 @@ End-to-end test: `make e2e` runs a headless GNOME Shell with the extension, play
   - Only text clipboard contents are restored after the paste; images or files on the clipboard are lost.
   - The hotkey cannot be a lone modifier, and the fallback is chosen at service start: start the extension later and restart the service to switch back.
 - [x] Opt-in evdev Right Ctrl mode (`right_ctrl = true`, `dictation config set right_ctrl true`), with a udev rule and setup steps in `packaging/udev/70-dictation-right-ctrl.rules`. Press/release from every keyboard merge into `HotkeyDown`/`HotkeyUp`; turning it off closes the devices. Hub toggle with the security explanation still to do (Hub blocked). Devices plugged in later need the mode toggled again.
-- [ ] Experimental inline Live text (`SetPreedit`), tested per app.
+- [x] Experimental inline Live text: `live_text_in_app = true` (off by default; `dictation config set live_text_in_app true`, applied live). The extension reads it with `GetLiveTextInApp` (again on `ConfigChanged`) and shows each `LiveText` as the input-method preedit, so the service needs no `SetPreedit`. Insert clears it before the commit; any return to idle without Insert (cancel, nothing heard) clears it. Only clients the commit reaches show it: XWayland, Chromium and Electron without IME support show nothing inline. An IBus engine's own preedit shares the same slot, so they conflict. Hub toggle (labelled experimental) still to do (Hub blocked).
+  Per-app compatibility (works / broken), to fill in by hand on GNOME Shell:
+
+  | App | Toolkit | Inline Live text |
+  |---|---|---|
+  | GNOME Text Editor | GTK 4 | untested |
+  | gedit / GTK 3 apps | GTK 3 | untested |
+  | Firefox (Wayland) | Gecko | untested |
+  | Kate / Qt apps | Qt 6 Wayland | untested |
+  | Ptyxis / GNOME Console | VTE | untested |
+  | Chromium, VS Code, Slack (XWayland or no IME) | Chromium / Electron | broken by design: nothing shown, final text pasted |
+  | Any XWayland app | X11 | broken by design: nothing shown, final text pasted |
 - [ ] Tune by hand: first-syllable clipping, trailing-audio padding, tap threshold, VAD thresholds.
 - [ ] Compare models by hand in the Hub (Parakeet Unified EN, Parakeet TDT v2/ultra, Moonshine v2). Keep the best default.
 - [ ] `.deb` packaging: binaries, systemd user unit, system-wide extension, `.desktop`, optional udev rule.

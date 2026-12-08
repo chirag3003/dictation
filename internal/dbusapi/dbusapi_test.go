@@ -232,3 +232,14 @@ func TestPauseAndSoundsReachTheService(t *testing.T) {
 		t.Fatalf("Sounds = %v, %v; want true", on, err)
 	}
 }
+
+func TestLiveTextInAppReachesTheExtension(t *testing.T) {
+	srv, c := serve(t, &fakeBackend{state: dictation.Idle})
+	if on, err := c.LiveTextInApp(); err != nil || on {
+		t.Fatalf("LiveTextInApp = %v, %v; want false", on, err)
+	}
+	srv.SetLiveTextInApp(true)
+	if on, err := c.LiveTextInApp(); err != nil || !on {
+		t.Fatalf("LiveTextInApp = %v, %v; want true", on, err)
+	}
+}

@@ -93,6 +93,7 @@ export default class DictationExtension extends Extension {
         this._inserter = new Inserter();
         this._state = 'down';
         this._sounds = false;
+        this._liveTextInApp = false;
         this._indicator = new Indicator(
             on => this._callService('SetPaused', new GLib.Variant('(b)', [on])),
             id => this._useModel(id));
@@ -231,6 +232,7 @@ export default class DictationExtension extends Extension {
             if (state) {
                 const sounds = await this._callService('GetSounds', null, '(b)');
                 this._sounds = sounds?.[0] ?? false;
+                await this._refreshLiveTextInApp();
                 this._setState(state[0]);
                 await this._refreshModels();
                 return;
@@ -276,8 +278,25 @@ export default class DictationExtension extends Extension {
                 this._playSound(STOP_SOUND, 'Dictation stopped');
         }
         this._bindCancel(state === 'listening');
+        // A Dictation that ends without Insert (cancel, nothing heard)
+        // leaves no provisional text behind.
+        if (!['listening', 'finishing', 'inserting'].includes(state))
+            this._inserter?.clearProvisional();
         this._overlay?.setState(state === 'paused' || state === 'down' ? 'idle' : state);
         this._indicator?.setState(state);
+    }
+
+    async _refreshSounds() {
+        const sounds = await this._callService('GetSounds', null, '(b)');
+        this._sounds = sounds?.[0] ?? false;
+    }
+
+    // Live text inside the app (experimental), off by default.
+    async _refreshLiveTextInApp() {
+        const on = await this._callService('GetLiveTextInApp', null, '(b)');
+        this._liveTextInApp = on?.[0] ?? false;
+        if (!this._liveTextInApp)
+            this._inserter?.clearProvisional();
     }
 
     _playSound(name, description) {
@@ -295,6 +314,12 @@ export default class DictationExtension extends Extension {
             break;
         case 'LiveText':
             this._overlay.setLiveText(args[0]);
+            if (this._liveTextInApp && this._state === 'listening')
+                this._inserter.showProvisional(args[0], this._focusedApp());
+            break;
+        case 'ConfigChanged':
+            this._refreshSounds();
+            this._refreshLiveTextInApp();
             break;
         case 'ModelChanged':
             this._refreshModels();

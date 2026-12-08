@@ -124,7 +124,7 @@ func Loader(store models.Store, numThreads int, hotwords func() []stt.Hotword) f
 		}
 		return stt.Load(stt.LoadConfig{
 			Hotwords: hws,
-			Kind: m.Kind, Name: m.ID, Dir: store.Path(m),
+			Kind:     m.Kind, Name: m.ID, Dir: store.Path(m),
 			VADModel: store.FilePath(models.SileroVAD), NumThreads: numThreads,
 		})
 	}

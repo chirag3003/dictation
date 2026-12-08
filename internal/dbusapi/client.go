@@ -62,6 +62,14 @@ func (c *Client) Sounds() (bool, error) {
 	return on, fromDBus(err)
 }
 
+// LiveTextInApp reports whether Live text is shown inside the focused
+// field (experimental).
+func (c *Client) LiveTextInApp() (bool, error) {
+	var on bool
+	err := c.call("GetLiveTextInApp").Store(&on)
+	return on, fromDBus(err)
+}
+
 // State returns the service's state.
 func (c *Client) State() (dictation.State, error) {
 	var s string

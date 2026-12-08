@@ -104,3 +104,17 @@ func TestRightCtrlIsOffByDefaultAndSettable(t *testing.T) {
 		t.Fatalf("Load = %+v, %v", c, err)
 	}
 }
+
+func TestLiveTextInAppIsOffByDefaultAndSettable(t *testing.T) {
+	if config.Default().LiveTextInApp {
+		t.Fatal("live_text_in_app must be off by default")
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := config.Set(path, "live_text_in_app", "true"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Load(path)
+	if err != nil || !c.LiveTextInApp {
+		t.Fatalf("Load = %+v, %v", c, err)
+	}
+}

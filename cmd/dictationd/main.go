@@ -228,6 +228,7 @@ func run() error {
 		Persist: func(id string) error { return config.SetModel(paths.ConfigFile(), id) },
 	})
 	srv.SetSounds(cfg.Sounds)
+	srv.SetLiveTextInApp(cfg.LiveTextInApp)
 	rightCtrl := &rightCtrlMode{h: svc}
 	rightCtrl.set(cfg.RightCtrl)
 	defer rightCtrl.set(false)
@@ -241,6 +242,7 @@ func run() error {
 			TrailingAudio: c.TrailingAudio(), WarmMic: c.WarmMic(), TapThreshold: c.TapThreshold(),
 		})
 		srv.SetSounds(c.Sounds)
+		srv.SetLiveTextInApp(c.LiveTextInApp)
 		rightCtrl.set(c.RightCtrl)
 		if err := setHistory(c.History, c.HistoryRetention()); err != nil {
 			return err

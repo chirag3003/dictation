@@ -46,6 +46,11 @@ type Config struct {
 	// reading them needs the input group, which lets any program the user
 	// runs read keystrokes.
 	RightCtrl bool `toml:"right_ctrl"`
+	// LiveTextInApp (experimental) shows Live text as greyed-out
+	// provisional text inside the focused field, replaced by the final
+	// text when the Dictation ends. Off by default: only apps with an
+	// input-method focus show it, and some show it badly.
+	LiveTextInApp bool `toml:"live_text_in_app"`
 }
 
 // Default returns the built-in settings.
