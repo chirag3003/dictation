@@ -252,12 +252,39 @@ function modelRow(m) {
   return row(el("span", {}, m.name, m.selected ? el("span", { className: "badge", textContent: "selected" }) : ""), hint, right);
 }
 
+const gb = n => (n / (1 << 30)).toFixed(1) + " GB";
+
+function cleanupModelRow(m, cleanupOn) {
+  const act = (label, fn, cls = "") => el("button", { textContent: label, className: cls, onclick: fn });
+  const call = async (method, ok) => {
+    try { await svc(method, m.id); if (ok) say(ok); } catch (e) { say(err(e)); }
+    loadSettings();
+  };
+  let right;
+  if (m.downloading) {
+    right = el("span", {}, el("progress", { max: m.total || 1, value: m.done }), " " + mb(m.done) + " / " + mb(m.total));
+  } else if (!m.installed) {
+    right = act("Download", () => call("DownloadCleanupModel", "Downloading " + m.name));
+  } else if (m.selected) {
+    right = el("span", {}, el("span", { className: "hint", textContent: cleanupOn ? "In use " : "Selected " }),
+      cleanupOn ? "" : act("Delete", () => confirm("Delete " + m.name + "?") && call("DeleteCleanupModel", "Deleted"), "danger"));
+  } else {
+    right = el("span", {}, act("Use", () => call("UseCleanupModel", "Cleanup now uses " + m.name)), " ",
+      act("Delete", () => confirm("Delete " + m.name + "?") && call("DeleteCleanupModel", "Deleted"), "danger"));
+  }
+  const hint = "~" + gb(m.vram) + " VRAM · " + m.speed + " · " + mb(m.size) + " download" +
+    (m.overBudget ? " · over the 3 GB VRAM budget: may not fit next to other GPU work" : "") +
+    (m.error ? " · download failed: " + m.error : "");
+  return row(el("span", {}, m.name, m.selected ? el("span", { className: "badge", textContent: "selected" }) : "",
+    m.overBudget ? el("span", { className: "badge", textContent: "over budget" }) : ""), hint, right);
+}
+
 let poll;
 async function loadSettings() {
   clearTimeout(poll);
-  let v, ms;
+  let v, ms, cms;
   try {
-    [v, ms] = await Promise.all([svc("Settings"), svc("Models")]);
+    [v, ms, cms] = await Promise.all([svc("Settings"), svc("Models"), svc("CleanupModels")]);
   } catch (e) {
     settingsEl.replaceChildren(stateView("Couldn't load settings", err(e)));
     return;
@@ -285,11 +312,17 @@ async function loadSettings() {
       row("Keep entries for", "0 keeps them forever.", number("history_days", v.historyDays, "days")),
     ),
     el("section", {}, el("h2", { textContent: "Speech model" }), ...ms.map(modelRow)),
+    el("section", {}, el("h2", { textContent: "Cleanup" }),
+      row("Cleanup with an LLM", "Fixes grammar and drops filler words with a local model on the GPU, keeping your wording. Rules-only Cleanup always runs. Turning it off frees the GPU memory.",
+        toggle("cleanup_llm", v.cleanupLLM)),
+      row("Formatting", v.cleanupLLM ? "Lets Cleanup give structure, such as a list, to the text. Never in terminals." : "Needs Cleanup with an LLM.",
+        Object.assign(toggle("formatting", v.formatting && v.cleanupLLM), { disabled: !v.cleanupLLM })),
+      ...cms.map(m => cleanupModelRow(m, v.cleanupLLM))),
     el("section", {}, el("h2", { textContent: "Setup" }),
       row("First-run setup", "Walk through the microphone, speech model, extension and a practice Dictation again.",
         el("button", { textContent: "Run setup", onclick: () => startSetup() }))),
   );
-  if (ms.some(m => m.downloading)) poll = setTimeout(loadSettings, 500);
+  if (ms.some(m => m.downloading) || cms.some(m => m.downloading)) poll = setTimeout(loadSettings, 500);
 }
 
 // ---- Dictionary ----

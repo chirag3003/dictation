@@ -66,6 +66,18 @@ func (s *HubService) DeleteModel(id string) error { return s.settings.Delete(id)
 // UseModel selects a speech model.
 func (s *HubService) UseModel(id string) error { return s.settings.Use(id) }
 
+// CleanupModels lists the Cleanup LLMs with VRAM, speed and download state.
+func (s *HubService) CleanupModels() ([]hub.CleanupModel, error) { return s.settings.CleanupModels() }
+
+// DownloadCleanupModel starts downloading a Cleanup LLM.
+func (s *HubService) DownloadCleanupModel(id string) error { return s.settings.DownloadCleanup(id) }
+
+// DeleteCleanupModel removes a downloaded Cleanup LLM.
+func (s *HubService) DeleteCleanupModel(id string) error { return s.settings.DeleteCleanup(id) }
+
+// UseCleanupModel selects the Cleanup LLM.
+func (s *HubService) UseCleanupModel(id string) error { return s.settings.UseCleanup(id) }
+
 // SetupStatus reports whether first-run setup is done and the extension's state.
 func (s *HubService) SetupStatus() hub.SetupStatus { return s.setup.Status() }
 

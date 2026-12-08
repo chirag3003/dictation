@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -34,6 +33,10 @@ func (l *llmCleanup) set(c config.Config) {
 	defer l.mu.Unlock()
 	key, cfg, ok := l.resolve(c)
 	if ok && key == l.key {
+		if l.guard.Formatting != c.Formatting { // no need to restart the child
+			l.guard = &guard.Guard{Model: l.guard.Model, Formatting: c.Formatting}
+			log.Printf("Formatting %v", c.Formatting)
+		}
 		return
 	}
 	if l.sup != nil {
@@ -82,7 +85,7 @@ func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, bool) {
 		return "", llmserver.Config{}, false
 	}
 	path := l.store.FilePath(m)
-	return path + "\x00" + b.Path + "\x00" + fmt.Sprint(c.Formatting), llmserver.Config{
+	return path + "\x00" + b.Path, llmserver.Config{
 		Binary: b.Path, ModelPath: path, Args: []string{"-ngl", "99", "-c", "2048"},
 	}, true
 }

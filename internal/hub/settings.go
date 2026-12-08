@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -42,6 +43,9 @@ type Values struct {
 	LiveTextInApp  bool     `json:"liveTextInApp"`
 	Hotkey         string   `json:"hotkey"`
 	HotkeyError    string   `json:"hotkeyError"` // why the hotkey can't be shown (no extension)
+	CleanupLLM     bool     `json:"cleanupLLM"`
+	Formatting     bool     `json:"formatting"` // needs CleanupLLM
+	CleanupModel   string   `json:"cleanupModel"`
 }
 
 // Result says what became of a changed setting.
@@ -69,7 +73,7 @@ type Model struct {
 var settable = map[string]bool{
 	"device": true, "sounds": true, "history": true, "history_days": true,
 	"warm_mic_seconds": true, "tap_threshold_ms": true, "right_ctrl": true,
-	"live_text_in_app": true,
+	"live_text_in_app": true, "cleanup_llm": true, "formatting": true,
 }
 
 type download struct {
@@ -110,6 +114,7 @@ func (s *Settings) Get() (Values, error) {
 		Device: c.Device, Devices: []string{}, Sounds: c.Sounds, History: c.History, HistoryDays: c.HistoryDays,
 		WarmMicSeconds: c.WarmMicSeconds, TapThresholdMs: c.TapThresholdMs,
 		RightCtrl: c.RightCtrl, LiveTextInApp: c.LiveTextInApp,
+		CleanupLLM: c.CleanupLLM, Formatting: c.Formatting, CleanupModel: c.CleanupModel,
 	}
 	if s.hotkey == nil {
 		v.HotkeyError = "the GNOME Shell extension is not installed"
@@ -131,6 +136,16 @@ func (s *Settings) Get() (Values, error) {
 func (s *Settings) Set(key, value string) (Result, error) {
 	if !settable[key] {
 		return Result{}, fmt.Errorf("setting %q cannot be changed here", key)
+	}
+	if key == "formatting" {
+		on, _ := strconv.ParseBool(value)
+		c, err := config.Load(s.path)
+		if err != nil {
+			return Result{}, err
+		}
+		if on && !c.CleanupLLM {
+			return Result{}, errors.New("Formatting needs Cleanup with the LLM on; turn Cleanup on first")
+		}
 	}
 	if err := config.Set(s.path, key, value); err != nil {
 		return Result{}, err
@@ -202,7 +217,7 @@ func (s *Settings) Models() ([]Model, error) {
 
 func speechModel(id string) (models.Model, error) {
 	m, ok := models.Lookup(id)
-	if !ok || m.Kind == models.KindVAD {
+	if !ok || m.Kind == models.KindVAD || m.Kind == models.KindCleanupLLM {
 		return models.Model{}, fmt.Errorf("unknown speech model %q", id)
 	}
 	return m, nil
@@ -215,6 +230,11 @@ func (s *Settings) Download(id string) error {
 	if err != nil {
 		return err
 	}
+	return s.download(m)
+}
+
+func (s *Settings) download(m models.Model) error {
+	id := m.ID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if d := s.downloads[id]; d != nil && d.running {
@@ -232,7 +252,7 @@ func (s *Settings) Download(id string) error {
 			s.mu.Unlock()
 		}
 		err := s.pull(context.Background(), m, progress)
-		if err == nil && !isStreaming(m) && !s.store.Installed(models.SileroVAD) {
+		if err == nil && m.Kind != models.KindCleanupLLM && !isStreaming(m) && !s.store.Installed(models.SileroVAD) {
 			err = s.pull(context.Background(), models.SileroVAD, func(int64, int64) {})
 		}
 		s.mu.Lock()

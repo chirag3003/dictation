@@ -152,3 +152,23 @@ func TestFormattingIsOffByDefault(t *testing.T) {
 		t.Fatalf("Load = %+v, %v", c, err)
 	}
 }
+
+func TestCleanupDefaultsFollowDiscreteGPU(t *testing.T) {
+	old := config.DiscreteGPU
+	defer func() { config.DiscreteGPU = old }()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	for _, gpu := range []bool{true, false} {
+		config.DiscreteGPU = func() bool { return gpu }
+		c, err := config.Load(path)
+		if err != nil || c.CleanupLLM != gpu || c.Formatting != gpu {
+			t.Fatalf("gpu %v: got cleanup %v formatting %v, %v", gpu, c.CleanupLLM, c.Formatting, err)
+		}
+	}
+	config.DiscreteGPU = func() bool { return true }
+	if err := config.Set(path, "cleanup_llm", "false"); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := config.Load(path); c.CleanupLLM || !c.Formatting {
+		t.Fatalf("explicit setting not kept: %+v", c)
+	}
+}

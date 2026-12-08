@@ -15,8 +15,16 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
 )
+
+// DiscreteGPU reports whether a usable discrete GPU is present; it decides
+// the defaults of cleanup_llm and formatting. Tests replace it.
+var DiscreteGPU = func() bool {
+	g := llmserver.DetectGPU()
+	return g.NVIDIA || g.Vulkan
+}
 
 // Config holds user settings. Missing keys keep their defaults.
 type Config struct {
@@ -100,11 +108,22 @@ func (c Config) HistoryRetention() time.Duration {
 }
 
 // Load reads path over the defaults. A missing file is not an error.
+// cleanup_llm and formatting, when not set, default to on with a usable
+// discrete GPU and off without one.
 func Load(path string) (Config, error) {
 	c := Default()
-	_, err := toml.DecodeFile(path, &c)
+	md, err := toml.DecodeFile(path, &c)
 	if errors.Is(err, fs.ErrNotExist) {
-		return c, nil
+		err = nil
+	}
+	if !md.IsDefined("cleanup_llm") || !md.IsDefined("formatting") {
+		gpu := DiscreteGPU()
+		if !md.IsDefined("cleanup_llm") {
+			c.CleanupLLM = gpu
+		}
+		if !md.IsDefined("formatting") {
+			c.Formatting = gpu
+		}
 	}
 	return c, err
 }
