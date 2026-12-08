@@ -11,7 +11,8 @@ func (s *Server) SetConfigReloader(reload func() error) {
 }
 
 // ReloadConfig applies a changed config file without restarting the
-// service. It emits ConfigChanged on success.
+// service. It emits ConfigChanged, also on failure, as
+// some settings may have been applied.
 func (m methods) ReloadConfig() *dbus.Error {
 	if _, derr := m.backend(); derr != nil {
 		return derr
@@ -22,10 +23,13 @@ func (m methods) ReloadConfig() *dbus.Error {
 	if reload == nil {
 		return dbus.NewError(errNotReady, []any{"config reloading is unavailable"})
 	}
-	if err := reload(); err != nil {
+	// A failing reload may have applied some settings already, so clients
+	// re-read them either way.
+	err := reload()
+	m.s.emit("ConfigChanged")
+	if err != nil {
 		return toDBus(err)
 	}
-	m.s.emit("ConfigChanged")
 	return nil
 }
 

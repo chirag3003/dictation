@@ -215,12 +215,19 @@ func (r *Remote) Paste() error {
 		sym   int32
 		state uint32
 	}{{keysymShiftL, 1}, {keysymInsert, 1}, {keysymInsert, 0}, {keysymShiftL, 0}} {
-		if err := r.conn.Object(busName, objPath).Call(remoteDesktopIface+".NotifyKeyboardKeysym", 0,
-			r.session, map[string]dbus.Variant{}, k.sym, k.state).Err; err != nil {
+		if err := r.keysym(k.sym, k.state); err != nil {
+			// Do not leave Shift (or Insert) held down in the session.
+			r.keysym(keysymInsert, 0)
+			r.keysym(keysymShiftL, 0)
 			return fmt.Errorf("NotifyKeyboardKeysym: %w", err)
 		}
 	}
 	return nil
+}
+
+func (r *Remote) keysym(sym int32, state uint32) error {
+	return r.conn.Object(busName, objPath).Call(remoteDesktopIface+".NotifyKeyboardKeysym", 0,
+		r.session, map[string]dbus.Variant{}, sym, state).Err
 }
 
 func (r *Remote) stopLoop() {

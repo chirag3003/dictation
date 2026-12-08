@@ -14,6 +14,13 @@ import (
 
 func serve(t *testing.T, b *fakeBackend) (*dbusapi.Server, *dbusapi.Client) {
 	t.Helper()
+	srv, c, _ := serveAt(t, b)
+	return srv, c
+}
+
+// serveAt is serve that also returns the bus address.
+func serveAt(t *testing.T, b *fakeBackend) (*dbusapi.Server, *dbusapi.Client, string) {
+	t.Helper()
 	addr := privateBus(t)
 	srv, err := dbusapi.NewServer(connect(t, addr))
 	if err != nil {
@@ -23,7 +30,7 @@ func serve(t *testing.T, b *fakeBackend) (*dbusapi.Server, *dbusapi.Client) {
 		t.Fatalf("RequestName: %v", err)
 	}
 	srv.Serve(b, func() int64 { return 900 << 20 })
-	return srv, dbusapi.NewClient(connect(t, addr))
+	return srv, dbusapi.NewClient(connect(t, addr)), addr
 }
 
 func TestClientMethodsReachTheService(t *testing.T) {

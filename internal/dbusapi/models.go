@@ -73,6 +73,11 @@ func (m methods) UseModel(id string) *dbus.Error {
 		return derr
 	}
 	if err := w.Use(id); err != nil {
+		// Use may have switched before failing (e.g. saving the selection
+		// failed): announce the switch so clients do not show a stale model.
+		if selected(w) == id {
+			m.s.emit("ModelChanged", id)
+		}
 		if errors.Is(err, dictation.ErrBusy) {
 			return dbus.NewError(errBusy, []any{err.Error()})
 		}
@@ -80,6 +85,15 @@ func (m methods) UseModel(id string) *dbus.Error {
 	}
 	m.s.emit("ModelChanged", id)
 	return nil
+}
+
+func selected(w ModelSwitcher) string {
+	for _, i := range w.Models() {
+		if i.Selected {
+			return i.ID
+		}
+	}
+	return ""
 }
 
 // ReloadDictionary reloads the speech model so a changed Personal
