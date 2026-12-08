@@ -177,22 +177,28 @@ func (s *Service) finish(d *Dictation) {
 	s.mu.Lock()
 	s.nextID++
 	res.ID = s.nextID
-	s.latencies = append(s.latencies, res.Timings.ReleaseToText)
-	if len(s.latencies) > recentLatencies {
-		s.latencies = s.latencies[len(s.latencies)-recentLatencies:]
+	insert := s.opts.Finish
+	if res.Transcript == "" {
+		insert = nil
 	}
-	finish := s.opts.Finish
-	if finish != nil && s.active == nil {
+	if insert != nil && s.active == nil {
 		s.setState(Inserting)
 	}
 	s.mu.Unlock()
 
-	if finish != nil {
-		res.InsertionMethod = finish(res)
+	if insert != nil {
+		t0 := time.Now()
+		res.InsertionMethod = insert(res)
+		res.Timings.Insert = time.Since(t0)
+		res.Timings.ReleaseToText += res.Timings.Insert
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.latencies = append(s.latencies, res.Timings.ReleaseToText)
+	if len(s.latencies) > recentLatencies {
+		s.latencies = s.latencies[len(s.latencies)-recentLatencies:]
+	}
 	delete(s.finishing, d)
 	if f := s.opts.Events.Finished; f != nil {
 		f(res)

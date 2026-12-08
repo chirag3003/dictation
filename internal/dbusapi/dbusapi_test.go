@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/godbus/dbus/v5"
+
 	"github.com/chirag3003/dictation/internal/dbusapi"
 	"github.com/chirag3003/dictation/internal/dictation"
 )
@@ -122,5 +124,61 @@ func TestSecondInstanceCannotClaimTheName(t *testing.T) {
 	second, _ := dbusapi.NewServer(connect(t, addr))
 	if err := second.RequestName(); err == nil {
 		t.Fatal("second instance claimed the bus name")
+	}
+}
+
+func TestHotkeyHoldStartsAndReleaseStops(t *testing.T) {
+	b := &fakeBackend{state: dictation.Idle}
+	addr := privateBus(t)
+	srv, _ := dbusapi.NewServer(connect(t, addr))
+	srv.RequestName()
+	srv.Serve(b, func() int64 { return 0 })
+	shell := connect(t, addr) // the extension's side
+
+	obj := shell.Object(dbusapi.BusName, dbusapi.Path)
+	if err := obj.Call(dbusapi.Interface+".HotkeyDown", 0).Err; err != nil {
+		t.Fatalf("HotkeyDown: %v", err)
+	}
+	if err := obj.Call(dbusapi.Interface+".HotkeyUp", 0).Err; err != nil {
+		t.Fatalf("HotkeyUp: %v", err)
+	}
+	if got := b.callLog(); !slices.Equal(got, []string{"start", "stop"}) {
+		t.Fatalf("calls = %v, want [start stop]", got)
+	}
+}
+
+// fakeShell stands in for the GNOME extension's Shell1 object.
+type fakeShell struct{ got chan string }
+
+func (f fakeShell) Insert(text string) (string, *dbus.Error) {
+	f.got <- text
+	return "commit", nil
+}
+
+func TestInsertCallsTheExtension(t *testing.T) {
+	addr := privateBus(t)
+	ext := connect(t, addr)
+	fs := fakeShell{got: make(chan string, 1)}
+	if err := ext.Export(fs, dbusapi.ShellPath, dbusapi.ShellInterface); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ext.RequestName(dbusapi.ShellBusName, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	sh := dbusapi.NewShell(connect(t, addr))
+	method, err := sh.Insert("hello world")
+	if err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	if method != "commit" || <-fs.got != "hello world" {
+		t.Fatalf("Insert returned %q", method)
+	}
+}
+
+func TestInsertWithoutTheExtensionFails(t *testing.T) {
+	sh := dbusapi.NewShell(connect(t, privateBus(t)))
+	if _, err := sh.Insert("hello"); err == nil {
+		t.Fatal("Insert succeeded with no extension on the bus")
 	}
 }

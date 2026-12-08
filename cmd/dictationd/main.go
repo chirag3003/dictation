@@ -3,6 +3,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -22,6 +23,10 @@ import (
 	"github.com/chirag3003/dictation/internal/stt"
 )
 
+// ErrInsert is the Error code sent when Insertion fails, e.g. because the
+// GNOME extension is not running.
+const ErrInsert = "insert"
+
 func main() {
 	log.SetFlags(0) // journald adds timestamps
 	if err := run(); err != nil {
@@ -30,6 +35,8 @@ func main() {
 }
 
 func run() error {
+	testWAV := flag.String("test-wav", "", "for end-to-end tests: play this 16 kHz mono WAV instead of the mic")
+	flag.Parse()
 	cfg, err := config.Load(paths.ConfigFile())
 	if err != nil {
 		return err
@@ -70,9 +77,10 @@ func run() error {
 	emitFinished := events.Finished
 	events.Finished = func(r dictation.Result) {
 		t := r.Timings
-		log.Printf("dictation %d: %d chars, audio %v, release-to-text %v, final decode %v, %d buffers",
+		log.Printf("dictation %d: %d chars, audio %v, release-to-text %v (final decode %v, insert %v via %q), %d buffers",
 			r.ID, len(r.Transcript), r.Audio.Round(time.Millisecond),
-			t.ReleaseToText.Round(100*time.Microsecond), t.FinalDecode.Round(100*time.Microsecond), len(t.ChunkDecodes))
+			t.ReleaseToText.Round(100*time.Microsecond), t.FinalDecode.Round(100*time.Microsecond),
+			t.Insert.Round(100*time.Microsecond), r.InsertionMethod, len(t.ChunkDecodes))
 		emitFinished(r)
 	}
 	emitError := events.Error
@@ -81,10 +89,32 @@ func run() error {
 		emitError(code, msg)
 	}
 
-	svc := dictation.NewService(engine, &audio.Mic{Device: cfg.Device}, dictation.ServiceOptions{
+	var mic dictation.Mic = &audio.Mic{Device: cfg.Device}
+	if *testWAV != "" {
+		samples, rate, err := audio.ReadWAV(*testWAV)
+		if err != nil {
+			return err
+		}
+		if rate != stt.SampleRate {
+			return fmt.Errorf("%s is %d Hz; need %d Hz", *testWAV, rate, stt.SampleRate)
+		}
+		mic = &audio.WAVMic{Samples: samples}
+		log.Printf("test mode: playing %s instead of the mic", *testWAV)
+	}
+
+	shell := dbusapi.NewShell(conn)
+	svc := dictation.NewService(engine, mic, dictation.ServiceOptions{
 		Events:        events,
 		TrailingAudio: cfg.TrailingAudio(),
 		WarmMic:       cfg.WarmMic(),
+		Finish: func(r dictation.Result) string {
+			method, err := shell.Insert(r.Transcript)
+			if err != nil {
+				events.Error(ErrInsert, err.Error())
+				return ""
+			}
+			return method
+		},
 	})
 	defer svc.Close()
 	srv.Serve(svc, procstat.RSS)

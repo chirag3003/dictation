@@ -155,3 +155,54 @@ func TestStatsRecordRecentLatencies(t *testing.T) {
 		t.Fatalf("Model = %q", svc.Model())
 	}
 }
+
+func TestFinishedDictationIsInsertedBeforeBeingReported(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	inserted := make(chan string, 1)
+	var svc *dictation.Service
+	svc = dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{
+		Events: rec.events(),
+		Finish: func(r dictation.Result) string {
+			inserted <- r.Transcript
+			time.Sleep(20 * time.Millisecond)
+			return "commit"
+		},
+	})
+	defer svc.Close()
+
+	svc.Start()
+	mic.speak(chunk())
+	svc.Stop()
+	res := waitFinished(t, rec)
+
+	if got := <-inserted; got != "word" {
+		t.Fatalf("inserted %q, want %q", got, "word")
+	}
+	if res.InsertionMethod != "commit" {
+		t.Fatalf("InsertionMethod = %q", res.InsertionMethod)
+	}
+	if res.Timings.Insert < 20*time.Millisecond || res.Timings.ReleaseToText < res.Timings.Insert {
+		t.Fatalf("Timings = %+v, want Insert ≥ 20ms and included in ReleaseToText", res.Timings)
+	}
+	want := []dictation.State{dictation.Listening, dictation.Finishing, dictation.Inserting, dictation.Idle}
+	if got := rec.stateLog(); !slices.Equal(got, want) {
+		t.Fatalf("states = %v, want %v", got, want)
+	}
+}
+
+func TestEmptyTranscriptIsNotInserted(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	called := false
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{
+		Events: rec.events(),
+		Finish: func(dictation.Result) string { called = true; return "commit" },
+	})
+	defer svc.Close()
+
+	svc.Start()
+	svc.Stop() // no speech
+	res := waitFinished(t, rec)
+	if called || res.InsertionMethod != "" {
+		t.Fatalf("empty Transcript was inserted (method %q)", res.InsertionMethod)
+	}
+}

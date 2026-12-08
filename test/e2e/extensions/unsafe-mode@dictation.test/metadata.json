@@ -1,0 +1,1 @@
+{"uuid": "unsafe-mode@dictation.test", "name": "Unsafe mode (tests only)", "description": "Lets the end-to-end tests drive the headless shell through org.gnome.Shell.Eval. Never install this in a real session.", "shell-version": ["50"]}

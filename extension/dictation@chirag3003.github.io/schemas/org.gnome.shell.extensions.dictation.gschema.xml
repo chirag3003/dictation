@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.dictation" path="/org/gnome/shell/extensions/dictation/">
+    <key name="hotkey" type="as">
+      <default><![CDATA[['<Super>z']]]></default>
+      <summary>Dictation hotkey</summary>
+      <description>Hold to dictate (Hold-to-talk); release to insert the text.</description>
+    </key>
+  </schema>
+</schemalist>

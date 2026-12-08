@@ -150,6 +150,31 @@ func (m methods) Start(mode string) *dbus.Error {
 	return toDBus(b.Start())
 }
 
+// HotkeyDown is the extension forwarding a hotkey press. For now a press
+// always starts a Hold-to-talk Dictation; a repeated press while listening
+// does nothing.
+func (m methods) HotkeyDown() *dbus.Error {
+	b, derr := m.backend()
+	if derr != nil {
+		return derr
+	}
+	return toDBus(b.Start())
+}
+
+// HotkeyUp is the extension forwarding a hotkey release, which ends a
+// Hold-to-talk Dictation.
+func (m methods) HotkeyUp() *dbus.Error {
+	b, derr := m.backend()
+	if derr != nil {
+		return derr
+	}
+	err := b.Stop()
+	if errors.Is(err, dictation.ErrNotListening) {
+		return nil // e.g. the press failed to start, or Cancel came first
+	}
+	return toDBus(err)
+}
+
 func (m methods) Stop() *dbus.Error {
 	b, derr := m.backend()
 	if derr != nil {

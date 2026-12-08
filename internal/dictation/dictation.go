@@ -22,9 +22,11 @@ type Options struct {
 
 // Timings break down where a Dictation's time went.
 type Timings struct {
-	// ReleaseToText runs from Stop to the Transcript being ready, including
-	// TrailingAudio and the final decode.
+	// ReleaseToText runs from Stop to the text being ready, including
+	// TrailingAudio, the final decode and, in the service, Insertion.
 	ReleaseToText time.Duration
+	// Insert is the time Insertion took, when the service inserted the text.
+	Insert time.Duration
 	// FinalDecode is the time Finish took to decode the last chunk.
 	FinalDecode time.Duration
 	// ChunkDecodes is the time each Accept took while the user spoke.

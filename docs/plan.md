@@ -152,8 +152,11 @@ Phase 1 is done when all of these hold:
 
 ### 1b: GNOME extension
 
+End-to-end test: `make e2e` runs a headless GNOME Shell with the extension, plays a test WAV as the mic, holds `Super+Z` through a virtual keyboard and checks the text in a GTK 4 field and in GNOME Text Editor. Measured release-to-text through `inputMethod.commit()`: **~165–170 ms** (Insertion itself ~1 ms).
+
 - [ ] Extension scaffold for GNOME Shell 50: metadata, gsettings schema with the keybinding, D-Bus proxy to the service, and a reconnect/"service not running" state.
 - [ ] Hotkey: `Main.wm.addKeybinding` with `Super+Z`. Check whether `TRIGGER_RELEASE` delivers releases, else poll modifier state. Forward `HotkeyDown`/`HotkeyUp`. Bind Esc only while a Dictation is active.
+  - **Verified on GNOME Shell 50 / Mutter 18** (headless shell, virtual keyboard): with `TRIGGER_RELEASE | IGNORE_AUTOREPEAT` the handler gets the press and the release, but the release only arrives when Z goes up before Super. When Super goes up first, no release arrives. So the extension uses both: the release trigger, plus polling the modifier state every 16 ms while the hotkey is held. Each Insertion logs which path detected the release. Without `IGNORE_AUTOREPEAT` the press repeats while held.
 - [ ] Insertion: `Main.inputMethod.commit()`. If the focused client can't take it (XWayland, no input-method focus), fall back to `St.Clipboard` plus a virtual-keyboard paste: Ctrl+V, or Ctrl+Shift+V for terminals identified by WM_CLASS / app-id list. Then restore the previous clipboard. Report the method used.
 - [ ] Focused-app reporting (`GetFocusedApp`), used now for the paste combo and later for per-app styles.
 - [ ] Overlay: St pill at the bottom centre of the focused window's monitor. Shows listening, finishing, error and "Copied: press Ctrl+V" states, a waveform from `Level` and Live text from `LiveText`. Never takes focus.
@@ -216,7 +219,7 @@ This gets its own planning session once phase 1 is in daily use, so real Transcr
 |---|---|---|
 | Nemotron streaming latency and RAM on the 7840HS: measured in 1a (~165 ms, ~0.9 GB RSS), within budget; RAM above the first estimate | 1a | Smaller chunks, a different model, or sherpa CUDA |
 | Nemotron hotwords in sherpa: quality unproven | 1c | Correct against the dictionary after recognition |
-| `TRIGGER_RELEASE` may not deliver releases to an extension | 1b | Modifier polling (adds up to the poll interval) |
+| `TRIGGER_RELEASE` may not deliver releases to an extension | 1b: delivers them only when the key goes up before the modifier | Modifier polling at 16 ms covers the other order (both used) |
 | `commit()` may not reach Electron/Chromium without IME flags | 1b | Clipboard plus paste |
 | Clipboard restore can race with the target app's paste | 1b | A short delay before restoring. Tune by hand |
 | Opening the mic on press may clip the first syllable | 1d | A start sound cues the user; opt-in always-open mic |
