@@ -54,6 +54,7 @@ type Server struct {
 	history       HistoryStore // nil when History is off
 	sounds        bool
 	liveTextInApp bool
+	cleanupStatus string
 	models        ModelSwitcher // nil until set
 
 	reloadConfig func() error // nil until set
@@ -113,6 +114,14 @@ func (s *Server) SetLiveTextInApp(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.liveTextInApp = on
+}
+
+// SetCleanupStatus records the state of the Cleanup LLM, such as running,
+// loading or why it is not available; "" while Cleanup with an LLM is off.
+func (s *Server) SetCleanupStatus(st string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cleanupStatus = st
 }
 
 func (s *Server) emit(name string, args ...any) {
@@ -262,6 +271,16 @@ func (m methods) GetLiveTextInApp() (bool, *dbus.Error) {
 	m.s.mu.RLock()
 	defer m.s.mu.RUnlock()
 	return m.s.liveTextInApp, nil
+}
+
+// GetCleanupStatus reports the state of the Cleanup LLM ("" while off).
+func (m methods) GetCleanupStatus() (string, *dbus.Error) {
+	if _, derr := m.backend(); derr != nil {
+		return "", derr
+	}
+	m.s.mu.RLock()
+	defer m.s.mu.RUnlock()
+	return m.s.cleanupStatus, nil
 }
 
 func (m methods) GetState() (string, *dbus.Error) {

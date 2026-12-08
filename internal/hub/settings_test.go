@@ -20,7 +20,10 @@ type fakeConfigService struct {
 	reloads int
 	used    []string
 	err     error
+	status  string
 }
+
+func (f *fakeConfigService) CleanupStatus() (string, error) { return f.status, f.err }
 
 func (f *fakeConfigService) ReloadConfig() error { f.reloads++; return f.err }
 func (f *fakeConfigService) UseModel(id string) error {

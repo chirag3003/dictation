@@ -192,7 +192,7 @@ func run() error {
 		log.Printf("test mode: playing %s instead of the mic", *testWAV)
 	}
 
-	llm := &llmCleanup{store: store}
+	llm := &llmCleanup{store: store, status: srv.SetCleanupStatus}
 	llm.set(cfg)
 	defer llm.stop()
 

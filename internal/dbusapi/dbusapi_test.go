@@ -274,3 +274,14 @@ func TestLiveTextInAppReachesTheExtension(t *testing.T) {
 		t.Fatalf("LiveTextInApp = %v, %v; want true", on, err)
 	}
 }
+
+func TestCleanupStatusReachesTheClient(t *testing.T) {
+	srv, c := serve(t, &fakeBackend{state: dictation.Idle})
+	if st, err := c.CleanupStatus(); err != nil || st != "" {
+		t.Fatalf("CleanupStatus = %q, %v; want empty", st, err)
+	}
+	srv.SetCleanupStatus("llama-server not installed")
+	if st, err := c.CleanupStatus(); err != nil || st != "llama-server not installed" {
+		t.Fatalf("CleanupStatus = %q, %v", st, err)
+	}
+}

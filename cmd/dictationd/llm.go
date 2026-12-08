@@ -19,7 +19,8 @@ import (
 // llmCleanup owns the llama-server child for the optional LLM pass of
 // Cleanup while cleanup_llm is on (ADR 0005).
 type llmCleanup struct {
-	store models.Store
+	store  models.Store
+	status func(string) // reports the state for the Hub; may be nil
 
 	mu    sync.Mutex
 	key   string // model path, binary and idle policy of the running supervisor
@@ -32,7 +33,8 @@ type llmCleanup struct {
 // load, so clean (on the release path) is never kept waiting by it.
 func (l *llmCleanup) set(c config.Config) {
 	formatting := c.EffectiveFormatting()
-	key, cfg, ok := l.resolve(c)
+	key, cfg, why := l.resolve(c)
+	ok := why == ""
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if ok && key == l.key {
@@ -48,33 +50,46 @@ func (l *llmCleanup) set(c config.Config) {
 		log.Printf("LLM cleanup off")
 	}
 	if !ok {
+		l.report(why)
 		return
 	}
+	l.report("loading")
 	sup := llmserver.New(cfg)
 	l.sup, l.key = sup, key
 	l.guard = &guard.Guard{Model: eval.ServerCompleter{URL: sup.Ensure}, Formatting: formatting}
 	go func() { // load now so the first Dictation does not wait for it
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		if _, err := sup.Ensure(ctx); err != nil {
+		_, err := sup.Ensure(ctx)
+		l.mu.Lock()
+		current := l.sup == sup
+		l.mu.Unlock()
+		if err != nil {
 			log.Printf("LLM cleanup: %v", err)
+			if current {
+				l.report("error: " + err.Error())
+			}
+		} else if current {
+			l.report("running")
 		}
 	}()
 	log.Printf("LLM cleanup on with %s", c.CleanupModel)
 }
 
-func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, bool) {
+// resolve returns the supervisor key and config, or why the LLM pass
+// cannot run: "" when off by config, else a status for the Hub.
+func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, string) {
 	if !c.CleanupLLM {
-		return "", llmserver.Config{}, false
+		return "", llmserver.Config{}, "off"
 	}
 	m, ok := models.Lookup(c.CleanupModel)
 	if !ok || m.Kind != models.KindCleanupLLM {
 		log.Printf("LLM cleanup: unknown cleanup_model %q", c.CleanupModel)
-		return "", llmserver.Config{}, false
+		return "", llmserver.Config{}, fmt.Sprintf("unknown Cleanup model %q", c.CleanupModel)
 	}
 	if !l.store.Installed(m) {
 		log.Printf("LLM cleanup: %s is not installed; run: dictation models pull %s", m.ID, m.ID)
-		return "", llmserver.Config{}, false
+		return "", llmserver.Config{}, m.ID + " is not downloaded"
 	}
 	dir := c.LlamaDir
 	if dir == "" {
@@ -85,13 +100,24 @@ func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, bool) {
 	b, err := llmserver.PickBackend(dir, llmserver.DetectGPU())
 	if err != nil {
 		log.Printf("LLM cleanup: %v", err)
-		return "", llmserver.Config{}, false
+		return "", llmserver.Config{}, "llama-server not installed"
 	}
+	args := append([]string{"-ngl", "99", "-c", "2048"}, llmserver.DeviceArgs(b)...)
+	log.Printf("LLM cleanup: %s build %s %v", b.Name, b.Path, args)
 	path := l.store.FilePath(m)
 	return path + "\x00" + b.Path + "\x00" + fmt.Sprint(c.IdlePolicy()), llmserver.Config{
-		Binary: b.Path, ModelPath: path, Args: []string{"-ngl", "99", "-c", "2048"},
+		Binary: b.Path, ModelPath: path, Args: args,
 		Policy: c.IdlePolicy(),
-	}, true
+	}, ""
+}
+
+func (l *llmCleanup) report(st string) {
+	if st == "off" {
+		st = ""
+	}
+	if l.status != nil {
+		l.status(st)
+	}
 }
 
 // clean is dictation.Options.LLMCleanup: it returns rules unchanged while

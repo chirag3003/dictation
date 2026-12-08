@@ -62,6 +62,13 @@ func (c *Client) Sounds() (bool, error) {
 	return on, fromDBus(err)
 }
 
+// CleanupStatus reports the state of the Cleanup LLM ("" while off).
+func (c *Client) CleanupStatus() (string, error) {
+	var st string
+	err := c.call("GetCleanupStatus").Store(&st)
+	return st, fromDBus(err)
+}
+
 // LiveTextInApp reports whether Live text is shown inside the focused
 // field (experimental).
 func (c *Client) LiveTextInApp() (bool, error) {

@@ -9,7 +9,7 @@ EXT_DIR     ?= $(HOME)/.local/share/gnome-shell/extensions/$(EXT_UUID)
 # (libgtk-3-dev, libwebkit2gtk-4.1-dev).
 HUB_TAGS := gtk3
 
-.PHONY: build hub test e2e eval vet install install-extension uninstall clean deb
+.PHONY: build hub test e2e eval vet install install-extension uninstall clean deb llama
 
 build:
 	go build -o bin/dictation ./cmd/dictation
@@ -50,6 +50,7 @@ install: build hub
 	install -Dm755 bin/dictation $(PREFIX_BIN)/dictation
 	install -Dm755 bin/dictationd $(PREFIX_BIN)/dictationd
 	install -Dm755 bin/dictation-hub $(PREFIX_BIN)/dictation-hub
+	@[ -e $(PREFIX_BIN)/llama-server-vulkan ] || echo "note: no llama-server for the Cleanup LLM; run: make llama"
 	install -Dm644 packaging/systemd/dictationd.service $(SYSTEMD_DIR)/dictationd.service
 	install -Dm644 packaging/dbus/io.github.chirag3003.Dictation.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service
 	install -Dm644 packaging/applications/io.github.chirag3003.Dictation.desktop $(APPS_DIR)/io.github.chirag3003.Dictation.desktop
@@ -57,6 +58,26 @@ install: build hub
 	systemctl --user daemon-reload
 	systemctl --user enable dictationd.service
 	systemctl --user restart dictationd.service
+
+# llama-server for the Cleanup LLM: the latest ggml-org/llama.cpp Ubuntu
+# Vulkan x64 release, unpacked into LLAMA_LIB and linked as
+# $(PREFIX_BIN)/llama-server-vulkan, where dictationd looks for it.
+LLAMA_LIB ?= $(HOME)/.local/lib/dictation/llama
+LLAMA_API := https://api.github.com/repos/ggml-org/llama.cpp/releases/latest
+llama:
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	url=$$(curl -fsSL $(LLAMA_API) | grep -o '"browser_download_url": *"[^"]*ubuntu-vulkan-x64[^"]*\.\(zip\|tar\.gz\)"' | head -n1 | sed 's/.*"\(https[^"]*\)"/\1/'); \
+	[ -n "$$url" ] || { echo "no ubuntu-vulkan-x64 asset in the latest llama.cpp release"; exit 1; }; \
+	echo "downloading $$url"; \
+	curl -fL -o "$$tmp/$${url##*/}" "$$url"; \
+	mkdir "$$tmp/x"; \
+	case "$$url" in *.zip) unzip -q "$$tmp/$${url##*/}" -d "$$tmp/x" ;; *) tar -xzf "$$tmp/$${url##*/}" -C "$$tmp/x" ;; esac; \
+	bin=$$(find "$$tmp/x" -type f -name llama-server | head -n1); \
+	[ -n "$$bin" ] || { echo "llama-server not found in the archive"; exit 1; }; \
+	install -d "$(LLAMA_LIB)" "$(PREFIX_BIN)"; \
+	cp -a "$$(dirname "$$bin")"/. "$(LLAMA_LIB)"/; \
+	ln -sfn "$(LLAMA_LIB)/llama-server" "$(PREFIX_BIN)/llama-server-vulkan"; \
+	echo "installed $(LLAMA_LIB)/llama-server as $(PREFIX_BIN)/llama-server-vulkan"
 
 # The extension loads at the next login (Wayland cannot restart the Shell).
 install-extension:

@@ -20,6 +20,7 @@ import (
 type ConfigService interface {
 	ReloadConfig() error
 	UseModel(id string) error
+	CleanupStatus() (string, error)
 }
 
 // Hotkey reads and writes the extension's hotkey (a GTK accelerator such
@@ -46,6 +47,7 @@ type Values struct {
 	CleanupLLM     bool     `json:"cleanupLLM"`
 	Formatting     bool     `json:"formatting"` // needs CleanupLLM
 	CleanupModel   string   `json:"cleanupModel"`
+	CleanupStatus  string   `json:"cleanupStatus"` // the Cleanup LLM's state while CleanupLLM is on
 }
 
 // Result says what became of a changed setting.
@@ -128,7 +130,30 @@ func (s *Settings) Get() (Values, error) {
 	} else if ds != nil {
 		v.Devices = ds
 	}
+	if c.CleanupLLM {
+		v.CleanupStatus = s.cleanupStatus()
+	}
 	return v, nil
+}
+
+// cleanupStatus asks the service how the Cleanup LLM is doing.
+func (s *Settings) cleanupStatus() string {
+	if s.svc == nil {
+		return "service not running"
+	}
+	st, err := s.svc.CleanupStatus()
+	if err == nil {
+		return st
+	}
+	if ss, ok := state(err); ok {
+		switch ss {
+		case StateServiceDown:
+			return "service not running"
+		case StateLoading:
+			return "loading"
+		}
+	}
+	return err.Error()
 }
 
 // Set changes one setting, given by its config key, and has a running

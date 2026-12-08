@@ -135,3 +135,16 @@ func TestDeleteCleanupModel(t *testing.T) {
 		t.Fatalf("delete: %v", err)
 	}
 }
+
+func TestGetShowsCleanupStatus(t *testing.T) {
+	s, path := newSettings(t, &fakeConfigService{status: "llama-server not installed"})
+	config.Set(path, "cleanup_llm", "true")
+	if v, err := s.Get(); err != nil || v.CleanupStatus != "llama-server not installed" {
+		t.Fatalf("got %q, %v", v.CleanupStatus, err)
+	}
+	s, path = newSettings(t, nil)
+	config.Set(path, "cleanup_llm", "true")
+	if v, err := s.Get(); err != nil || v.CleanupStatus != "service not running" {
+		t.Fatalf("no service: got %q, %v", v.CleanupStatus, err)
+	}
+}
