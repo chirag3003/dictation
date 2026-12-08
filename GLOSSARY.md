@@ -33,8 +33,12 @@ Provisional text shown while a Dictation is still in progress; it may change unt
 _Avoid_: preview, partial, interim result
 
 **Cleanup**:
-Turning a Transcript into final text: dropping filler words, applying the speaker's self-corrections, and fixing punctuation and capitalization.
-_Avoid_: filter, post-processing, polishing
+Turning a Transcript into final text: dropping filler words, applying the speaker's self-corrections, and fixing grammar, punctuation and capitalization, while keeping the speaker's own wording.
+_Avoid_: filter, post-processing, polishing, rephrasing
+
+**Formatting**:
+Giving a Dictation's final text a structure that fits its content, such as a list for spoken list items or paragraphs for a long message.
+_Avoid_: rich text, styling, layout
 
 **Insertion**:
 Placing a Dictation's final text into the focused application.
