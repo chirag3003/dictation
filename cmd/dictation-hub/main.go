@@ -12,25 +12,57 @@ import (
 	"embed"
 	"io/fs"
 	"log"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/chirag3003/dictation/internal/audio"
 	"github.com/chirag3003/dictation/internal/dbusapi"
 	"github.com/chirag3003/dictation/internal/hub"
+	"github.com/chirag3003/dictation/internal/models"
+	"github.com/chirag3003/dictation/internal/paths"
 )
 
 //go:embed frontend
 var assets embed.FS
 
-const appID = "io.github.chirag3003.Dictation.Hub"
+const (
+	appID   = "io.github.chirag3003.Dictation.Hub"
+	extUUID = "dictation@chirag3003.github.io"
+)
 
 // HubService is what the frontend calls, as main.HubService.<Method>.
 type HubService struct {
-	history *hub.History
-	app     *application.App
+	history  *hub.History
+	settings *hub.Settings
+	app      *application.App
 }
+
+// Settings returns the current settings.
+func (s *HubService) Settings() (hub.Values, error) { return s.settings.Get() }
+
+// SetSetting changes one setting by its config key.
+func (s *HubService) SetSetting(key, value string) (hub.Result, error) {
+	return s.settings.Set(key, value)
+}
+
+// SetHotkey changes the extension's hotkey.
+func (s *HubService) SetHotkey(accel string) error { return s.settings.SetHotkey(accel) }
+
+// Models lists the speech models with download progress.
+func (s *HubService) Models() ([]hub.Model, error) { return s.settings.Models() }
+
+// DownloadModel starts downloading a speech model.
+func (s *HubService) DownloadModel(id string) error { return s.settings.Download(id) }
+
+// DeleteModel removes a downloaded speech model.
+func (s *HubService) DeleteModel(id string) error { return s.settings.Delete(id) }
+
+// UseModel selects a speech model.
+func (s *HubService) UseModel(id string) error { return s.settings.Use(id) }
 
 // List returns the History page for query (blank lists the newest).
 func (s *HubService) List(query string) (hub.Page, error) { return s.history.List(query) }
@@ -53,17 +85,27 @@ func (s *HubService) Copy(id int64) error {
 
 func main() {
 	var svc hub.Service
+	var cfgSvc hub.ConfigService
 	var ins hub.Inserter
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
-		svc, ins = dbusapi.NewClient(conn), dbusapi.NewShell(conn)
+		c := dbusapi.NewClient(conn)
+		svc, cfgSvc, ins = c, c, dbusapi.NewShell(conn)
 	}
 	web, err := fs.Sub(assets, "frontend")
 	if err != nil {
 		log.Fatal(err)
 	}
-	hs := &HubService{history: hub.NewHistory(svc, ins)}
+	var hotkey hub.Hotkey
+	if dir := extensionSchemas(); dir != "" {
+		hotkey = hub.ExtensionHotkey{SchemaDir: dir}
+	}
+	hs := &HubService{
+		history: hub.NewHistory(svc, ins),
+		settings: hub.NewSettings(paths.ConfigFile(), cfgSvc, models.Store{Root: paths.ModelsDir()},
+			hotkey, audio.CaptureDevices),
+	}
 
 	var win *application.WebviewWindow
 	app := application.New(application.Options{
@@ -96,4 +138,20 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// extensionSchemas finds the compiled schemas of the installed extension,
+// the user's copy first; "" when it is not installed.
+func extensionSchemas() string {
+	dirs := []string{}
+	if d, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(d, ".local/share/gnome-shell/extensions", extUUID, "schemas"))
+	}
+	dirs = append(dirs, filepath.Join("/usr/share/gnome-shell/extensions", extUUID, "schemas"))
+	for _, d := range dirs {
+		if _, err := os.Stat(filepath.Join(d, "gschemas.compiled")); err == nil {
+			return d
+		}
+	}
+	return ""
 }

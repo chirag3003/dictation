@@ -21,16 +21,32 @@
   button.danger:hover { border-color: var(--danger); color: var(--danger); }
   .state { text-align: center; color: var(--muted); padding: 60px 20px; }
   .state strong { display: block; color: var(--fg); font-size: 15px; margin-bottom: 6px; }
+  nav { display: flex; gap: 4px; }
+  nav button { font-size: 13px; padding: 5px 12px; }
+  nav button.on { border-color: var(--accent); color: var(--accent); }
+  #settings { max-width: 680px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; margin-bottom: 14px; }
+  section h2 { font-size: 13px; font-weight: 600; margin: 10px 0 2px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
+  section h2 + .row { border-top: 0; }
+  .row .label { flex: 1; }
+  .row .hint { color: var(--muted); font-size: 12px; }
+  .row input[type=number] { width: 90px; }
+  .row input, .row select { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent); margin-left: 6px; }
+  .warn { color: var(--danger); }
+  progress { width: 120px; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 6px 14px; border-radius: 16px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.show { opacity: 1; }
 </style>
 </head>
 <body>
 <header>
-  <h1>History</h1>
+  <nav><button id="tab-history" class="on">History</button><button id="tab-settings">Settings</button></nav>
   <input id="q" type="search" placeholder="Search dictations" autofocus>
 </header>
 <main id="list"></main>
+<main id="settings" hidden></main>
 <div id="toast"></div>
 <script type="module">
 import { Call } from "/wails/runtime.js";
@@ -42,7 +58,7 @@ const toast = document.getElementById("toast");
 
 const states = {
   "service-down": ["The Dictation service isn't running", "Start it with: systemctl --user start dictationd"],
-  "history-off": ["History is off", "Turn it on in the config to keep past Dictations."],
+  "history-off": ["History is off", "Turn it on in Settings to keep past Dictations."],
   "loading": ["The service is loading its model", "History will appear in a moment."],
 };
 
@@ -115,7 +131,150 @@ async function load() {
 
 let debounce;
 q.addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeout(load, 150); });
-window.addEventListener("focus", load);
+
+// ---- Settings ----
+
+const settingsEl = document.getElementById("settings");
+const tabs = { history: document.getElementById("tab-history"), settings: document.getElementById("tab-settings") };
+let screen = "history";
+
+function show(name) {
+  screen = name;
+  tabs.history.classList.toggle("on", name === "history");
+  tabs.settings.classList.toggle("on", name === "settings");
+  list.hidden = q.hidden = name !== "history";
+  settingsEl.hidden = name !== "settings";
+  refresh();
+}
+tabs.history.onclick = () => show("history");
+tabs.settings.onclick = () => show("settings");
+
+function refresh() {
+  if (screen === "history") load(); else loadSettings();
+}
+
+const err = e => String(e.message || e);
+
+async function set(key, value) {
+  try {
+    const r = await svc("SetSetting", key, String(value));
+    say(r.note || "Saved and applied");
+  } catch (e) {
+    say(err(e));
+  }
+  loadSettings();
+}
+
+function row(label, hint, control) {
+  return el("div", { className: "row" },
+    el("div", { className: "label" }, label, hint ? el("div", { className: "hint", textContent: hint }) : ""),
+    control);
+}
+
+function toggle(key, on, before) {
+  return el("input", {
+    type: "checkbox", checked: on,
+    onchange: e => {
+      if (before && e.target.checked && !before()) { e.target.checked = false; return; }
+      set(key, e.target.checked);
+    },
+  });
+}
+
+function number(key, value, unit) {
+  const i = el("input", { type: "number", min: 0, value, onchange: e => set(key, e.target.value) });
+  return el("span", {}, i, " " + unit);
+}
+
+const RIGHT_CTRL_RISK =
+  "Right Ctrl mode reads your keyboards directly. That needs your account in the \"input\" group " +
+  "(see the udev rule shipped with Dictation), and then ANY program you run can read every keystroke, " +
+  "including passwords. Only enable it if you accept that risk.\n\nEnable Right Ctrl mode?";
+
+function hotkeyControl(v) {
+  if (v.hotkeyError) return el("span", { className: "hint", textContent: "Unavailable: " + v.hotkeyError });
+  const i = el("input", { value: v.hotkey, placeholder: "<Super>z", size: 16 });
+  return el("span", {}, i, " ", el("button", {
+    textContent: "Save",
+    onclick: async () => {
+      try { await svc("SetHotkey", i.value); say("Hotkey saved"); } catch (e) { say(err(e)); }
+      loadSettings();
+    },
+  }));
+}
+
+function deviceControl(v) {
+  const s = el("select", { onchange: e => set("device", e.target.value) },
+    el("option", { value: "", textContent: "System default" }));
+  const names = v.devices.slice();
+  if (v.device && !names.includes(v.device)) names.push(v.device);
+  for (const n of names) s.append(el("option", { value: n, textContent: n, selected: n === v.device }));
+  s.value = v.device;
+  return s;
+}
+
+const mb = n => (n / 1e6).toFixed(0) + " MB";
+
+function modelRow(m) {
+  const act = (label, fn, cls = "") => el("button", { textContent: label, className: cls, onclick: fn });
+  const call = async (method, ok) => {
+    try { await svc(method, m.id); if (ok) say(ok); } catch (e) { say(err(e)); }
+    loadSettings();
+  };
+  let right;
+  if (m.downloading) {
+    right = el("span", {}, el("progress", { max: m.total || 1, value: m.done }), " " + mb(m.done) + " / " + mb(m.total));
+  } else if (!m.installed) {
+    right = act("Download", () => call("DownloadModel", "Downloading " + m.name));
+  } else if (m.selected) {
+    right = el("span", { className: "hint", textContent: "In use" });
+  } else {
+    right = el("span", {}, act("Use", () => call("UseModel", "Now using " + m.name)), " ",
+      act("Delete", () => confirm("Delete " + m.name + "?") && call("DeleteModel", "Deleted"), "danger"));
+  }
+  const hint = mb(m.size) + (m.streaming ? " · streaming" : " · VAD-segmented") +
+    (m.error ? " · download failed: " + m.error : "");
+  return row(el("span", {}, m.name, m.selected ? el("span", { className: "badge", textContent: "selected" }) : ""), hint, right);
+}
+
+let poll;
+async function loadSettings() {
+  clearTimeout(poll);
+  let v, ms;
+  try {
+    [v, ms] = await Promise.all([svc("Settings"), svc("Models")]);
+  } catch (e) {
+    settingsEl.replaceChildren(stateView("Couldn't load settings", err(e)));
+    return;
+  }
+  if (screen !== "settings") return;
+  settingsEl.replaceChildren(
+    el("section", {}, el("h2", { textContent: "Dictation" }),
+      row("Hotkey", "Tap for Hands-free, hold for Hold-to-talk. GTK accelerator, e.g. <Super>z or <Control><Alt>d.", hotkeyControl(v)),
+      row("Tap threshold", "Presses shorter than this start a Hands-free Dictation.", number("tap_threshold_ms", v.tapThresholdMs, "ms")),
+      row("Microphone", v.devicesError ? "Couldn't list microphones: " + v.devicesError : "Changing it takes effect after the service restarts.", deviceControl(v)),
+      row("Keep the mic warm", "How long the mic stays open after a Dictation, so the next one starts instantly.", number("warm_mic_seconds", v.warmMicSeconds, "s")),
+      row("Sounds", "Quiet start and stop sounds.", toggle("sounds", v.sounds)),
+      row(el("span", {}, "Right Ctrl mode"),
+        "Hold Right Ctrl alone to dictate. Security risk: any program you run could read your keystrokes.",
+        toggle("right_ctrl", v.rightCtrl, () => confirm(RIGHT_CTRL_RISK))),
+    ),
+    el("section", {}, el("h2", { textContent: "Live text" }),
+      row("Overlay", "Live text always appears in the Overlay while you speak.", el("span", { className: "hint", textContent: "Always on" })),
+      row(el("span", {}, "Inside the app", el("span", { className: "badge", textContent: "experimental" })),
+        "Show Live text as greyed-out provisional text in the focused field. Some apps show it badly.",
+        toggle("live_text_in_app", v.liveTextInApp)),
+    ),
+    el("section", {}, el("h2", { textContent: "History" }),
+      row("Save History", "Keep completed Dictations on this computer.", toggle("history", v.history)),
+      row("Keep entries for", "0 keeps them forever.", number("history_days", v.historyDays, "days")),
+    ),
+    el("section", {}, el("h2", { textContent: "Speech model" }), ...ms.map(modelRow)),
+  );
+  if (ms.some(m => m.downloading)) poll = setTimeout(loadSettings, 500);
+}
+
+window.addEventListener("focus", refresh);
 load();
 </script>
 </body>

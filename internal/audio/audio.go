@@ -125,3 +125,25 @@ func RMS(samples []float32) float64 {
 	}
 	return math.Sqrt(sum / float64(len(samples)))
 }
+
+// CaptureDevices lists the names of the capture devices, for the Hub's
+// microphone picker. Mic.Device matches a substring of one of them.
+func CaptureDevices() ([]string, error) {
+	ctx, err := malgo.InitContext([]malgo.Backend{malgo.BackendPulseaudio, malgo.BackendAlsa}, malgo.ContextConfig{}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("audio: %w", err)
+	}
+	defer func() {
+		ctx.Uninit()
+		ctx.Free()
+	}()
+	infos, err := ctx.Devices(malgo.Capture)
+	if err != nil {
+		return nil, fmt.Errorf("audio: listing devices: %w", err)
+	}
+	out := make([]string, 0, len(infos))
+	for _, info := range infos {
+		out = append(out, info.Name())
+	}
+	return out, nil
+}
