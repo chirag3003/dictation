@@ -19,9 +19,9 @@ func cmdConfig(args []string) error {
 		}
 		fmt.Printf("# %s\n", paths.ConfigFile())
 		fmt.Printf("model = %q\nnum_threads = %d\ndevice = %q\nsounds = %t\nhistory = %t\nhistory_days = %d\n"+
-			"warm_mic_seconds = %d\ntap_threshold_ms = %d\ntrailing_audio_ms = %d\n",
+			"warm_mic_seconds = %d\ntap_threshold_ms = %d\ntrailing_audio_ms = %d\nright_ctrl = %t\n",
 			c.Model, c.NumThreads, c.Device, c.Sounds, c.History, c.HistoryDays,
-			c.WarmMicSeconds, c.TapThresholdMs, c.TrailingAudioMs)
+			c.WarmMicSeconds, c.TapThresholdMs, c.TrailingAudioMs, c.RightCtrl)
 		return nil
 	}
 	if args[0] != "set" || len(args) < 3 {

@@ -90,3 +90,17 @@ func TestSetRejectsUnknownKeysAndBadValues(t *testing.T) {
 		t.Fatal("file written for invalid settings")
 	}
 }
+
+func TestRightCtrlIsOffByDefaultAndSettable(t *testing.T) {
+	if config.Default().RightCtrl {
+		t.Fatal("right_ctrl must be off by default")
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := config.Set(path, "right_ctrl", "true"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Load(path)
+	if err != nil || !c.RightCtrl {
+		t.Fatalf("Load = %+v, %v", c, err)
+	}
+}

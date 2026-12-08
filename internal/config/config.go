@@ -41,6 +41,11 @@ type Config struct {
 	HistoryDays int `toml:"history_days"`
 	// Sounds turns the quiet start and stop sounds on or off.
 	Sounds bool `toml:"sounds"`
+	// RightCtrl turns on Right Ctrl mode: holding Right Ctrl alone is the
+	// hotkey, read from keyboard input devices. Off by default, because
+	// reading them needs the input group, which lets any program the user
+	// runs read keystrokes.
+	RightCtrl bool `toml:"right_ctrl"`
 }
 
 // Default returns the built-in settings.

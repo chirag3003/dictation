@@ -17,6 +17,7 @@ import (
 	"github.com/chirag3003/dictation/internal/audio"
 	"github.com/chirag3003/dictation/internal/config"
 	"github.com/chirag3003/dictation/internal/dbusapi"
+	"github.com/chirag3003/dictation/internal/desktop/evdev"
 	"github.com/chirag3003/dictation/internal/desktop/portal"
 	"github.com/chirag3003/dictation/internal/dictation"
 	"github.com/chirag3003/dictation/internal/dictionary"
@@ -227,6 +228,9 @@ func run() error {
 		Persist: func(id string) error { return config.SetModel(paths.ConfigFile(), id) },
 	})
 	srv.SetSounds(cfg.Sounds)
+	rightCtrl := &rightCtrlMode{h: svc}
+	rightCtrl.set(cfg.RightCtrl)
+	defer rightCtrl.set(false)
 	srv.Serve(svc, procstat.RSS)
 	srv.SetConfigReloader(func() error {
 		c, err := config.Load(paths.ConfigFile())
@@ -237,6 +241,7 @@ func run() error {
 			TrailingAudio: c.TrailingAudio(), WarmMic: c.WarmMic(), TapThreshold: c.TapThreshold(),
 		})
 		srv.SetSounds(c.Sounds)
+		rightCtrl.set(c.RightCtrl)
 		if err := setHistory(c.History, c.HistoryRetention()); err != nil {
 			return err
 		}
@@ -268,4 +273,31 @@ func run() error {
 	<-sig
 	log.Print("shutting down")
 	return nil
+}
+
+// rightCtrlMode reads Right Ctrl from input devices while it is on, and
+// stops reading them as soon as it is turned off.
+type rightCtrlMode struct {
+	h  evdev.Hotkey
+	mu sync.Mutex
+	w  *evdev.Watcher
+}
+
+func (m *rightCtrlMode) set(on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case on && m.w == nil:
+		w, err := evdev.Watch(m.h, func(err error) { log.Printf("right ctrl: %v", err) })
+		if err != nil {
+			log.Printf("right ctrl mode unavailable: %v", err)
+			return
+		}
+		m.w = w
+		log.Printf("right ctrl mode on")
+	case !on && m.w != nil:
+		m.w.Close()
+		m.w = nil
+		log.Printf("right ctrl mode off")
+	}
 }
