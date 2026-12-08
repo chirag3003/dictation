@@ -9,8 +9,6 @@
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
-import GObject from 'gi://GObject';
-import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -43,52 +41,13 @@ export function focusedApp(terminalIds) {
     return {appId, wmClass, isTerminal, window};
 }
 
-const PLAIN_MIMETYPES = ['text/plain;charset=utf-8', 'UTF8_STRING', 'text/plain', 'STRING', 'TEXT'];
-
 /**
- * A clipboard source offering the same text as text/plain and text/html,
- * for a Formatted Dictation: rich editors take the HTML (a real list),
- * plain fields the dash lines.
+ * Puts text on the clipboard. A Formatted Dictation's html is not offered:
+ * GJS cannot implement Meta.SelectionSource's async read vfunc, and
+ * Meta.SelectionSourceMemory carries a single mimetype, so the Shell cannot
+ * offer text/plain and text/html together. The text keeps its line structure.
  */
-const RichSource = GObject.registerClass(
-class RichSource extends Meta.SelectionSource {
-    _init(text, html) {
-        super._init();
-        this._data = {'text/html': new TextEncoder().encode(html)};
-        const plain = new TextEncoder().encode(text);
-        for (const m of PLAIN_MIMETYPES)
-            this._data[m] = plain;
-    }
-
-    vfunc_get_mimetypes() {
-        return Object.keys(this._data);
-    }
-
-    vfunc_read_async(mimetype, cancellable, callback) {
-        const task = Gio.Task.new(this, cancellable, callback);
-        const bytes = this._data[mimetype];
-        if (bytes)
-            task.return_value(Gio.MemoryInputStream.new_from_bytes(new GLib.Bytes(bytes)));
-        else
-            task.return_error(new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_SUPPORTED, `no ${mimetype}`));
-    }
-
-    vfunc_read_finish(result) {
-        return result.propagate_value()[1];
-    }
-});
-
-/** Puts text (and html, if given) on the clipboard. */
-function setClipboard(text, html) {
-    if (html) {
-        try {
-            global.display.get_selection().set_owner(Meta.SelectionType.SELECTION_CLIPBOARD,
-                new RichSource(text, html));
-            return;
-        } catch (e) {
-            console.warn(`Dictation: rich clipboard failed, pasting plain text: ${e.message}`);
-        }
-    }
+function setClipboard(text, _html) {
     St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
 }
 
