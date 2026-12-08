@@ -2,6 +2,7 @@ package stt
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,8 @@ type SherpaConfig struct {
 	Name       string // reported by Engine.Name
 	Dir        string // directory holding encoder/decoder/joiner and tokens.txt
 	NumThreads int
+	// Hotwords are favoured during decoding (the Personal dictionary).
+	Hotwords []Hotword
 }
 
 type sherpaEngine struct {
@@ -55,6 +58,23 @@ func NewSherpa(cfg SherpaConfig) (Engine, error) {
 	c.ModelConfig.NumThreads = max(cfg.NumThreads, 1)
 	c.ModelConfig.Provider = "cpu"
 	c.DecodingMethod = "greedy_search"
+	if len(cfg.Hotwords) > 0 {
+		buf, skipped, err := hotwordsBuf(tokens, cfg.Hotwords)
+		if err != nil {
+			return nil, err
+		}
+		if len(skipped) > 0 {
+			log.Printf("stt: %s cannot spell these dictionary entries, skipping: %q", cfg.Name, skipped)
+		}
+		if buf != "" {
+			// Hotwords only apply with beam search.
+			c.DecodingMethod = "modified_beam_search"
+			c.MaxActivePaths = 4
+			c.HotwordsBuf = buf
+			c.HotwordsBufSize = len(buf)
+			c.HotwordsScore = DefaultHotwordBoost
+		}
+	}
 
 	rec := sherpa.NewOnlineRecognizer(&c)
 	if rec == nil {

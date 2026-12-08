@@ -54,7 +54,7 @@ func listenLocal(wav string) error {
 
 	rssBefore := procstat.RSS()
 	t0 := time.Now()
-	engine, err := dictation.Loader(store, cfg.NumThreads)(m)
+	engine, err := dictation.Loader(store, cfg.NumThreads, dictionaryHotwords)(m)
 	if err != nil {
 		return err
 	}

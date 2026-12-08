@@ -20,6 +20,9 @@ commands:
   models pull [id]    download a model (the only network access the app makes)
   models rm <id>      delete an installed model
   models use <id>     select the speech model (switches a running service)
+  dict list           list the personal dictionary
+  dict add <phrase> [--boost N]  add or update a word or phrase (streaming models)
+  dict rm <phrase>    remove a word or phrase
 `
 
 func main() {
@@ -37,6 +40,8 @@ func main() {
 		err = cmdStats()
 	case "history":
 		err = cmdHistory(os.Args[2:])
+	case "dict":
+		err = cmdDict(os.Args[2:])
 	case "models":
 		err = cmdModels(os.Args[2:])
 	case "-h", "--help", "help":

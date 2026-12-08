@@ -68,16 +68,9 @@ func (w *Switcher) Use(id string) error {
 		return fmt.Errorf("model %s needs the VAD; run: dictation models pull %s", id, models.SileroVAD.ID)
 	}
 	if w.Service.Model() != id {
-		e, err := w.Load(m)
-		if err != nil {
+		if err := w.swap(m); err != nil {
 			return err
 		}
-		old, err := w.Service.SetEngine(e)
-		if err != nil {
-			e.Close()
-			return err
-		}
-		old.Close()
 	}
 	if w.Persist != nil {
 		if err := w.Persist(id); err != nil {
@@ -87,15 +80,50 @@ func (w *Switcher) Use(id string) error {
 	return nil
 }
 
+// Reload loads the current model again and switches the Service to it, so
+// a changed Personal dictionary takes effect without a restart. It fails
+// with ErrBusy while a Dictation is in progress.
+func (w *Switcher) Reload() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	id := w.Service.Model()
+	m, ok := models.Lookup(id)
+	if !ok {
+		return fmt.Errorf("unknown speech model %q", id)
+	}
+	return w.swap(m)
+}
+
+// swap loads m, switches the Service to it and frees the previous engine.
+func (w *Switcher) swap(m models.Model) error {
+	e, err := w.Load(m)
+	if err != nil {
+		return err
+	}
+	old, err := w.Service.SetEngine(e)
+	if err != nil {
+		e.Close()
+		return err
+	}
+	old.Close()
+	return nil
+}
+
 // Loader returns a Switcher.Load that loads catalogue models from store
-// with stt.Load, finding the VAD for non-streaming models.
-func Loader(store models.Store, numThreads int) func(models.Model) (stt.Engine, error) {
+// with stt.Load, finding the VAD for non-streaming models. hotwords, if not
+// nil, is called on every load for the Personal dictionary.
+func Loader(store models.Store, numThreads int, hotwords func() []stt.Hotword) func(models.Model) (stt.Engine, error) {
 	return func(m models.Model) (stt.Engine, error) {
 		if !Ready(store, m) {
 			return nil, fmt.Errorf("model %s is not installed; run: dictation models pull %s (and %s for non-streaming models)",
 				m.ID, m.ID, models.SileroVAD.ID)
 		}
+		var hws []stt.Hotword
+		if hotwords != nil {
+			hws = hotwords()
+		}
 		return stt.Load(stt.LoadConfig{
+			Hotwords: hws,
 			Kind: m.Kind, Name: m.ID, Dir: store.Path(m),
 			VADModel: store.FilePath(models.SileroVAD), NumThreads: numThreads,
 		})

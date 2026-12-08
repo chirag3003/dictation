@@ -123,3 +123,19 @@ func TestSwitcherClosesTheNewEngineWhenBusy(t *testing.T) {
 		t.Fatalf("new closed=%v old closed=%v persisted=%v", loaded.closed, first.closed, *persisted)
 	}
 }
+
+func TestSwitcherReloadReloadsCurrentModel(t *testing.T) {
+	sw, svc, first, persisted := newSwitcher(t, models.NemotronEN)
+	loads := 0
+	load := sw.Load
+	sw.Load = func(m models.Model) (stt.Engine, error) { loads++; return load(m) }
+	if err := sw.Reload(); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	if loads != 1 || !first.closed || svc.Engine() == stt.Engine(first) || svc.Model() != models.NemotronEN.ID {
+		t.Fatalf("loads=%d closed=%v model=%s", loads, first.closed, svc.Model())
+	}
+	if len(*persisted) != 0 {
+		t.Fatalf("persisted %v", *persisted)
+	}
+}

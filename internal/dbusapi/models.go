@@ -18,6 +18,9 @@ var ErrBusy = dictation.ErrBusy
 type ModelSwitcher interface {
 	Models() []dictation.ModelInfo
 	Use(id string) error
+	// Reload loads the current model again, applying the Personal
+	// dictionary.
+	Reload() error
 }
 
 // SetModels exposes w through the model methods.
@@ -79,6 +82,22 @@ func (m methods) UseModel(id string) *dbus.Error {
 	return nil
 }
 
+// ReloadDictionary reloads the speech model so a changed Personal
+// dictionary takes effect without a restart.
+func (m methods) ReloadDictionary() *dbus.Error {
+	w, derr := m.switcher()
+	if derr != nil {
+		return derr
+	}
+	if err := w.Reload(); err != nil {
+		if errors.Is(err, dictation.ErrBusy) {
+			return dbus.NewError(errBusy, []any{err.Error()})
+		}
+		return toDBus(err)
+	}
+	return nil
+}
+
 // Models lists the selectable speech models.
 func (c *Client) Models() ([]dictation.ModelInfo, error) {
 	var ws []wireModel
@@ -95,6 +114,16 @@ func (c *Client) Models() ([]dictation.ModelInfo, error) {
 // UseModel switches the service to another speech model.
 func (c *Client) UseModel(id string) error {
 	err := c.call("UseModel", id).Err
+	var derr dbus.Error
+	if errors.As(err, &derr) && derr.Name == errBusy {
+		return ErrBusy
+	}
+	return fromDBus(err)
+}
+
+// ReloadDictionary makes the service apply the Personal dictionary.
+func (c *Client) ReloadDictionary() error {
+	err := c.call("ReloadDictionary").Err
 	var derr dbus.Error
 	if errors.As(err, &derr) && derr.Name == errBusy {
 		return ErrBusy

@@ -24,6 +24,10 @@ _Avoid_: toggle mode, lock mode
 The raw text the speech recognizer produces for a Dictation, before any Cleanup.
 _Avoid_: raw text, STT output
 
+**Personal dictionary**:
+Words and phrases the user adds (names, jargon, product terms), each with an optional boost, that the speech recognizer favours as hotwords.
+_Avoid_: vocabulary, custom words, glossary
+
 **Live text**:
 Provisional text shown while a Dictation is still in progress; it may change until the Dictation ends.
 _Avoid_: preview, partial, interim result

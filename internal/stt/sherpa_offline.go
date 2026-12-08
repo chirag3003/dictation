@@ -22,6 +22,8 @@ type LoadConfig struct {
 	Dir        string // the model's directory
 	VADModel   string // Silero VAD .onnx file; needed by non-streaming kinds
 	NumThreads int
+	// Hotwords (the Personal dictionary) apply to streaming kinds only.
+	Hotwords []Hotword
 }
 
 // Streaming reports whether a model kind decodes audio as it arrives;
@@ -31,7 +33,7 @@ func Streaming(kind string) bool { return kind == KindStreamingTransducer }
 // Load loads any supported model on the CPU.
 func Load(cfg LoadConfig) (Engine, error) {
 	if Streaming(cfg.Kind) {
-		return NewSherpa(SherpaConfig{Name: cfg.Name, Dir: cfg.Dir, NumThreads: cfg.NumThreads})
+		return NewSherpa(SherpaConfig{Name: cfg.Name, Dir: cfg.Dir, NumThreads: cfg.NumThreads, Hotwords: cfg.Hotwords})
 	}
 	c := sherpa.OfflineRecognizerConfig{}
 	c.FeatConfig = sherpa.FeatureConfig{SampleRate: SampleRate, FeatureDim: 80}

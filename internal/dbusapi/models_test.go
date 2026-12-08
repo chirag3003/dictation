@@ -9,9 +9,12 @@ import (
 )
 
 type fakeSwitcher struct {
-	used []string
-	err  error
+	used     []string
+	reloaded int
+	err      error
 }
+
+func (f *fakeSwitcher) Reload() error { f.reloaded++; return f.err }
 
 func (f *fakeSwitcher) Models() []dictation.ModelInfo {
 	return []dictation.ModelInfo{
@@ -40,5 +43,18 @@ func TestModelMethods(t *testing.T) {
 	sw.err = dictation.ErrBusy
 	if err := c.UseModel("b"); !errors.Is(err, dbusapi.ErrBusy) {
 		t.Fatalf("UseModel while busy = %v, want ErrBusy", err)
+	}
+}
+
+func TestReloadDictionary(t *testing.T) {
+	srv, c := serve(t, &fakeBackend{state: dictation.Idle})
+	sw := &fakeSwitcher{}
+	srv.SetModels(sw)
+	if err := c.ReloadDictionary(); err != nil || sw.reloaded != 1 {
+		t.Fatalf("ReloadDictionary = %v, reloaded %d", err, sw.reloaded)
+	}
+	sw.err = dictation.ErrBusy
+	if err := c.ReloadDictionary(); !errors.Is(err, dbusapi.ErrBusy) {
+		t.Fatalf("ReloadDictionary while busy = %v, want ErrBusy", err)
 	}
 }

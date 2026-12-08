@@ -28,3 +28,9 @@ func ModelsDir() string {
 func HistoryFile() string {
 	return filepath.Join(xdg("XDG_DATA_HOME", ".local/share"), "dictation", "history.db")
 }
+
+// DictionaryFile is ~/.config/dictation/dictionary.txt, the Personal
+// dictionary.
+func DictionaryFile() string {
+	return filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "dictation", "dictionary.txt")
+}

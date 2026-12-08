@@ -18,6 +18,7 @@ import (
 	"github.com/chirag3003/dictation/internal/config"
 	"github.com/chirag3003/dictation/internal/dbusapi"
 	"github.com/chirag3003/dictation/internal/dictation"
+	"github.com/chirag3003/dictation/internal/dictionary"
 	"github.com/chirag3003/dictation/internal/history"
 	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/paths"
@@ -48,7 +49,17 @@ func run() error {
 		return fmt.Errorf("unknown model %q in config", cfg.Model)
 	}
 	store := models.Store{Root: paths.ModelsDir()}
-	load := dictation.Loader(store, cfg.NumThreads)
+	load := dictation.Loader(store, cfg.NumThreads, func() []stt.Hotword {
+		es, err := dictionary.Load(paths.DictionaryFile())
+		if err != nil {
+			log.Printf("personal dictionary not applied: %v", err)
+			return nil
+		}
+		if len(es) > 0 {
+			log.Printf("applying %d personal dictionary entries", len(es))
+		}
+		return dictionary.Hotwords(es)
+	})
 	if !dictation.Ready(store, m) {
 		return fmt.Errorf("model %s is not installed; run: dictation models pull %s (non-streaming models also need %s)",
 			m.ID, m.ID, models.SileroVAD.ID)
