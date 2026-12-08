@@ -216,7 +216,7 @@ End-to-end test: `make e2e` runs a headless GNOME Shell with the extension, play
   | Any XWayland app | X11 | broken by design: nothing shown, final text pasted |
 - [ ] Tune by hand: first-syllable clipping, trailing-audio padding, tap threshold, VAD thresholds.
 - [ ] Compare models by hand in the Hub (Parakeet Unified EN, Parakeet TDT v2/ultra, Moonshine v2). Keep the best default.
-- [ ] `.deb` packaging: binaries, systemd user unit, system-wide extension, `.desktop`, optional udev rule.
+- [x] `.deb` packaging (`make deb`, `packaging/deb/build.sh`): binaries, bundled sherpa-onnx libs in /usr/lib/dictation, systemd user unit (enabled --global), system-wide extension, `.desktop`, optional udev rule shipped in /usr/share/dictation/udev. Hub binary hook via `HUB_BIN` (Hub blocked). Enabling the extension per user is left to first-run setup.
 - [ ] A week of daily use, logging and fixing every annoyance.
 
 ## Phase 2: Cleanup and the "Flow" features (outline only)

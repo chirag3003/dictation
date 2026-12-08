@@ -5,7 +5,7 @@ APPS_DIR    ?= $(HOME)/.local/share/applications
 EXT_UUID    := dictation@chirag3003.github.io
 EXT_DIR     ?= $(HOME)/.local/share/gnome-shell/extensions/$(EXT_UUID)
 
-.PHONY: build test e2e vet install install-extension uninstall clean
+.PHONY: build test e2e vet install install-extension uninstall clean deb
 
 build:
 	go build -o bin/dictation ./cmd/dictation
@@ -57,5 +57,9 @@ uninstall:
 	rm -f $(SYSTEMD_DIR)/dictationd.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service $(APPS_DIR)/io.github.chirag3003.Dictation.desktop
 	systemctl --user daemon-reload
 
+# Debian package in dist/ (see packaging/deb/build.sh).
+deb:
+	packaging/deb/build.sh
+
 clean:
-	rm -rf bin
+	rm -rf bin dist

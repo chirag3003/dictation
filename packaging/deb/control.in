@@ -1,0 +1,13 @@
+Package: dictation
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: Chirag Bhalotia <chirag3003@users.noreply.github.com>
+Section: utils
+Priority: optional
+Depends: libc6, dbus-user-session, systemd
+Recommends: gnome-shell
+Homepage: https://github.com/chirag3003/dictation
+Description: Offline voice dictation for the GNOME desktop
+ Hold a hotkey, speak, and the text is typed into the focused app.
+ Speech recognition runs fully offline in a background service
+ (dictationd) with a GNOME Shell extension companion and a CLI.

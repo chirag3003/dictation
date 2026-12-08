@@ -1,0 +1,66 @@
+#!/bin/sh
+# Builds dist/dictation_<version>_<arch>.deb from the repo root.
+#
+# Layout:
+#   /usr/bin/dictation, /usr/bin/dictationd
+#   /usr/lib/dictation/          sherpa-onnx + onnxruntime shared libraries
+#                                (binaries carry an rpath to it)
+#   /usr/lib/systemd/user/dictationd.service   (enabled --global in postinst)
+#   /usr/share/dbus-1/services/  D-Bus activation file
+#   /usr/share/applications/     desktop launcher
+#   /usr/share/gnome-shell/extensions/<uuid>/  extension, system-wide
+#   /usr/share/dictation/udev/   optional Right Ctrl udev rule (not active;
+#                                copy to /etc/udev/rules.d to opt in)
+#
+# Hub (Wails, #11): when it builds, set HUB_BIN to its binary; it is
+# installed as /usr/bin/dictation-hub.
+#
+# User data (~/.config/dictation, ~/.local/share/dictation, models) is
+# never touched by install or removal.
+set -eu
+cd "$(dirname "$0")/../.."
+
+VERSION=${VERSION:-0.0.0~$(git rev-parse --short HEAD 2>/dev/null || echo dev)}
+ARCH=${ARCH:-$(dpkg --print-architecture)}
+UUID=dictation@chirag3003.github.io
+LIBDIR=/usr/lib/dictation
+OUT=dist
+ROOT=$OUT/root
+
+rm -rf "$ROOT"
+mkdir -p "$ROOT/DEBIAN"
+
+CGO_LDFLAGS="-Wl,-rpath,$LIBDIR ${CGO_LDFLAGS:-}" go build -trimpath -o "$ROOT/usr/bin/dictation" ./cmd/dictation
+CGO_LDFLAGS="-Wl,-rpath,$LIBDIR ${CGO_LDFLAGS:-}" go build -trimpath -o "$ROOT/usr/bin/dictationd" ./cmd/dictationd
+if [ -n "${HUB_BIN:-}" ]; then
+	install -Dm755 "$HUB_BIN" "$ROOT/usr/bin/dictation-hub"
+fi
+
+case "$ARCH" in
+amd64) TRIPLE=x86_64-unknown-linux-gnu ;;
+arm64) TRIPLE=aarch64-unknown-linux-gnu ;;
+armhf) TRIPLE=arm-unknown-linux-gnueabihf ;;
+*) echo "unsupported arch $ARCH" >&2; exit 1 ;;
+esac
+SHERPA=$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux/v2)
+install -d "$ROOT$LIBDIR"
+install -m644 "$SHERPA/lib/$TRIPLE"/*.so "$ROOT$LIBDIR/"
+
+sed 's|^ExecStart=.*|ExecStart=/usr/bin/dictationd|' packaging/systemd/dictationd.service \
+	| install -Dm644 /dev/stdin "$ROOT/usr/lib/systemd/user/dictationd.service"
+install -Dm644 packaging/dbus/io.github.chirag3003.Dictation.service "$ROOT/usr/share/dbus-1/services/io.github.chirag3003.Dictation.service"
+install -Dm644 packaging/applications/io.github.chirag3003.Dictation.desktop "$ROOT/usr/share/applications/io.github.chirag3003.Dictation.desktop"
+install -Dm644 packaging/udev/70-dictation-right-ctrl.rules "$ROOT/usr/share/dictation/udev/70-dictation-right-ctrl.rules"
+
+EXT=$ROOT/usr/share/gnome-shell/extensions/$UUID
+install -d "$EXT/schemas"
+install -m644 extension/$UUID/metadata.json extension/$UUID/*.js extension/$UUID/stylesheet.css "$EXT/"
+install -m644 extension/$UUID/schemas/*.gschema.xml "$EXT/schemas/"
+glib-compile-schemas "$EXT/schemas"
+
+sed -e "s/@VERSION@/$VERSION/" -e "s/@ARCH@/$ARCH/" packaging/deb/control.in > "$ROOT/DEBIAN/control"
+echo "Installed-Size: $(du -sk --exclude=DEBIAN "$ROOT" | cut -f1)" >> "$ROOT/DEBIAN/control"
+install -m755 packaging/deb/postinst packaging/deb/prerm "$ROOT/DEBIAN/"
+
+dpkg-deb --root-owner-group --build "$ROOT" "$OUT/dictation_${VERSION}_${ARCH}.deb"
+rm -rf "$ROOT"
