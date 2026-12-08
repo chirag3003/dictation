@@ -171,7 +171,7 @@ End-to-end test: `make e2e` runs a headless GNOME Shell with the extension, play
 
 ### 1c: Hub (Wails v3)
 
-- [ ] Scaffold, single instance, godbus client, and the frontend design system.
+- [x] Scaffold, single instance, godbus client, and the frontend design system (`cmd/dictation-hub`, `make hub`; plain HTML/JS, no npm). History screen: search, copy, re-insert, delete, model and latency per entry, a clear state when the service is down. Launch from the top-bar indicator waits on the indicator.
 - [ ] First-run flow:
   1. model download with progress (explicit click);
   2. mic test with a level meter;

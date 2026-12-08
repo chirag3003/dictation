@@ -4,7 +4,7 @@ Architecture: @ARCH@
 Maintainer: Chirag Bhalotia <chirag3003@users.noreply.github.com>
 Section: utils
 Priority: optional
-Depends: libc6, dbus-user-session, systemd
+Depends: libc6, dbus-user-session, systemd, libgtk-3-0 | libgtk-3-0t64, libwebkit2gtk-4.1-0
 Recommends: gnome-shell
 Homepage: https://github.com/chirag3003/dictation
 Description: Offline voice dictation for the GNOME desktop

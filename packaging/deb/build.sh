@@ -12,8 +12,9 @@
 #   /usr/share/dictation/udev/   optional Right Ctrl udev rule (not active;
 #                                copy to /etc/udev/rules.d to opt in)
 #
-# Hub (Wails, #11): when it builds, set HUB_BIN to its binary; it is
-# installed as /usr/bin/dictation-hub.
+# Hub (Wails v3, GTK3): built as /usr/bin/dictation-hub with its desktop
+# launcher; set HUB_BIN to use a prebuilt binary instead, or NO_HUB=1 to
+# leave it out.
 #
 # User data (~/.config/dictation, ~/.local/share/dictation, models) is
 # never touched by install or removal.
@@ -34,6 +35,11 @@ CGO_LDFLAGS="-Wl,-rpath,$LIBDIR ${CGO_LDFLAGS:-}" go build -trimpath -o "$ROOT/u
 CGO_LDFLAGS="-Wl,-rpath,$LIBDIR ${CGO_LDFLAGS:-}" go build -trimpath -o "$ROOT/usr/bin/dictationd" ./cmd/dictationd
 if [ -n "${HUB_BIN:-}" ]; then
 	install -Dm755 "$HUB_BIN" "$ROOT/usr/bin/dictation-hub"
+elif [ -z "${NO_HUB:-}" ]; then
+	go build -trimpath -tags gtk3 -o "$ROOT/usr/bin/dictation-hub" ./cmd/dictation-hub
+fi
+if [ -e "$ROOT/usr/bin/dictation-hub" ]; then
+	install -Dm644 packaging/applications/io.github.chirag3003.Dictation.Hub.desktop "$ROOT/usr/share/applications/io.github.chirag3003.Dictation.Hub.desktop"
 fi
 
 case "$ARCH" in

@@ -5,11 +5,18 @@ APPS_DIR    ?= $(HOME)/.local/share/applications
 EXT_UUID    := dictation@chirag3003.github.io
 EXT_DIR     ?= $(HOME)/.local/share/gnome-shell/extensions/$(EXT_UUID)
 
-.PHONY: build test e2e vet install install-extension uninstall clean deb
+# The Hub (Wails v3) builds against GTK3 and WebKitGTK 4.1
+# (libgtk-3-dev, libwebkit2gtk-4.1-dev).
+HUB_TAGS := gtk3
+
+.PHONY: build hub test e2e vet install install-extension uninstall clean deb
 
 build:
 	go build -o bin/dictation ./cmd/dictation
 	go build -o bin/dictationd ./cmd/dictationd
+
+hub:
+	go build -tags $(HUB_TAGS) -o bin/dictation-hub ./cmd/dictation-hub
 
 test:
 	go test -race ./...
@@ -30,12 +37,14 @@ vet:
 
 # Local install for the current user. The binaries find the sherpa-onnx
 # shared libraries in the Go module cache through their rpath.
-install: build
+install: build hub
 	install -Dm755 bin/dictation $(PREFIX_BIN)/dictation
 	install -Dm755 bin/dictationd $(PREFIX_BIN)/dictationd
+	install -Dm755 bin/dictation-hub $(PREFIX_BIN)/dictation-hub
 	install -Dm644 packaging/systemd/dictationd.service $(SYSTEMD_DIR)/dictationd.service
 	install -Dm644 packaging/dbus/io.github.chirag3003.Dictation.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service
 	install -Dm644 packaging/applications/io.github.chirag3003.Dictation.desktop $(APPS_DIR)/io.github.chirag3003.Dictation.desktop
+	install -Dm644 packaging/applications/io.github.chirag3003.Dictation.Hub.desktop $(APPS_DIR)/io.github.chirag3003.Dictation.Hub.desktop
 	systemctl --user daemon-reload
 	systemctl --user enable dictationd.service
 	systemctl --user restart dictationd.service
@@ -51,10 +60,10 @@ install-extension:
 
 uninstall:
 	-systemctl --user disable --now dictationd.service
-	rm -f $(PREFIX_BIN)/dictation $(PREFIX_BIN)/dictationd
+	rm -f $(PREFIX_BIN)/dictation $(PREFIX_BIN)/dictationd $(PREFIX_BIN)/dictation-hub
 	-gnome-extensions disable $(EXT_UUID)
 	rm -rf $(EXT_DIR)
-	rm -f $(SYSTEMD_DIR)/dictationd.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service $(APPS_DIR)/io.github.chirag3003.Dictation.desktop
+	rm -f $(SYSTEMD_DIR)/dictationd.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service $(APPS_DIR)/io.github.chirag3003.Dictation.desktop $(APPS_DIR)/io.github.chirag3003.Dictation.Hub.desktop
 	systemctl --user daemon-reload
 
 # Debian package in dist/ (see packaging/deb/build.sh).
