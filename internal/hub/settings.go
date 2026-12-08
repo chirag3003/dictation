@@ -155,7 +155,9 @@ func (s *Settings) reload() (bool, error) {
 		return false, nil
 	}
 	err := s.svc.ReloadConfig()
-	if st, ok := state(err); ok && st == StateServiceDown {
+	// Down, or still loading (it has nothing to reload into yet): the
+	// file is saved either way, so that is not an error.
+	if st, ok := state(err); ok && (st == StateServiceDown || st == StateLoading) {
 		return false, nil
 	}
 	return err == nil, err

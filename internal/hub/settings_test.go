@@ -124,6 +124,17 @@ func TestSetWithServiceDownSaves(t *testing.T) {
 	}
 }
 
+func TestSetWhileServiceLoadingSaves(t *testing.T) {
+	s, path := newSettings(t, &fakeConfigService{err: dbusapi.ErrNotReady})
+	r, err := s.Set("right_ctrl", "true")
+	if err != nil || r.Applied {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+	if c, _ := config.Load(path); !c.RightCtrl {
+		t.Fatal("not saved")
+	}
+}
+
 func TestSetReloadErrorPropagates(t *testing.T) {
 	s, _ := newSettings(t, &fakeConfigService{err: errors.New("bad history file")})
 	if _, err := s.Set("history", "true"); err == nil {
