@@ -51,13 +51,10 @@ func listenLocal(wav string) error {
 		return fmt.Errorf("unknown model %q in config", cfg.Model)
 	}
 	store := models.Store{Root: paths.ModelsDir()}
-	if !store.Installed(m) {
-		return fmt.Errorf("model %s is not installed; run: dictation models pull", m.ID)
-	}
 
 	rssBefore := procstat.RSS()
 	t0 := time.Now()
-	engine, err := stt.NewSherpa(stt.SherpaConfig{Name: m.ID, Dir: store.Path(m), NumThreads: cfg.NumThreads})
+	engine, err := dictation.Loader(store, cfg.NumThreads)(m)
 	if err != nil {
 		return err
 	}

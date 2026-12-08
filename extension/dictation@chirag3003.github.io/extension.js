@@ -50,6 +50,8 @@ const CANCEL_KEY = 'Escape';
 const RESTORE_SHORTCUTS = 'restore-shortcuts';
 const MUTTER_WAYLAND_KEYS = 'org.gnome.mutter.wayland.keybindings';
 const CALL_TIMEOUT_MS = 2000;
+// Loading a speech model can take tens of seconds on a slow disk.
+const USE_MODEL_TIMEOUT_MS = 120000;
 // Freedesktop sound theme names: a Dictation is listening (safe to speak),
 // and it has stopped.
 const START_SOUND = 'message-new-instant';
@@ -91,11 +93,16 @@ export default class DictationExtension extends Extension {
         this._inserter = new Inserter();
         this._state = 'down';
         this._sounds = false;
-        this._indicator = new Indicator(on => this._callService('SetPaused', new GLib.Variant('(b)', [on])));
+        this._indicator = new Indicator(
+            on => this._callService('SetPaused', new GLib.Variant('(b)', [on])),
+            id => this._useModel(id));
         this._nameWatchId = Gio.bus_watch_name_on_connection(Gio.DBus.session, SERVICE_NAME,
             Gio.BusNameWatcherFlags.NONE,
             () => this._onServiceAppeared(),
-            () => this._setState('down'));
+            () => {
+                this._setState('down');
+                this._indicator?.setModels([]);
+            });
 
         Main.wm.addKeybinding(HOTKEY_KEY, this._settings,
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT | Meta.KeyBindingFlags.TRIGGER_RELEASE,
@@ -225,6 +232,7 @@ export default class DictationExtension extends Extension {
                 const sounds = await this._callService('GetSounds', null, '(b)');
                 this._sounds = sounds?.[0] ?? false;
                 this._setState(state[0]);
+                await this._refreshModels();
                 return;
             }
             await new Promise(resolve => GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
@@ -232,6 +240,30 @@ export default class DictationExtension extends Extension {
                 return GLib.SOURCE_REMOVE;
             }));
         }
+    }
+
+    async _refreshModels() {
+        const reply = await this._callService('ListModels', null, '(a(ssbbb))');
+        if (reply)
+            this._indicator?.setModels(reply[0]);
+    }
+
+    // Loading a model takes seconds, so UseModel bypasses the call queue
+    // (hotkey presses keep flowing) and gets a long timeout.
+    _useModel(id) {
+        Gio.DBus.session.call(SERVICE_NAME, SERVICE_PATH, SERVICE_IFACE, 'UseModel',
+            new GLib.Variant('(s)', [id]), null, Gio.DBusCallFlags.NONE,
+            USE_MODEL_TIMEOUT_MS, null,
+            (conn, res) => {
+                try {
+                    conn.call_finish(res);
+                } catch (e) {
+                    if (e instanceof GLib.Error)
+                        Gio.DBusError.strip_remote_error(e);
+                    this._indicator?.showError(`switching model: ${e.message}`);
+                }
+                this._refreshModels();
+            });
     }
 
     _setState(state) {
@@ -263,6 +295,9 @@ export default class DictationExtension extends Extension {
             break;
         case 'LiveText':
             this._overlay.setLiveText(args[0]);
+            break;
+        case 'ModelChanged':
+            this._refreshModels();
             break;
         case 'Error':
             this._overlay.flash(`Error: ${args[1]}`, 'error');

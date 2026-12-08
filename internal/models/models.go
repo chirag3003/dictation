@@ -18,15 +18,17 @@ import (
 	"strings"
 )
 
-// Model describes one downloadable model archive (a .tar.bz2 holding one
-// top-level directory).
+// Model describes one downloadable model: either an archive (a .tar.bz2
+// holding one top-level directory) or, when File is set, a single file.
 type Model struct {
 	ID     string // stable identifier used in config and on the CLI
 	Name   string // human-readable name
-	URL    string // archive download URL
-	SHA256 string // hex SHA-256 of the archive
-	Size   int64  // archive size in bytes, for display only
-	Dir    string // top-level directory inside the archive
+	Kind   string // how to load it: one of the stt.Kind* values, or KindVAD
+	URL    string // download URL
+	SHA256 string // hex SHA-256 of the download
+	Size   int64  // download size in bytes, for display only
+	Dir    string // top-level directory inside the archive; the install directory
+	File   string // for single-file models, the file name under Dir
 }
 
 // Progress is called as bytes arrive. total is -1 when unknown.
@@ -41,8 +43,15 @@ type Store struct {
 // Path is the directory an installed model lives in.
 func (s Store) Path(m Model) string { return filepath.Join(s.Root, m.Dir) }
 
-// Installed reports whether the model's directory exists.
+// FilePath is where a single-file model's file lives.
+func (s Store) FilePath(m Model) string { return filepath.Join(s.Path(m), m.File) }
+
+// Installed reports whether the model's directory (or file) exists.
 func (s Store) Installed(m Model) bool {
+	if m.File != "" {
+		fi, err := os.Stat(s.FilePath(m))
+		return err == nil && fi.Mode().IsRegular()
+	}
 	fi, err := os.Stat(s.Path(m))
 	return err == nil && fi.IsDir()
 }
@@ -78,7 +87,14 @@ func (s Store) Pull(ctx context.Context, m Model, progress Progress) (err error)
 	}
 	defer os.RemoveAll(staging)
 
-	if err := extractTarBz2(archive, staging); err != nil {
+	if m.File != "" {
+		if err := os.Mkdir(filepath.Join(staging, m.Dir), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(archive.Name(), filepath.Join(staging, m.Dir, m.File)); err != nil {
+			return err
+		}
+	} else if err := extractTarBz2(archive, staging); err != nil {
 		return fmt.Errorf("extracting %s: %w", m.ID, err)
 	}
 	src := filepath.Join(staging, m.Dir)

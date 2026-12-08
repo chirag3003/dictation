@@ -53,6 +53,7 @@ type Server struct {
 	rss     func() int64
 	history HistoryStore // nil when History is off
 	sounds  bool
+	models  ModelSwitcher // nil until set
 }
 
 // NewServer exports the interface on conn. Until Serve is called, method
@@ -130,6 +131,7 @@ var signals = []introspect.Signal{
 		{Name: "insertionMethod", Type: "s"}, {Name: "latencyMs", Type: "u"},
 	}},
 	{Name: "Error", Args: []introspect.Arg{{Name: "code", Type: "s"}, {Name: "message", Type: "s"}}},
+	{Name: "ModelChanged", Args: []introspect.Arg{{Name: "id", Type: "s"}}},
 }
 
 // methods holds only the exported D-Bus methods, so Server's own methods

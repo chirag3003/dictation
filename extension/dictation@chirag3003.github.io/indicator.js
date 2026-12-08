@@ -1,6 +1,6 @@
 // The top-bar indicator: an icon showing the service state (idle,
 // listening, paused, error, service down) and a menu to pause or resume
-// Dictation and to open the Hub.
+// Dictation, to switch the speech model and to open the Hub.
 
 import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
@@ -36,8 +36,12 @@ const LABELS = {
 };
 
 export class Indicator {
-    /** onPause(bool) is called when the user toggles pause. */
-    constructor(onPause) {
+    /**
+     * onPause(bool) is called when the user toggles pause; onUseModel(id)
+     * when the user picks another speech model.
+     */
+    constructor(onPause, onUseModel) {
+        this._onUseModel = onUseModel;
         this._state = 'down';
         this._errorId = 0;
         this._button = new PanelMenu.Button(0.0, 'Dictation', false);
@@ -51,6 +55,9 @@ export class Indicator {
         this._pause = new PopupMenu.PopupSwitchMenuItem('Pause Dictation', false);
         this._pause.connect('toggled', (_item, on) => onPause(on));
         menu.addMenuItem(this._pause);
+        this._models = new PopupMenu.PopupSubMenuMenuItem('Speech model');
+        menu.addMenuItem(this._models);
+        this.setModels([]);
         menu.addAction('Open Hub', () => openHub());
 
         Main.panel.addToStatusArea('dictation', this._button);
@@ -61,6 +68,32 @@ export class Indicator {
     setState(state) {
         this._state = state;
         this._draw();
+    }
+
+    /**
+     * Lists the speech models: [id, name, installed, streaming, selected]
+     * tuples as ListModels returns them. Models that are not installed are
+     * shown but cannot be picked.
+     */
+    setModels(models) {
+        const sub = this._models.menu;
+        sub.removeAll();
+        const selected = models.find(m => m[4]);
+        this._models.label.text = selected ? `Model: ${selected[1]}` : 'Speech model';
+        if (models.length === 0) {
+            sub.addMenuItem(new PopupMenu.PopupMenuItem('Service not running', {reactive: false}));
+            return;
+        }
+        for (const [id, name, installed, streaming, isSelected] of models) {
+            let label = streaming ? name : `${name} · VAD`;
+            if (!installed)
+                label += ' (not installed)';
+            const item = new PopupMenu.PopupMenuItem(label, {reactive: installed});
+            item.setOrnament(isSelected ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+            if (installed && !isSelected)
+                item.connect('activate', () => this._onUseModel(id));
+            sub.addMenuItem(item);
+        }
     }
 
     /** Shows an error on the icon for a few seconds. */

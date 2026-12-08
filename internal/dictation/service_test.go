@@ -242,3 +242,47 @@ func TestCloseWaitsForAFinishingDictation(t *testing.T) {
 		t.Fatal("Close returned before the finishing Dictation completed")
 	}
 }
+
+func TestSetEngineSwitchesModelForTheNextDictation(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	first := &fakeEngine{name: "first"}
+	svc := dictation.NewService(first, mic, dictation.ServiceOptions{Events: rec.events()})
+	defer svc.Close()
+
+	old, err := svc.SetEngine(&fakeEngine{name: "second"})
+	if err != nil {
+		t.Fatalf("SetEngine: %v", err)
+	}
+	if old != first {
+		t.Fatalf("SetEngine returned %v, want the first engine", old)
+	}
+	if svc.Model() != "second" {
+		t.Fatalf("Model = %q, want second", svc.Model())
+	}
+	if err := svc.Start(false); err != nil {
+		t.Fatal(err)
+	}
+	mic.speak(chunk())
+	if err := svc.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if res := waitFinished(t, rec); res.Model != "second" {
+		t.Fatalf("Result.Model = %q, want second", res.Model)
+	}
+}
+
+func TestSetEngineRefusedWhileADictationIsInProgress(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
+	defer svc.Close()
+
+	if err := svc.Start(false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetEngine(&fakeEngine{name: "second"}); !errors.Is(err, dictation.ErrBusy) {
+		t.Fatalf("SetEngine while listening: err = %v, want ErrBusy", err)
+	}
+	if svc.Model() != "fake" {
+		t.Fatalf("Model = %q, want fake", svc.Model())
+	}
+}

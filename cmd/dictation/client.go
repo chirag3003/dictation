@@ -31,6 +31,24 @@ func client() (*dbusapi.Client, error) {
 	}
 }
 
+// runningClient connects to the service only if it is already running, so
+// the call does not D-Bus-activate it.
+func runningClient() (*dbusapi.Client, bool, error) {
+	conn, err := dbus.ConnectSessionBus()
+	if err != nil {
+		return nil, false, fmt.Errorf("connecting to the session bus: %w", err)
+	}
+	var has bool
+	if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, dbusapi.BusName).Store(&has); err != nil {
+		return nil, false, err
+	}
+	if !has {
+		return nil, false, nil
+	}
+	c, err := client()
+	return c, err == nil, err
+}
+
 // serviceErr adds a hint when the service cannot be reached.
 func serviceErr(err error) error {
 	var derr dbus.Error

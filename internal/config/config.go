@@ -3,7 +3,12 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -78,4 +83,49 @@ func Load(path string) (Config, error) {
 		return c, nil
 	}
 	return c, err
+}
+
+var modelLine = regexp.MustCompile(`^\s*model\s*=`)
+
+// SetModel persists the selected speech model in the config file at path,
+// keeping every other line (and comment) as it is.
+func SetModel(path, id string) error {
+	b, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	line := fmt.Sprintf("model = %q", id)
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if len(b) == 0 {
+		lines = nil
+	}
+	done := false
+	insertAt := len(lines) // before the first table, so the key stays top-level
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "[") {
+			insertAt = min(insertAt, i)
+			break
+		}
+		if modelLine.MatchString(l) {
+			lines[i] = line
+			done = true
+			break
+		}
+	}
+	if !done {
+		lines = append(lines[:insertAt], append([]string{line}, lines[insertAt:]...)...)
+	}
+	out := strings.Join(lines, "\n") + "\n"
+	if _, err := toml.Decode(out, &Config{}); err != nil {
+		return fmt.Errorf("updating %s: %w", path, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(out), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }

@@ -2,6 +2,8 @@ package models_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -99,4 +101,62 @@ func TestRemoveDeletesInstalledModel(t *testing.T) {
 	if store.Installed(m) {
 		t.Fatal("model still installed after Remove")
 	}
+}
+
+func TestPullInstallsSingleFileModel(t *testing.T) {
+	body := []byte("onnx bytes")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(body) }))
+	t.Cleanup(srv.Close)
+	store := models.Store{Root: t.TempDir()}
+	m := models.Model{
+		ID:   "vad",
+		URL:  srv.URL + "/vad.onnx",
+		Dir:  "vad",
+		File: "vad.onnx",
+	}
+	m.SHA256 = sha256Hex(body)
+	if err := store.Pull(context.Background(), m, nil); err != nil {
+		t.Fatalf("Pull: %v", err)
+	}
+	if !store.Installed(m) {
+		t.Fatal("single-file model not installed")
+	}
+	got, err := os.ReadFile(store.FilePath(m))
+	if err != nil || string(got) != string(body) {
+		t.Fatalf("installed file = %q, %v", got, err)
+	}
+	if err := store.Remove(m); err != nil || store.Installed(m) {
+		t.Fatalf("Remove: %v, installed=%v", err, store.Installed(m))
+	}
+}
+
+func TestCatalogueModelsHaveKindsAndChecksums(t *testing.T) {
+	seen := map[string]bool{}
+	for _, m := range models.Catalogue {
+		if seen[m.ID] {
+			t.Errorf("duplicate id %s", m.ID)
+		}
+		seen[m.ID] = true
+		if m.Kind == "" || len(m.SHA256) != 64 || m.Dir == "" {
+			t.Errorf("%s: incomplete entry %+v", m.ID, m)
+		}
+	}
+	for _, id := range []string{models.NemotronEN.ID, models.SileroVAD.ID} {
+		if _, ok := models.Lookup(id); !ok {
+			t.Errorf("%s missing from catalogue", id)
+		}
+	}
+	if len(models.SpeechModels()) < 5 {
+		t.Errorf("SpeechModels = %d, want Nemotron, Parakeet Unified, TDT v2, ultra, Moonshine", len(models.SpeechModels()))
+	}
+	for _, m := range models.SpeechModels() {
+		if m.Kind == models.KindVAD {
+			t.Errorf("SpeechModels lists the VAD %s", m.ID)
+		}
+	}
+}
+
+func sha256Hex(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
 }

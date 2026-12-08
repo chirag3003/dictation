@@ -48,8 +48,10 @@ func run() error {
 		return fmt.Errorf("unknown model %q in config", cfg.Model)
 	}
 	store := models.Store{Root: paths.ModelsDir()}
-	if !store.Installed(m) {
-		return fmt.Errorf("model %s is not installed; run: dictation models pull", m.ID)
+	load := dictation.Loader(store, cfg.NumThreads)
+	if !dictation.Ready(store, m) {
+		return fmt.Errorf("model %s is not installed; run: dictation models pull %s (non-streaming models also need %s)",
+			m.ID, m.ID, models.SileroVAD.ID)
 	}
 
 	conn, err := dbus.ConnectSessionBus()
@@ -68,11 +70,10 @@ func run() error {
 	}
 
 	t0 := time.Now()
-	engine, err := stt.NewSherpa(stt.SherpaConfig{Name: m.ID, Dir: store.Path(m), NumThreads: cfg.NumThreads})
+	engine, err := load(m)
 	if err != nil {
 		return err
 	}
-	defer engine.Close()
 	log.Printf("loaded %s in %v, RSS %.0f MB", m.ID, time.Since(t0).Round(time.Millisecond), float64(procstat.RSS())/(1<<20))
 
 	var hist *history.Store
@@ -156,7 +157,23 @@ func run() error {
 			return method
 		},
 	})
-	defer svc.Close()
+	// The Service may switch engines, so close whichever is loaded last.
+	defer func() {
+		svc.Close()
+		svc.Engine().Close()
+	}()
+	srv.SetModels(&dictation.Switcher{
+		Service: svc, Store: store,
+		Load: func(m models.Model) (stt.Engine, error) {
+			t0 := time.Now()
+			e, err := load(m)
+			if err == nil {
+				log.Printf("loaded %s in %v, RSS %.0f MB", m.ID, time.Since(t0).Round(time.Millisecond), float64(procstat.RSS())/(1<<20))
+			}
+			return e, err
+		},
+		Persist: func(id string) error { return config.SetModel(paths.ConfigFile(), id) },
+	})
 	srv.SetSounds(cfg.Sounds)
 	srv.Serve(svc, procstat.RSS)
 	if hist != nil {

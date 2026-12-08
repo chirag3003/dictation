@@ -116,8 +116,41 @@ func NewService(engine stt.Engine, mic Mic, opts ServiceOptions) *Service {
 	}
 }
 
+// ErrBusy is returned by SetEngine while a Dictation is in progress or
+// still finishing.
+var ErrBusy = errors.New("a Dictation is in progress")
+
 // Model is the loaded engine's name.
-func (s *Service) Model() string { return s.engine.Name() }
+func (s *Service) Model() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.engine.Name()
+}
+
+// Engine is the loaded engine; after Close the caller frees it.
+func (s *Service) Engine() stt.Engine {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.engine
+}
+
+// SetEngine switches to another loaded engine for the next Dictation and
+// returns the previous one, which no Dictation uses any more; the caller
+// closes it. It fails with ErrBusy while a Dictation is in progress or
+// finishing.
+func (s *Service) SetEngine(e stt.Engine) (stt.Engine, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errors.New("service closed")
+	}
+	if s.active != nil || len(s.finishing) > 0 {
+		return nil, ErrBusy
+	}
+	old := s.engine
+	s.engine = e
+	return old, nil
+}
 
 // State returns the current state.
 func (s *Service) State() State {

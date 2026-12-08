@@ -19,6 +19,7 @@ commands:
   models list         list known models and whether they are installed
   models pull [id]    download a model (the only network access the app makes)
   models rm <id>      delete an installed model
+  models use <id>     select the speech model (switches a running service)
 `
 
 func main() {
