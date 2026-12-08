@@ -10,8 +10,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-// The Hub's desktop file, once the Hub is installed.
-const HUB_APP_ID = 'io.github.chirag3003.Dictation.desktop';
+// The Hub's desktop file.
+const HUB_APP_ID = 'io.github.chirag3003.Dictation.Hub.desktop';
 // How long the icon shows an error before returning to the state.
 const ERROR_MS = 4000;
 
