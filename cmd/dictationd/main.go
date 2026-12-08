@@ -107,6 +107,7 @@ func run() error {
 		Events:        events,
 		TrailingAudio: cfg.TrailingAudio(),
 		WarmMic:       cfg.WarmMic(),
+		TapThreshold:  cfg.TapThreshold(),
 		Finish: func(r dictation.Result) string {
 			method, err := shell.Insert(r.Transcript)
 			if err != nil {

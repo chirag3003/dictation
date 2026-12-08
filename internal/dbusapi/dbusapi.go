@@ -36,6 +36,8 @@ type Backend interface {
 	Start(insert bool) error
 	Stop() error
 	Cancel()
+	HotkeyDown() error
+	HotkeyUp() error
 	State() dictation.State
 	Model() string
 	RecentLatencies() []time.Duration
@@ -160,27 +162,31 @@ func (m methods) Start(mode string) *dbus.Error {
 	return dbus.NewError(errFailed, []any{fmt.Sprintf("unknown mode %q", mode)})
 }
 
-// HotkeyDown is the extension forwarding a hotkey press. For now a press
-// always starts a Hold-to-talk Dictation; a repeated press while listening
-// does nothing.
+// HotkeyDown is a hotkey press forwarded by the extension. The service
+// decides between Hands-free and Hold-to-talk, so every hotkey source
+// shares the logic.
 func (m methods) HotkeyDown() *dbus.Error {
 	b, derr := m.backend()
 	if derr != nil {
 		return derr
 	}
-	return toDBus(b.Start(true))
+	return hotkeyErr(b.HotkeyDown())
 }
 
-// HotkeyUp is the extension forwarding a hotkey release, which ends a
-// Hold-to-talk Dictation.
+// HotkeyUp is a hotkey release forwarded by the extension.
 func (m methods) HotkeyUp() *dbus.Error {
 	b, derr := m.backend()
 	if derr != nil {
 		return derr
 	}
-	err := b.Stop()
+	return hotkeyErr(b.HotkeyUp())
+}
+
+// hotkeyErr drops NotListening: a press or release finding nothing to stop
+// (e.g. Cancel came first) is not an error for the extension.
+func hotkeyErr(err error) *dbus.Error {
 	if errors.Is(err, dictation.ErrNotListening) {
-		return nil // e.g. the press failed to start, or Cancel came first
+		return nil
 	}
 	return toDBus(err)
 }

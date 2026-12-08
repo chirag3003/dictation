@@ -45,9 +45,16 @@ type ServiceOptions struct {
 	WarmMic time.Duration
 	// Finish, if set, runs on every finished Dictation before Finished is
 	// emitted, with the state set to Inserting; it returns how the text was
-	// inserted. Used for Insertion.
+	// inserted. Used for Insertion. Calls run one at a time, in the order
+	// the Dictations were stopped.
 	Finish func(Result) (insertionMethod string)
+	// TapThreshold separates a tap of the hotkey (Hands-free) from a hold
+	// (Hold-to-talk). Zero means DefaultTapThreshold.
+	TapThreshold time.Duration
 }
+
+// DefaultTapThreshold is the default TapThreshold.
+const DefaultTapThreshold = 350 * time.Millisecond
 
 // Error codes passed to Events.Error.
 const (
@@ -74,6 +81,7 @@ type Service struct {
 	active    *Dictation
 	insert    bool                // whether the active Dictation is inserted
 	finishing map[*Dictation]bool // Dictations decoding their last audio
+	lastDone  chan struct{}       // closed once the last stopped Dictation is reported
 	micOpen   bool
 	warm      *time.Timer
 	warmGen   uint64 // bumped to invalidate a warm timer that already fired
@@ -82,10 +90,18 @@ type Service struct {
 	latencies []time.Duration
 	closed    bool
 	wg        sync.WaitGroup // finishing goroutines
+
+	// The Dictation the current hotkey press started, and when, or nil if
+	// the press stopped one instead.
+	pressed   *Dictation
+	pressedAt time.Time
 }
 
 // NewService creates a service around a loaded engine.
 func NewService(engine stt.Engine, mic Mic, opts ServiceOptions) *Service {
+	if opts.TapThreshold <= 0 {
+		opts.TapThreshold = DefaultTapThreshold
+	}
 	return &Service{
 		engine:    engine,
 		mic:       mic,
@@ -135,6 +151,11 @@ func (s *Service) emitError(code, msg string) {
 func (s *Service) Start(insert bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.start(insert)
+}
+
+// start is Start with s.mu held.
+func (s *Service) start(insert bool) error {
 	if s.closed {
 		return errors.New("service closed")
 	}
@@ -163,6 +184,11 @@ func (s *Service) Start(insert bool) error {
 func (s *Service) Stop() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.stop()
+}
+
+// stop is Stop with s.mu held.
+func (s *Service) stop() error {
 	d := s.active
 	if d == nil {
 		return ErrNotListening
@@ -170,14 +196,23 @@ func (s *Service) Stop() error {
 	s.active = nil
 	s.finishing[d] = s.insert
 	s.setState(Finishing)
+	prev, done := s.lastDone, make(chan struct{})
+	s.lastDone = done
 	s.wg.Add(1)
-	go s.finish(d)
+	go s.finish(d, prev, done)
 	return nil
 }
 
-func (s *Service) finish(d *Dictation) {
+// finish decodes d's last audio, then, once the Dictation stopped before it
+// (prev) has been reported, inserts and reports it and closes done. So
+// Dictations decode in parallel but are inserted in the order they stopped.
+func (s *Service) finish(d *Dictation, prev, done chan struct{}) {
 	defer s.wg.Done()
+	defer close(done)
 	res := d.Stop()
+	if prev != nil {
+		<-prev
+	}
 
 	s.mu.Lock()
 	s.nextID++

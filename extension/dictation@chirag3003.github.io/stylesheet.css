@@ -1,0 +1,31 @@
+.dictation-overlay {
+  background-color: rgba(24, 24, 27, 0.92);
+  border-radius: 20px;
+  padding: 8px 16px;
+  min-width: 260px;
+  max-width: 440px;
+  color: #f4f4f5;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.dictation-overlay-row { spacing: 10px; }
+.dictation-overlay-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background-color: #a1a1aa;
+}
+.dictation-overlay-listening .dictation-overlay-dot { background-color: #ef4444; }
+.dictation-overlay-finishing .dictation-overlay-dot,
+.dictation-overlay-inserting .dictation-overlay-dot { background-color: #f59e0b; }
+.dictation-overlay-info .dictation-overlay-dot { background-color: #22c55e; }
+.dictation-overlay-error .dictation-overlay-dot { background-color: #ef4444; }
+.dictation-overlay-error .dictation-overlay-status { color: #fca5a5; }
+.dictation-overlay-status { font-size: 10.5pt; font-weight: bold; }
+.dictation-overlay-wave { spacing: 2px; height: 24px; }
+.dictation-overlay-bar {
+  width: 3px;
+  border-radius: 1px;
+  background-color: rgba(244, 244, 245, 0.85);
+}
+.dictation-overlay-live-clip { height: 2.6em; margin-top: 4px; }
+.dictation-overlay-live { font-size: 10pt; color: rgba(244, 244, 245, 0.85); }

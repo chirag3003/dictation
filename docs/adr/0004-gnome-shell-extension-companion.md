@@ -8,3 +8,4 @@ On GNOME Wayland an ordinary app can't type into other apps reliably (no virtual
 - To be publishable on extensions.gnome.org it may not bundle binaries, so it stays a pure front end for the service.
 - Voice Hold (GPL-2.0) is the closest existing design. We learn from it but copy no code, since this project is MIT.
 - Other desktops (KDE, wlroots, X11) get their own implementations of the same hotkey, Insertion, focus and Overlay interfaces. They don't need an extension.
+- Choosing the Insertion method stays in the extension, because only the Shell knows whether the focused client has an input-method focus. That includes the list of terminal app ids and window classes (a gsettings key) that decides between Ctrl+V and Ctrl+Shift+V for the paste fallback.

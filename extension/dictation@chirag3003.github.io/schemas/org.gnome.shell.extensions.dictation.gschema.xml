@@ -4,7 +4,12 @@
     <key name="hotkey" type="as">
       <default><![CDATA[['<Super>z']]]></default>
       <summary>Dictation hotkey</summary>
-      <description>Hold to dictate (Hold-to-talk); release to insert the text.</description>
+      <description>Tap to start a Hands-free Dictation and tap again to stop; hold to dictate (Hold-to-talk) and release to insert the text. Esc cancels.</description>
+    </key>
+    <key name="terminal-apps" type="as">
+      <default>['org.gnome.Ptyxis', 'org.gnome.Terminal', 'gnome-terminal-server', 'org.gnome.Console', 'kgx', 'com.mitchellh.ghostty', 'kitty', 'Alacritty', 'foot', 'org.wezfurlong.wezterm', 'org.kde.konsole', 'konsole', 'com.gexperts.Tilix', 'terminator', 'xterm', 'com.raggesilver.BlackBox', 'io.elementary.terminal']</default>
+      <summary>Terminal apps</summary>
+      <description>App ids and window classes of terminals, which paste with Ctrl+Shift+V when the input-method commit can't reach them.</description>
     </key>
   </schema>
 </schemalist>

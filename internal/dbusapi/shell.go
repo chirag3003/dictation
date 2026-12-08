@@ -15,8 +15,9 @@ const (
 	ShellInterface = "io.github.chirag3003.Dictation.Shell1"
 )
 
-// insertTimeout bounds how long Insertion may block the service.
-const insertTimeout = 2 * time.Second
+// shellCallTimeout bounds how long a call to the extension, such as
+// Insertion, may block the service.
+const shellCallTimeout = 2 * time.Second
 
 // Shell calls the extension.
 type Shell struct {
@@ -31,9 +32,26 @@ func NewShell(conn *dbus.Conn) *Shell {
 // Insert asks the extension to place text in the focused application and
 // returns how it did so: commit, paste or clipboard-only.
 func (s *Shell) Insert(text string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), insertTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
 	defer cancel()
 	var method string
 	err := s.obj.CallWithContext(ctx, ShellInterface+".Insert", dbus.FlagNoAutoStart, text).Store(&method)
 	return method, err
+}
+
+// App is the focused application as the extension sees it.
+type App struct {
+	ID       string // desktop app id, e.g. org.gnome.Ptyxis; may be empty
+	WMClass  string
+	Terminal bool // Insertion pastes with Ctrl+Shift+V
+}
+
+// FocusedApp asks the extension which application has focus.
+func (s *Shell) FocusedApp() (App, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
+	defer cancel()
+	var a App
+	err := s.obj.CallWithContext(ctx, ShellInterface+".GetFocusedApp", dbus.FlagNoAutoStart).
+		Store(&a.ID, &a.WMClass, &a.Terminal)
+	return a, err
 }

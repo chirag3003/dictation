@@ -22,6 +22,9 @@ type Config struct {
 	TrailingAudioMs int `toml:"trailing_audio_ms"`
 	// WarmMicSeconds is how long the mic stays open after a Dictation.
 	WarmMicSeconds int `toml:"warm_mic_seconds"`
+	// TapThresholdMs separates a tap of the hotkey, which starts a
+	// Hands-free Dictation, from a hold, which is Hold-to-talk.
+	TapThresholdMs int `toml:"tap_threshold_ms"`
 	// Device is the capture device name; empty means the default source.
 	Device string `toml:"device"`
 }
@@ -33,6 +36,7 @@ func Default() Config {
 		NumThreads:      4,
 		TrailingAudioMs: 100,
 		WarmMicSeconds:  10,
+		TapThresholdMs:  350,
 	}
 }
 
@@ -44,6 +48,11 @@ func (c Config) TrailingAudio() time.Duration {
 // WarmMic is WarmMicSeconds as a duration.
 func (c Config) WarmMic() time.Duration {
 	return time.Duration(c.WarmMicSeconds) * time.Second
+}
+
+// TapThreshold is TapThresholdMs as a duration.
+func (c Config) TapThreshold() time.Duration {
+	return time.Duration(c.TapThresholdMs) * time.Millisecond
 }
 
 // Load reads path over the defaults. A missing file is not an error.

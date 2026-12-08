@@ -152,14 +152,17 @@ Phase 1 is done when all of these hold:
 
 ### 1b: GNOME extension
 
-End-to-end test: `make e2e` runs a headless GNOME Shell with the extension, plays a test WAV as the mic, holds `Super+Z` through a virtual keyboard and checks the text in a GTK 4 field and in GNOME Text Editor. Measured release-to-text through `inputMethod.commit()`: **~165–170 ms** (Insertion itself ~1 ms).
+End-to-end test: `make e2e` runs a headless GNOME Shell with the extension, plays a test WAV as the mic, drives `Super+Z` through a virtual keyboard and checks the text in a GTK 4 field and in GNOME Text Editor (`hold-to-talk.sh`), Hands-free, Esc and the Overlay (`hands-free.sh`), and Insertion in Ghostty, Chrome and VS Code, including the paste fallback, clipboard restore and clipboard-only (`insertion.sh`). Each script runs in a systemd scope with a memory cap, and the harness kills the whole run when available memory drops below 2 GB. Measured release-to-text through `inputMethod.commit()`: **~165–170 ms** (Insertion itself ~1 ms).
+  - Chrome, VS Code and Ghostty all take the commit on Wayland; the paste path is exercised by running GTK apps without input-method support.
+  - Not automatable here: the Firefox snap can't reach a headless Shell (it needs the real user bus and `/run/user` Wayland socket), and Ptyxis can't spawn its shell on the harness's private session bus (only its terminal detection is checked). Both are checked by hand.
+  - Clipboard restore keeps text only: raw contents through `St.Clipboard.get_content`/`set_content` hung GNOME Shell 50 and filled shared memory.
 
 - [ ] Extension scaffold for GNOME Shell 50: metadata, gsettings schema with the keybinding, D-Bus proxy to the service, and a reconnect/"service not running" state.
-- [ ] Hotkey: `Main.wm.addKeybinding` with `Super+Z`. Check whether `TRIGGER_RELEASE` delivers releases, else poll modifier state. Forward `HotkeyDown`/`HotkeyUp`. Bind Esc only while a Dictation is active.
+- [x] Hotkey: `Main.wm.addKeybinding` with `Super+Z`. Check whether `TRIGGER_RELEASE` delivers releases, else poll modifier state. Forward `HotkeyDown`/`HotkeyUp`; the service decides tap vs hold (`tap_threshold_ms`, default 350). Bind Esc only while a Dictation is listening. `<Super>Escape` is Mutter's `restore-shortcuts`, so while listening the extension takes over that binding's handler, letting Esc cancel while Super is still held.
   - **Verified on GNOME Shell 50 / Mutter 18** (headless shell, virtual keyboard): with `TRIGGER_RELEASE | IGNORE_AUTOREPEAT` the handler gets the press and the release, but the release only arrives when Z goes up before Super. When Super goes up first, no release arrives. So the extension uses both: the release trigger, plus polling the modifier state every 16 ms while the hotkey is held. Each Insertion logs which path detected the release. Without `IGNORE_AUTOREPEAT` the press repeats while held.
-- [ ] Insertion: `Main.inputMethod.commit()`. If the focused client can't take it (XWayland, no input-method focus), fall back to `St.Clipboard` plus a virtual-keyboard paste: Ctrl+V, or Ctrl+Shift+V for terminals identified by WM_CLASS / app-id list. Then restore the previous clipboard. Report the method used.
-- [ ] Focused-app reporting (`GetFocusedApp`), used now for the paste combo and later for per-app styles.
-- [ ] Overlay: St pill at the bottom centre of the focused window's monitor. Shows listening, finishing, error and "Copied: press Ctrl+V" states, a waveform from `Level` and Live text from `LiveText`. Never takes focus.
+- [x] Insertion: `Main.inputMethod.commit()`. If the focused client can't take it (XWayland, no input-method focus), fall back to `St.Clipboard` plus a virtual-keyboard paste: Ctrl+V, or Ctrl+Shift+V for terminals identified by WM_CLASS / app-id list. Then restore the previous clipboard. Report the method used.
+- [x] Focused-app reporting (`GetFocusedApp`), used now for the paste combo and later for per-app styles.
+- [x] Overlay: St pill at the bottom centre of the focused window's monitor. Shows listening, finishing, error and "Copied: press Ctrl+V" states, a waveform from `Level` and Live text from `LiveText`. Never takes focus.
 - [ ] Start and stop sounds, on by default.
 - [ ] Top-bar indicator with a menu: state, open Hub, pause, switch model.
 

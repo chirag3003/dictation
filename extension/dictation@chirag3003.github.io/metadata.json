@@ -1,7 +1,7 @@
 {
   "uuid": "dictation@chirag3003.github.io",
   "name": "Dictation",
-  "description": "Offline voice dictation: hold Super+Z, speak, release, and the text appears in the focused app. Needs the dictationd service.",
+  "description": "Offline voice dictation: hold Super+Z and speak, or tap it to start and tap again to stop; the text appears in the focused app. Esc cancels. Needs the dictationd service.",
   "shell-version": ["50"],
   "settings-schema": "org.gnome.shell.extensions.dictation",
   "url": "https://github.com/chirag3003/dictation"

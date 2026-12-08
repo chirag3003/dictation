@@ -133,7 +133,7 @@ func TestSecondInstanceCannotClaimTheName(t *testing.T) {
 	}
 }
 
-func TestHotkeyHoldStartsAndReleaseStops(t *testing.T) {
+func TestHotkeyEventsReachTheService(t *testing.T) {
 	b := &fakeBackend{state: dictation.Idle}
 	addr := privateBus(t)
 	srv, _ := dbusapi.NewServer(connect(t, addr))
@@ -148,13 +148,17 @@ func TestHotkeyHoldStartsAndReleaseStops(t *testing.T) {
 	if err := obj.Call(dbusapi.Interface+".HotkeyUp", 0).Err; err != nil {
 		t.Fatalf("HotkeyUp: %v", err)
 	}
-	if got := b.callLog(); !slices.Equal(got, []string{"start", "stop"}) {
-		t.Fatalf("calls = %v, want [start stop]", got)
+	if got := b.callLog(); !slices.Equal(got, []string{"down", "up"}) {
+		t.Fatalf("calls = %v, want [down up]", got)
 	}
 }
 
 // fakeShell stands in for the GNOME extension's Shell1 object.
 type fakeShell struct{ got chan string }
+
+func (f fakeShell) GetFocusedApp() (string, string, bool, *dbus.Error) {
+	return "org.gnome.Ptyxis", "org.gnome.Ptyxis", true, nil
+}
 
 func (f fakeShell) Insert(text string) (string, *dbus.Error) {
 	f.got <- text
@@ -186,5 +190,25 @@ func TestInsertWithoutTheExtensionFails(t *testing.T) {
 	sh := dbusapi.NewShell(connect(t, privateBus(t)))
 	if _, err := sh.Insert("hello"); err == nil {
 		t.Fatal("Insert succeeded with no extension on the bus")
+	}
+}
+
+func TestFocusedAppComesFromTheExtension(t *testing.T) {
+	addr := privateBus(t)
+	ext := connect(t, addr)
+	if err := ext.Export(fakeShell{}, dbusapi.ShellPath, dbusapi.ShellInterface); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ext.RequestName(dbusapi.ShellBusName, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	app, err := dbusapi.NewShell(connect(t, addr)).FocusedApp()
+	if err != nil {
+		t.Fatalf("FocusedApp: %v", err)
+	}
+	want := dbusapi.App{ID: "org.gnome.Ptyxis", WMClass: "org.gnome.Ptyxis", Terminal: true}
+	if app != want {
+		t.Fatalf("FocusedApp = %+v, want %+v", app, want)
 	}
 }

@@ -1,18 +1,23 @@
 // Dictation: the GNOME Shell side of the app (ADR 0004).
 //
 // It holds no logic of its own. It forwards hotkey press and release to the
-// dictationd service over D-Bus and performs Insertion when the service
-// asks, through the Shell1 interface it exports.
+// dictationd service over D-Bus (the service decides between Hands-free and
+// Hold-to-talk), binds Esc to cancel while a Dictation is listening, shows
+// the Overlay from the service's signals, and performs Insertion and
+// reports the focused app when the service asks, through the Shell1
+// interface it exports.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
-import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+import {Overlay} from './overlay.js';
+import {Inserter, focusedApp} from './insertion.js';
 
 const SERVICE_NAME = 'io.github.chirag3003.Dictation';
 const SERVICE_PATH = '/io/github/chirag3003/Dictation';
@@ -27,10 +32,21 @@ const SHELL_IFACE_XML = `
       <arg name="text" type="s" direction="in"/>
       <arg name="method" type="s" direction="out"/>
     </method>
+    <method name="GetFocusedApp">
+      <arg name="appId" type="s" direction="out"/>
+      <arg name="wmClass" type="s" direction="out"/>
+      <arg name="isTerminal" type="b" direction="out"/>
+    </method>
   </interface>
 </node>`;
 
 const HOTKEY_KEY = 'hotkey';
+const TERMINALS_KEY = 'terminal-apps';
+const CANCEL_KEY = 'Escape';
+// Mutter's own binding on <Super>Escape; while listening we take it over
+// so that Esc cancels while Super is held for Hold-to-talk.
+const RESTORE_SHORTCUTS = 'restore-shortcuts';
+const MUTTER_WAYLAND_KEYS = 'org.gnome.mutter.wayland.keybindings';
 const CALL_TIMEOUT_MS = 2000;
 
 // Release detection. Measured on GNOME Shell 50 (Mutter 18): a keybinding
@@ -63,11 +79,23 @@ export default class DictationExtension extends Extension {
         this._pollId = 0;
         this._serviceWarned = false;
         this._queue = Promise.resolve();
+        this._cancelActions = [];
+        this._tookRestoreShortcuts = false;
+        this._overlay = new Overlay();
+        this._inserter = new Inserter();
 
         Main.wm.addKeybinding(HOTKEY_KEY, this._settings,
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT | Meta.KeyBindingFlags.TRIGGER_RELEASE,
             Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
             this._onHotkey.bind(this));
+        this._acceleratorId = global.display.connect('accelerator-activated',
+            (_display, action) => {
+                if (this._cancelActions.includes(action))
+                    this._callService('Cancel');
+            });
+        this._signalId = Gio.DBus.session.signal_subscribe(SERVICE_NAME, SERVICE_IFACE,
+            null, SERVICE_PATH, null, Gio.DBusSignalFlags.NONE,
+            (_conn, _sender, _path, _iface, signal, params) => this._onSignal(signal, params));
 
         this._shellObject = Gio.DBusExportedObject.wrapJSObject(SHELL_IFACE_XML, this);
         this._shellObject.export(Gio.DBus.session, SHELL_PATH);
@@ -81,6 +109,13 @@ export default class DictationExtension extends Extension {
         if (this._held)
             this._callService('Cancel');
         this._held = false;
+        this._bindCancel(false);
+        global.display.disconnect(this._acceleratorId);
+        Gio.DBus.session.signal_unsubscribe(this._signalId);
+        this._overlay.destroy();
+        this._overlay = null;
+        this._inserter.destroy();
+        this._inserter = null;
 
         Gio.bus_unown_name(this._shellNameId);
         this._shellObject.unexport();
@@ -100,6 +135,8 @@ export default class DictationExtension extends Extension {
         if (this._held)
             return;
         this._held = true;
+        this._hotkeyAt = GLib.get_monotonic_time();
+        this._hotkeyHow = 'press';
         this._callService('HotkeyDown');
 
         const accel = this._settings.get_strv(HOTKEY_KEY)[0] ?? '';
@@ -122,8 +159,8 @@ export default class DictationExtension extends Extension {
             return;
         this._held = false;
         this._stopPolling();
-        this._releaseHow = how;
-        this._releasedAt = GLib.get_monotonic_time();
+        this._hotkeyHow = how;
+        this._hotkeyAt = GLib.get_monotonic_time();
         this._callService('HotkeyUp');
     }
 
@@ -146,8 +183,10 @@ export default class DictationExtension extends Extension {
                         conn.call_finish(res);
                         this._serviceWarned = false;
                     } catch (e) {
-                        // The service is down or still loading: nothing to
-                        // show yet (the Overlay will report it), so log once.
+                        // The service is down or still loading. Say so on a
+                        // press, and log once.
+                        if (method === 'HotkeyDown')
+                            this._overlay?.flash(serviceProblem(e), 'error');
                         if (!this._serviceWarned)
                             console.warn(`Dictation: ${method} failed: ${e.message}`);
                         this._serviceWarned = true;
@@ -157,24 +196,101 @@ export default class DictationExtension extends Extension {
         }));
     }
 
-    // Shell1.Insert, called by the service with the final text.
-    Insert(text) {
-        let method;
-        if (Main.inputMethod.currentFocus) {
-            Main.inputMethod.commit(text);
-            method = 'commit';
-        } else {
-            // No text field has input-method focus. The paste fallback comes
-            // later; for now leave the text on the clipboard.
-            St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
-            method = 'clipboard-only';
+    _onSignal(signal, params) {
+        const args = params.deepUnpack();
+        switch (signal) {
+        case 'StateChanged':
+            this._bindCancel(args[0] === 'listening');
+            this._overlay.setState(args[0]);
+            break;
+        case 'Level':
+            this._overlay.pushLevel(args[0]);
+            break;
+        case 'LiveText':
+            this._overlay.setLiveText(args[0]);
+            break;
+        case 'Error':
+            this._overlay.flash(`Error: ${args[1]}`, 'error');
+            break;
         }
-        if (this._releasedAt) {
-            const ms = (GLib.get_monotonic_time() - this._releasedAt) / 1000;
-            console.log(`Dictation: inserted ${text.length} chars via ${method}, ` +
-                `${ms.toFixed(0)} ms after release (detected by ${this._releaseHow})`);
-            this._releasedAt = 0;
+    }
+
+    // Esc cancels, but is only grabbed while a Dictation is listening so
+    // that it reaches apps the rest of the time. It is also grabbed with the
+    // hotkey's modifiers, which are still down during Hold-to-talk.
+    _bindCancel(on) {
+        if (on && this._cancelActions.length === 0) {
+            const hotkey = this._settings.get_strv(HOTKEY_KEY)[0] ?? '';
+            const mods = hotkey.match(/^(<\w+>)*/)[0];
+            for (const accel of new Set([CANCEL_KEY, `${mods}${CANCEL_KEY}`])) {
+                const action = global.display.grab_accelerator(accel, Meta.KeyBindingFlags.NONE);
+                if (action === Meta.KeyBindingAction.NONE) {
+                    if (!this._takeOverBinding(accel))
+                        console.warn(`Dictation: could not bind ${accel}`);
+                    continue;
+                }
+                this._cancelActions.push(action);
+                Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
+                    Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW);
+            }
+        } else if (!on) {
+            for (const action of this._cancelActions) {
+                global.display.ungrab_accelerator(action);
+                Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
+                    Shell.ActionMode.NONE);
+            }
+            this._cancelActions = [];
+            if (this._tookRestoreShortcuts) {
+                Meta.keybindings_set_custom_handler(RESTORE_SHORTCUTS, null);
+                this._tookRestoreShortcuts = false;
+            }
         }
+    }
+
+    // A grab fails when Mutter already binds the accelerator, as it does
+    // <Super>Escape. Handle that binding ourselves until _bindCancel(false).
+    _takeOverBinding(accel) {
+        const bound = new Gio.Settings({schema_id: MUTTER_WAYLAND_KEYS}).get_strv(RESTORE_SHORTCUTS);
+        if (!bound.some(a => a.toLowerCase() === accel.toLowerCase()))
+            return false;
+        Meta.keybindings_set_custom_handler(RESTORE_SHORTCUTS, () => this._callService('Cancel'));
+        this._tookRestoreShortcuts = true;
+        return true;
+    }
+
+    _focusedApp() {
+        return focusedApp(this._settings.get_strv(TERMINALS_KEY));
+    }
+
+    // Shell1.GetFocusedApp
+    GetFocusedApp() {
+        const {appId, wmClass, isTerminal} = this._focusedApp();
+        return [appId, wmClass, isTerminal];
+    }
+
+    // Shell1.Insert, called by the service with the final text. Resolves to
+    // the method used: commit, paste or clipboard-only.
+    async Insert(text) {
+        const app = this._focusedApp();
+        const method = await this._inserter.insert(text, app);
+        if (method === 'clipboard-only')
+            this._overlay?.flash('Copied: press Ctrl+V', 'info');
+        const target = app.appId || app.wmClass || 'nothing focused';
+        let since = '';
+        if (this._hotkeyAt) {
+            // The last hotkey event: the release in Hold-to-talk, the
+            // second tap in Hands-free.
+            const ms = (GLib.get_monotonic_time() - this._hotkeyAt) / 1000;
+            since = `, ${ms.toFixed(0)} ms after the hotkey (${this._hotkeyHow})`;
+            this._hotkeyAt = 0;
+        }
+        console.log(`Dictation: inserted ${text.length} chars via ${method} into ${target}${since}`);
         return method;
     }
+}
+
+function serviceProblem(e) {
+    if (e.message.includes('NotReady'))
+        return 'Dictation is still loading';
+    return 'Dictation service is not running';
 }

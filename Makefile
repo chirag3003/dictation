@@ -13,9 +13,16 @@ build:
 test:
 	go test -race ./...
 
-# Hold-to-talk end to end in a headless GNOME Shell (needs the model).
+# End to end in a headless GNOME Shell (needs the model): Hold-to-talk,
+# Hands-free with cancel and the Overlay, and Insertion across apps.
+# Each runs in its own scope with a hard memory cap, so a runaway test is
+# killed instead of the desktop.
+E2E_TESTS ?= hold-to-talk hands-free insertion
+E2E_MEMORY_MAX ?= 4G
 e2e: build
-	dbus-run-session -- test/e2e/harness.sh test/e2e/hold-to-talk.sh
+	@fails=0; for t in $(E2E_TESTS); do echo "== $$t"; \
+	  systemd-run --user --scope --quiet -p MemoryMax=$(E2E_MEMORY_MAX) -p MemorySwapMax=0 \
+	    dbus-run-session -- test/e2e/harness.sh test/e2e/$$t.sh || fails=1; done; exit $$fails
 
 vet:
 	go vet ./...
@@ -35,7 +42,7 @@ install: build
 install-extension:
 	rm -rf $(EXT_DIR)
 	install -d $(EXT_DIR)/schemas
-	install -m644 extension/$(EXT_UUID)/metadata.json extension/$(EXT_UUID)/extension.js $(EXT_DIR)/
+	install -m644 extension/$(EXT_UUID)/metadata.json extension/$(EXT_UUID)/*.js extension/$(EXT_UUID)/stylesheet.css $(EXT_DIR)/
 	install -m644 extension/$(EXT_UUID)/schemas/*.gschema.xml $(EXT_DIR)/schemas/
 	glib-compile-schemas $(EXT_DIR)/schemas
 	gnome-extensions enable $(EXT_UUID) || echo "log out and back in, then: gnome-extensions enable $(EXT_UUID)"
