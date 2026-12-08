@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/chirag3003/dictation/internal/config"
 	"github.com/chirag3003/dictation/internal/dbusapi"
 	"github.com/chirag3003/dictation/internal/dictation"
+	"github.com/chirag3003/dictation/internal/history"
 	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/paths"
 	"github.com/chirag3003/dictation/internal/procstat"
@@ -73,9 +75,35 @@ func run() error {
 	defer engine.Close()
 	log.Printf("loaded %s in %v, RSS %.0f MB", m.ID, time.Since(t0).Round(time.Millisecond), float64(procstat.RSS())/(1<<20))
 
+	var hist *history.Store
+	if cfg.History {
+		hist, err = history.Open(paths.HistoryFile(), cfg.HistoryRetention())
+		if err != nil {
+			return fmt.Errorf("opening history: %w", err)
+		}
+		defer hist.Close()
+	}
+	// targetApps holds the focused app seen at Insertion, by Dictation ID,
+	// until the Dictation is saved to History.
+	var targetMu sync.Mutex
+	targetApps := map[uint64]string{}
+
 	events := srv.Events()
 	emitFinished := events.Finished
 	events.Finished = func(r dictation.Result) {
+		targetMu.Lock()
+		app := targetApps[r.ID]
+		delete(targetApps, r.ID)
+		targetMu.Unlock()
+		if hist != nil && r.Transcript != "" {
+			_, err := hist.Add(history.Entry{
+				Time: time.Now(), Text: r.Transcript, Model: r.Model,
+				Latency: r.Timings.ReleaseToText, InsertionMethod: r.InsertionMethod, TargetApp: app,
+			})
+			if err != nil {
+				log.Printf("saving dictation %d to history: %v", r.ID, err)
+			}
+		}
 		t := r.Timings
 		log.Printf("dictation %d: %d chars, audio %v, release-to-text %v (final decode %v, insert %v via %q), %d buffers",
 			r.ID, len(r.Transcript), r.Audio.Round(time.Millisecond),
@@ -109,6 +137,17 @@ func run() error {
 		WarmMic:       cfg.WarmMic(),
 		TapThreshold:  cfg.TapThreshold(),
 		Finish: func(r dictation.Result) string {
+			if hist != nil {
+				if a, err := shell.FocusedApp(); err == nil {
+					app := a.ID
+					if app == "" {
+						app = a.WMClass
+					}
+					targetMu.Lock()
+					targetApps[r.ID] = app
+					targetMu.Unlock()
+				}
+			}
 			method, err := shell.Insert(r.Transcript)
 			if err != nil {
 				events.Error(ErrInsert, err.Error())
@@ -119,6 +158,9 @@ func run() error {
 	})
 	defer svc.Close()
 	srv.Serve(svc, procstat.RSS)
+	if hist != nil {
+		srv.SetHistory(hist)
+	}
 	log.Printf("serving %s on the session bus", dbusapi.BusName)
 
 	sig := make(chan os.Signal, 1)

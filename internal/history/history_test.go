@@ -1,0 +1,114 @@
+package history_test
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/chirag3003/dictation/internal/history"
+)
+
+func open(t *testing.T, retention time.Duration) *history.Store {
+	t.Helper()
+	s, err := history.Open(filepath.Join(t.TempDir(), "sub", "history.db"), retention)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func entry(text string, at time.Time) history.Entry {
+	return history.Entry{
+		Time: at, Text: text, Model: "m1", Latency: 180 * time.Millisecond,
+		InsertionMethod: "commit", TargetApp: "org.gnome.TextEditor",
+	}
+}
+
+func TestAddedEntriesComeBackNewestFirst(t *testing.T) {
+	s := open(t, 0)
+	now := time.Now()
+	id1, err := s.Add(entry("hello world", now.Add(-time.Minute)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id2, _ := s.Add(entry("second one", now))
+
+	got, err := s.List(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != id2 || got[1].ID != id1 {
+		t.Fatalf("List = %+v", got)
+	}
+	e := got[1]
+	if e.Text != "hello world" || e.Model != "m1" || e.Latency != 180*time.Millisecond ||
+		e.InsertionMethod != "commit" || e.TargetApp != "org.gnome.TextEditor" ||
+		!e.Time.Equal(now.Add(-time.Minute).Truncate(time.Millisecond)) {
+		t.Fatalf("entry = %+v", e)
+	}
+	if got, _ := s.List(1); len(got) != 1 || got[0].ID != id2 {
+		t.Fatalf("List(1) = %+v", got)
+	}
+}
+
+func TestSearchGetDelete(t *testing.T) {
+	s := open(t, 0)
+	now := time.Now()
+	s.Add(entry("buy milk", now))
+	id, _ := s.Add(entry("Call 50% of MOM", now))
+
+	got, err := s.Search("mom", 10)
+	if err != nil || len(got) != 1 || got[0].ID != id {
+		t.Fatalf("Search = %+v, %v", got, err)
+	}
+	if got, _ := s.Search("50%", 10); len(got) != 1 {
+		t.Fatalf("Search with %% = %+v", got)
+	}
+	if got, _ := s.Search("_", 10); len(got) != 0 {
+		t.Fatalf("Search(_) matched %+v", got)
+	}
+	e, err := s.Get(id)
+	if err != nil || e.Text != "Call 50% of MOM" {
+		t.Fatalf("Get = %+v, %v", e, err)
+	}
+	if err := s.Delete(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(id); !errors.Is(err, history.ErrNotFound) {
+		t.Fatalf("Get after Delete = %v, want ErrNotFound", err)
+	}
+	if err := s.Delete(id); !errors.Is(err, history.ErrNotFound) {
+		t.Fatalf("second Delete = %v, want ErrNotFound", err)
+	}
+}
+
+func TestRetentionDropsOldEntries(t *testing.T) {
+	s := open(t, 24*time.Hour)
+	now := time.Now()
+	s.Add(entry("old", now.Add(-48*time.Hour)))
+	s.Add(entry("new", now))
+	got, _ := s.List(10)
+	if len(got) != 1 || got[0].Text != "new" {
+		t.Fatalf("List = %+v", got)
+	}
+}
+
+func TestEntriesSurviveReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	s, err := history.Open(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Add(entry("kept", time.Now()))
+	s.Close()
+	s, err = history.Open(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got, _ := s.List(10); len(got) != 1 {
+		t.Fatalf("List after reopen = %+v", got)
+	}
+}

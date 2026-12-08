@@ -23,3 +23,8 @@ func ConfigFile() string {
 func ModelsDir() string {
 	return filepath.Join(xdg("XDG_DATA_HOME", ".local/share"), "dictation", "models")
 }
+
+// HistoryFile is ~/.local/share/dictation/history.db.
+func HistoryFile() string {
+	return filepath.Join(xdg("XDG_DATA_HOME", ".local/share"), "dictation", "history.db")
+}

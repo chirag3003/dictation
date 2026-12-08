@@ -89,7 +89,8 @@ The service is `io.github.chirag3003.Dictation` at `/io/github/chirag3003/Dictat
   - `Start(mode)`, `Stop()`, `Cancel()`. `Stop` returns at once; the result arrives as `DictationFinished`
   - `GetState()`
   - `GetStats() → (rss, model, latenciesMs)`: resident memory, loaded model, recent release-to-text latencies
-  - Errors: `…Dictation1.Error.NotReady` (model still loading), `.NotListening`, `.Failed`
+  - `ListHistory(limit)`, `SearchHistory(query, limit)` → `a(xxssusss)`, `GetHistory(id)` → `(xxssusss)`, `DeleteHistory(id)`: each entry is (id, time in Unix ms, text, model, release-to-text ms, insertion method, target app)
+  - Errors: `…Dictation1.Error.NotReady` (model still loading), `.NotListening`, `.Failed`, `.HistoryOff`, `.NotFound`
   - `ListModels()`, `SetModel(id)`, `PullModel(id)`
   - `ReloadDictionary()`
   - `Reinsert(historyId)`

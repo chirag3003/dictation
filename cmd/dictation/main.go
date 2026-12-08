@@ -14,6 +14,8 @@ commands:
   listen --local      load the model in this process; prints per-step timings (add --wav FILE)
   start|stop|cancel   control a Dictation in the service (inserted into the focused app)
   stats               show the service's memory, model and recent latencies
+  history [-n N]      list recent Dictations with model and release-to-text latency
+  history search <text> | show <id> | rm <id>
   models list         list known models and whether they are installed
   models pull [id]    download a model (the only network access the app makes)
   models rm <id>      delete an installed model
@@ -32,6 +34,8 @@ func main() {
 		err = cmdClient(os.Args[1])
 	case "stats":
 		err = cmdStats()
+	case "history":
+		err = cmdHistory(os.Args[2:])
 	case "models":
 		err = cmdModels(os.Args[2:])
 	case "-h", "--help", "help":

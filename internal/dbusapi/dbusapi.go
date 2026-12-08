@@ -50,6 +50,7 @@ type Server struct {
 	mu      sync.RWMutex
 	backend Backend
 	rss     func() int64
+	history HistoryStore // nil when History is off
 }
 
 // NewServer exports the interface on conn. Until Serve is called, method

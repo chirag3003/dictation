@@ -27,6 +27,11 @@ type Config struct {
 	TapThresholdMs int `toml:"tap_threshold_ms"`
 	// Device is the capture device name; empty means the default source.
 	Device string `toml:"device"`
+	// History turns saving completed Dictations on or off.
+	History bool `toml:"history"`
+	// HistoryDays is how many days History keeps entries; 0 keeps them
+	// forever.
+	HistoryDays int `toml:"history_days"`
 }
 
 // Default returns the built-in settings.
@@ -37,6 +42,8 @@ func Default() Config {
 		TrailingAudioMs: 100,
 		WarmMicSeconds:  10,
 		TapThresholdMs:  350,
+		History:         true,
+		HistoryDays:     30,
 	}
 }
 
@@ -53,6 +60,11 @@ func (c Config) WarmMic() time.Duration {
 // TapThreshold is TapThresholdMs as a duration.
 func (c Config) TapThreshold() time.Duration {
 	return time.Duration(c.TapThresholdMs) * time.Millisecond
+}
+
+// HistoryRetention is HistoryDays as a duration; zero means forever.
+func (c Config) HistoryRetention() time.Duration {
+	return time.Duration(c.HistoryDays) * 24 * time.Hour
 }
 
 // Load reads path over the defaults. A missing file is not an error.
