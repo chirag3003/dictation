@@ -9,6 +9,8 @@
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -39,6 +41,55 @@ export function focusedApp(terminalIds) {
     const isTerminal = [appId, wmClass, window.get_wm_class_instance() ?? '']
         .some(id => id && known.has(id.toLowerCase()));
     return {appId, wmClass, isTerminal, window};
+}
+
+const PLAIN_MIMETYPES = ['text/plain;charset=utf-8', 'UTF8_STRING', 'text/plain', 'STRING', 'TEXT'];
+
+/**
+ * A clipboard source offering the same text as text/plain and text/html,
+ * for a Formatted Dictation: rich editors take the HTML (a real list),
+ * plain fields the dash lines.
+ */
+const RichSource = GObject.registerClass(
+class RichSource extends Meta.SelectionSource {
+    _init(text, html) {
+        super._init();
+        this._data = {'text/html': new TextEncoder().encode(html)};
+        const plain = new TextEncoder().encode(text);
+        for (const m of PLAIN_MIMETYPES)
+            this._data[m] = plain;
+    }
+
+    vfunc_get_mimetypes() {
+        return Object.keys(this._data);
+    }
+
+    vfunc_read_async(mimetype, cancellable, callback) {
+        const task = Gio.Task.new(this, cancellable, callback);
+        const bytes = this._data[mimetype];
+        if (bytes)
+            task.return_value(Gio.MemoryInputStream.new_from_bytes(new GLib.Bytes(bytes)));
+        else
+            task.return_error(new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_SUPPORTED, `no ${mimetype}`));
+    }
+
+    vfunc_read_finish(result) {
+        return result.propagate_value()[1];
+    }
+});
+
+/** Puts text (and html, if given) on the clipboard. */
+function setClipboard(text, html) {
+    if (html) {
+        try {
+            global.display.get_selection().set_owner(Meta.SelectionType.SELECTION_CLIPBOARD,
+                new RichSource(text, html));
+            return;
+        } catch (e) {
+            console.warn(`Dictation: rich clipboard failed, pasting plain text: ${e.message}`);
+        }
+    }
+    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
 }
 
 function sleep(ms) {
@@ -74,8 +125,8 @@ export class Inserter {
      * clipboard-only. Insertions run one at a time, so a paste never saves
      * the previous paste's text as the clipboard to restore.
      */
-    insert(text, app) {
-        const run = this._queue.then(() => this._insert(text, app));
+    insert(text, app, html = null) {
+        const run = this._queue.then(() => this._insert(text, app, html));
         this._queue = run.catch(() => {});
         return run;
     }
@@ -114,7 +165,7 @@ export class Inserter {
             window.get_client_type() === Meta.WindowClientType.WAYLAND);
     }
 
-    async _insert(text, app) {
+    async _insert(text, app, html) {
         if (!this._keyboard)
             throw new Error('extension disabled');
         // The final text replaces the provisional text.
@@ -122,18 +173,20 @@ export class Inserter {
         const {window} = app;
         if (!window) {
             this._cancelRestore();
-            St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
+            setClipboard(text, html);
             return 'clipboard-only';
         }
-        if (this._canCommit(window)) {
+        // A Formatted Dictation is always pasted, so that rich editors
+        // receive the text/html; commit carries plain text only.
+        if (!html && this._canCommit(window)) {
             Main.inputMethod.commit(text);
             return 'commit';
         }
-        await this._paste(text, app.isTerminal);
+        await this._paste(text, app.isTerminal, html);
         return 'paste';
     }
 
-    async _paste(text, terminal) {
+    async _paste(text, terminal, html) {
         const clipboard = St.Clipboard.get_default();
         // A paste still waiting to restore keeps the original contents: the
         // clipboard holds our previous text now.
@@ -143,7 +196,7 @@ export class Inserter {
         } else {
             this._saved = await this._save(clipboard);
         }
-        clipboard.set_text(St.ClipboardType.CLIPBOARD, text);
+        setClipboard(text, html);
 
         await this._modifiersReleased();
         if (!this._keyboard)

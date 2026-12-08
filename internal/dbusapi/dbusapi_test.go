@@ -193,6 +193,30 @@ func TestInsertCallsTheExtension(t *testing.T) {
 	}
 }
 
+func (f fakeShell) InsertFormatted(text, html string) (string, *dbus.Error) {
+	f.got <- text + "|" + html
+	return "paste", nil
+}
+
+func TestInsertFormattedSendsPlainTextAndHTML(t *testing.T) {
+	addr := privateBus(t)
+	ext := connect(t, addr)
+	fs := fakeShell{got: make(chan string, 1)}
+	if err := ext.Export(fs, dbusapi.ShellPath, dbusapi.ShellInterface); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ext.RequestName(dbusapi.ShellBusName, 0); err != nil {
+		t.Fatal(err)
+	}
+	method, err := dbusapi.NewShell(connect(t, addr)).InsertFormatted("- a", "<ul><li>a</li></ul>")
+	if err != nil || method != "paste" {
+		t.Fatalf("InsertFormatted = %q, %v", method, err)
+	}
+	if got := <-fs.got; got != "- a|<ul><li>a</li></ul>" {
+		t.Fatalf("extension got %q", got)
+	}
+}
+
 func TestInsertWithoutTheExtensionFails(t *testing.T) {
 	sh := dbusapi.NewShell(connect(t, privateBus(t)))
 	if _, err := sh.Insert("hello"); err == nil {

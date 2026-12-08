@@ -40,6 +40,17 @@ func (s *Shell) Insert(text string) (string, error) {
 	return method, err
 }
 
+// InsertFormatted asks the extension to paste a Formatted Dictation with
+// both text/plain and text/html on the clipboard, so rich editors get real
+// structure and plain fields the dash lines. It returns the method.
+func (s *Shell) InsertFormatted(text, html string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), shellCallTimeout)
+	defer cancel()
+	var method string
+	err := s.obj.CallWithContext(ctx, ShellInterface+".InsertFormatted", dbus.FlagNoAutoStart, text, html).Store(&method)
+	return method, err
+}
+
 // App is the focused application as the extension sees it.
 type App struct {
 	ID       string // desktop app id, e.g. org.gnome.Ptyxis; may be empty

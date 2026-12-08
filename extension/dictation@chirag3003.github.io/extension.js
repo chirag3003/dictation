@@ -34,6 +34,11 @@ const SHELL_IFACE_XML = `
       <arg name="text" type="s" direction="in"/>
       <arg name="method" type="s" direction="out"/>
     </method>
+    <method name="InsertFormatted">
+      <arg name="text" type="s" direction="in"/>
+      <arg name="html" type="s" direction="in"/>
+      <arg name="method" type="s" direction="out"/>
+    </method>
     <method name="GetFocusedApp">
       <arg name="appId" type="s" direction="out"/>
       <arg name="wmClass" type="s" direction="out"/>
@@ -387,8 +392,18 @@ export default class DictationExtension extends Extension {
     // Shell1.Insert, called by the service with the final text. Resolves to
     // the method used: commit, paste or clipboard-only.
     async Insert(text) {
+        return this._insertWith(text, null);
+    }
+
+    // Shell1.InsertFormatted, for a Formatted Dictation: pasted with both
+    // text/plain and text/html on the clipboard.
+    async InsertFormatted(text, html) {
+        return this._insertWith(text, html);
+    }
+
+    async _insertWith(text, html) {
         const app = this._focusedApp();
-        const method = await this._inserter.insert(text, app);
+        const method = await this._inserter.insert(text, app, html);
         if (method === 'clipboard-only')
             this._overlay?.flash('Copied: press Ctrl+V', 'info');
         const target = app.appId || app.wmClass || 'nothing focused';

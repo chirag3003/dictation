@@ -138,3 +138,17 @@ func TestLLMCleanupIsOffByDefaultWithSmallestModelSelected(t *testing.T) {
 		t.Fatalf("Load = %+v, %v", c, err)
 	}
 }
+
+func TestFormattingIsOffByDefault(t *testing.T) {
+	if config.Default().Formatting {
+		t.Fatal("formatting must be off by default")
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := config.Set(path, "formatting", "true"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Load(path)
+	if err != nil || !c.Formatting {
+		t.Fatalf("Load = %+v, %v", c, err)
+	}
+}

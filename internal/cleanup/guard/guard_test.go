@@ -3,6 +3,7 @@ package guard_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,7 +40,7 @@ func TestClean(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, v := guard.Guard{Model: stub{out: c.out}}.Clean(context.Background(), c.in)
+			got, v := guard.Guard{Model: stub{out: c.out}, Formatting: true}.Clean(context.Background(), c.in)
 			if got != c.want || v != c.verdict {
 				t.Fatalf("Clean = %q, %v; want %q, %v", got, v, c.want, c.verdict)
 			}
@@ -69,5 +70,31 @@ func TestCleanFallsBackOnError(t *testing.T) {
 	got, v := guard.Guard{Model: errModel{}}.Clean(context.Background(), "Hi.")
 	if got != "Hi." || v != guard.Failed {
 		t.Fatalf("Clean = %q, %v", got, v)
+	}
+}
+
+type recorder struct {
+	out    string
+	prompt *string
+}
+
+func (r recorder) Complete(_ context.Context, p string) (string, error) {
+	*r.prompt = p
+	return r.out, nil
+}
+
+func TestCleanWithoutFormattingGivesOneLine(t *testing.T) {
+	var prompt string
+	g := guard.Guard{Model: recorder{out: "Things to pack:\n- tent\n- stove", prompt: &prompt}}
+	got, v := g.Clean(context.Background(), "Things to pack tent and stove.")
+	if got != "Things to pack: tent, stove" || v != guard.Accepted {
+		t.Fatalf("Clean = %q, %v", got, v)
+	}
+	if strings.Contains(prompt, "\n- ") || strings.Contains(prompt, "as a list") {
+		t.Fatalf("prompt asks for Formatting:\n%s", prompt)
+	}
+	guard.Guard{Model: recorder{out: "x", prompt: &prompt}, Formatting: true}.Clean(context.Background(), "x")
+	if !strings.Contains(prompt, "\n- ") {
+		t.Fatalf("Formatting prompt has no list example:\n%s", prompt)
 	}
 }

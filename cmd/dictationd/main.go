@@ -21,6 +21,7 @@ import (
 	"github.com/chirag3003/dictation/internal/desktop/portal"
 	"github.com/chirag3003/dictation/internal/dictation"
 	"github.com/chirag3003/dictation/internal/dictionary"
+	"github.com/chirag3003/dictation/internal/format"
 	"github.com/chirag3003/dictation/internal/history"
 	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/paths"
@@ -226,10 +227,24 @@ func run() error {
 				}()
 			}
 			insert := shell.Insert
-			if !shell.Running() {
+			running := shell.Running()
+			if !running {
 				insert = fallback.Insert
 			}
-			method, err := insert(r.Text)
+			text, html := r.Text, ""
+			if format.Formatted(text) {
+				// Formatting: rich paste, except in terminals (one line).
+				terminal := !running
+				if running {
+					a, err := shell.FocusedApp()
+					terminal = err != nil || a.Terminal
+				}
+				text, html = format.ForInsertion(text, terminal)
+			}
+			if html != "" {
+				insert = func(t string) (string, error) { return shell.InsertFormatted(t, html) }
+			}
+			method, err := insert(text)
 			if err != nil {
 				events.Error(ErrInsert, err.Error())
 				return ""

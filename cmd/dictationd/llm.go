@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -45,7 +46,7 @@ func (l *llmCleanup) set(c config.Config) {
 	}
 	sup := llmserver.New(cfg)
 	l.sup, l.key = sup, key
-	l.guard = &guard.Guard{Model: eval.ServerCompleter{URL: sup.Ensure}}
+	l.guard = &guard.Guard{Model: eval.ServerCompleter{URL: sup.Ensure}, Formatting: c.Formatting}
 	go func() { // load now so the first Dictation does not wait for it
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -81,7 +82,7 @@ func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, bool) {
 		return "", llmserver.Config{}, false
 	}
 	path := l.store.FilePath(m)
-	return path + "\x00" + b.Path, llmserver.Config{
+	return path + "\x00" + b.Path + "\x00" + fmt.Sprint(c.Formatting), llmserver.Config{
 		Binary: b.Path, ModelPath: path, Args: []string{"-ngl", "99", "-c", "2048"},
 	}, true
 }

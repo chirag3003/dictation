@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
+	"github.com/chirag3003/dictation/internal/format"
 )
 
 // DefaultMaxDivergence is the share of words the model may change.
@@ -38,6 +39,9 @@ func (v Verdict) String() string {
 type Guard struct {
 	Model         Model
 	MaxDivergence float64 // 0 means DefaultMaxDivergence
+	// Formatting lets the model give structure such as a dash list;
+	// without it the output is flattened to one line.
+	Formatting bool
 }
 
 // Clean returns the LLM's Cleanup of rules, or rules itself when the guard
@@ -49,7 +53,7 @@ func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict) {
 	}
 	ch := make(chan answer, 1)
 	go func() {
-		out, err := g.Model.Complete(ctx, eval.Prompt(rules))
+		out, err := g.Model.Complete(ctx, eval.PromptFor(rules, g.Formatting))
 		ch <- answer{out, err}
 	}()
 	var a answer
@@ -59,6 +63,9 @@ func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict) {
 		return rules, Failed
 	}
 	out := strings.TrimSpace(a.out)
+	if !g.Formatting {
+		out = format.Flatten(out)
+	}
 	if a.err != nil || out == "" {
 		return rules, Failed
 	}

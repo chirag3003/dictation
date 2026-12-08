@@ -59,6 +59,9 @@ type Config struct {
 	// LlamaDir holds the llama-server-{cuda,vulkan,cpu} builds; empty means
 	// the directory of the dictationd executable.
 	LlamaDir string `toml:"llama_dir"`
+	// Formatting lets the Cleanup LLM give structure, such as a list, to
+	// the final text; needs cleanup_llm. Never applied in terminals.
+	Formatting bool `toml:"formatting"`
 }
 
 // Default returns the built-in settings.
