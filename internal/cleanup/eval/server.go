@@ -30,6 +30,9 @@ func (s ServerCompleter) Complete(ctx context.Context, prompt string) (string, e
 		"messages":    []map[string]string{{"role": "user", "content": prompt}},
 		"temperature": 0,
 		"max_tokens":  maxTok,
+		// Thinking models (Qwen3.x) otherwise reason before answering,
+		// which blows the Cleanup deadline and leaves content empty.
+		"chat_template_kwargs": map[string]any{"enable_thinking": false},
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
