@@ -38,6 +38,7 @@ const (
 type HubService struct {
 	history  *hub.History
 	settings *hub.Settings
+	dict     *hub.Dictionary
 	app      *application.App
 }
 
@@ -64,6 +65,22 @@ func (s *HubService) DeleteModel(id string) error { return s.settings.Delete(id)
 // UseModel selects a speech model.
 func (s *HubService) UseModel(id string) error { return s.settings.Use(id) }
 
+// Dictionary lists the Personal dictionary.
+func (s *HubService) Dictionary() ([]hub.DictEntry, error) { return s.dict.List() }
+
+// AddWord adds a Personal dictionary entry; boost 0 is the default.
+func (s *HubService) AddWord(phrase string, boost float64) (hub.Result, error) {
+	return s.dict.Add(phrase, boost)
+}
+
+// EditWord replaces the Personal dictionary entry old.
+func (s *HubService) EditWord(old, phrase string, boost float64) (hub.Result, error) {
+	return s.dict.Edit(old, phrase, boost)
+}
+
+// RemoveWord deletes a Personal dictionary entry.
+func (s *HubService) RemoveWord(phrase string) (hub.Result, error) { return s.dict.Remove(phrase) }
+
 // List returns the History page for query (blank lists the newest).
 func (s *HubService) List(query string) (hub.Page, error) { return s.history.List(query) }
 
@@ -86,12 +103,13 @@ func (s *HubService) Copy(id int64) error {
 func main() {
 	var svc hub.Service
 	var cfgSvc hub.ConfigService
+	var dictSvc hub.DictionaryService
 	var ins hub.Inserter
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
 		c := dbusapi.NewClient(conn)
-		svc, cfgSvc, ins = c, c, dbusapi.NewShell(conn)
+		svc, cfgSvc, dictSvc, ins = c, c, c, dbusapi.NewShell(conn)
 	}
 	web, err := fs.Sub(assets, "frontend")
 	if err != nil {
@@ -105,6 +123,7 @@ func main() {
 		history: hub.NewHistory(svc, ins),
 		settings: hub.NewSettings(paths.ConfigFile(), cfgSvc, models.Store{Root: paths.ModelsDir()},
 			hotkey, audio.CaptureDevices),
+		dict: hub.NewDictionary(paths.DictionaryFile(), dictSvc),
 	}
 
 	var win *application.WebviewWindow

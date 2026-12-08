@@ -24,13 +24,15 @@
   nav { display: flex; gap: 4px; }
   nav button { font-size: 13px; padding: 5px 12px; }
   nav button.on { border-color: var(--accent); color: var(--accent); }
-  #settings { max-width: 680px; }
+  #settings, #dictionary { max-width: 680px; }
+  .row input.boost { width: 70px; }
+  .row input.phrase { flex: 1; }
   section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; margin-bottom: 14px; }
   section h2 { font-size: 13px; font-weight: 600; margin: 10px 0 2px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
   .row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
   section h2 + .row { border-top: 0; }
   .row .label { flex: 1; }
-  .row .hint { color: var(--muted); font-size: 12px; }
+  .row .hint, p.hint { color: var(--muted); font-size: 12px; }
   .row input[type=number] { width: 90px; }
   .row input, .row select { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; }
   .badge { font-size: 11px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent); margin-left: 6px; }
@@ -42,11 +44,12 @@
 </head>
 <body>
 <header>
-  <nav><button id="tab-history" class="on">History</button><button id="tab-settings">Settings</button></nav>
+  <nav><button id="tab-history" class="on">History</button><button id="tab-dictionary">Dictionary</button><button id="tab-settings">Settings</button></nav>
   <input id="q" type="search" placeholder="Search dictations" autofocus>
 </header>
 <main id="list"></main>
 <main id="settings" hidden></main>
+<main id="dictionary" hidden></main>
 <div id="toast"></div>
 <script type="module">
 import { Call } from "/wails/runtime.js";
@@ -135,22 +138,26 @@ q.addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeou
 // ---- Settings ----
 
 const settingsEl = document.getElementById("settings");
-const tabs = { history: document.getElementById("tab-history"), settings: document.getElementById("tab-settings") };
+const dictEl = document.getElementById("dictionary");
+const tabs = { history: document.getElementById("tab-history"), dictionary: document.getElementById("tab-dictionary"), settings: document.getElementById("tab-settings") };
 let screen = "history";
 
 function show(name) {
   screen = name;
-  tabs.history.classList.toggle("on", name === "history");
-  tabs.settings.classList.toggle("on", name === "settings");
+  for (const [k, t] of Object.entries(tabs)) t.classList.toggle("on", name === k);
   list.hidden = q.hidden = name !== "history";
   settingsEl.hidden = name !== "settings";
+  dictEl.hidden = name !== "dictionary";
   refresh();
 }
 tabs.history.onclick = () => show("history");
 tabs.settings.onclick = () => show("settings");
+tabs.dictionary.onclick = () => show("dictionary");
 
 function refresh() {
-  if (screen === "history") load(); else loadSettings();
+  if (screen === "history") load();
+  else if (screen === "dictionary") loadDictionary();
+  else loadSettings();
 }
 
 const err = e => String(e.message || e);
@@ -272,6 +279,67 @@ async function loadSettings() {
     el("section", {}, el("h2", { textContent: "Speech model" }), ...ms.map(modelRow)),
   );
   if (ms.some(m => m.downloading)) poll = setTimeout(loadSettings, 500);
+}
+
+// ---- Dictionary ----
+
+const STREAMING_NOTE = "Only streaming speech models use the dictionary; VAD-segmented models ignore it.";
+
+async function dictCall(p) {
+  try {
+    const r = await p;
+    say(r.note || "Saved and applied");
+    return true;
+  } catch (e) {
+    say(err(e));
+    return false;
+  }
+}
+
+// wordForm edits one entry; old is "" for a new one.
+function wordForm(old, phrase, boost, done) {
+  const p = el("input", { className: "phrase", value: phrase, placeholder: "Word or phrase, e.g. Kubernetes" });
+  const b = el("input", { className: "boost", type: "number", min: 0, step: 0.5, value: boost || "", placeholder: "default" });
+  const save = async () => {
+    const v = parseFloat(b.value) || 0;
+    const ok = await dictCall(old ? svc("EditWord", old, p.value, v) : svc("AddWord", p.value, v));
+    if (ok) loadDictionary();
+  };
+  p.onkeydown = b.onkeydown = e => { if (e.key === "Enter") save(); else if (e.key === "Escape" && done) done(); };
+  const f = el("div", { className: "row" }, p, el("span", { className: "hint" }, "Boost ", b),
+    el("button", { textContent: old ? "Save" : "Add", onclick: save }),
+    done ? el("button", { textContent: "Cancel", onclick: done }) : "");
+  setTimeout(() => p.focus());
+  return f;
+}
+
+function wordRow(e) {
+  const r = row(e.phrase, e.boost ? "Boost " + e.boost : "Default boost", el("span", {},
+    el("button", { textContent: "Edit", onclick: () => r.replaceWith(wordForm(e.phrase, e.phrase, e.boost, loadDictionary)) }), " ",
+    el("button", { textContent: "Remove", className: "danger",
+      onclick: async () => { if (await dictCall(svc("RemoveWord", e.phrase))) loadDictionary(); } })));
+  return r;
+}
+
+async function loadDictionary() {
+  let es;
+  try {
+    es = await svc("Dictionary");
+  } catch (e) {
+    dictEl.replaceChildren(stateView("Couldn't load the dictionary", err(e)));
+    return;
+  }
+  if (screen !== "dictionary") return;
+  const add = el("section", {}, el("h2", { textContent: "Add a word" }), wordForm("", "", 0, null));
+  if (!es.length) {
+    dictEl.replaceChildren(add, stateView("Your dictionary is empty",
+      "Add names, jargon and other words the speech model gets wrong, so it recognizes them better. " +
+      "A higher boost favors a word more strongly. " + STREAMING_NOTE));
+    return;
+  }
+  dictEl.replaceChildren(add,
+    el("section", {}, el("h2", { textContent: "Words (" + es.length + ")" }), ...es.map(wordRow)),
+    el("p", { className: "hint", textContent: STREAMING_NOTE }));
 }
 
 window.addEventListener("focus", refresh);
