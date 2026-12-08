@@ -10,7 +10,10 @@ import (
 const usage = `usage: dictation <command> [args]
 
 commands:
-  listen              start a Dictation, print Live text, then the Transcript and timings
+  listen              run a Dictation through the service: print Live text, then the Transcript
+  listen --local      load the model in this process; prints per-step timings (add --wav FILE)
+  start|stop|cancel   control a Dictation in the service
+  stats               show the service's memory, model and recent latencies
   models list         list known models and whether they are installed
   models pull [id]    download a model (the only network access the app makes)
   models rm <id>      delete an installed model
@@ -25,6 +28,10 @@ func main() {
 	switch os.Args[1] {
 	case "listen":
 		err = cmdListen(os.Args[2:])
+	case "start", "stop", "cancel":
+		err = cmdClient(os.Args[1])
+	case "stats":
+		err = cmdStats()
 	case "models":
 		err = cmdModels(os.Args[2:])
 	case "-h", "--help", "help":

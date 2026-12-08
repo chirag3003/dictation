@@ -3,6 +3,7 @@
 package dictation
 
 import (
+	"math"
 	"sync"
 	"time"
 
@@ -32,10 +33,14 @@ type Timings struct {
 
 // Result is a finished Dictation.
 type Result struct {
+	ID         uint64 // assigned by Service, counting from 1
 	Transcript string
 	Audio      time.Duration // length of audio recognized
 	Model      string
 	Timings    Timings
+	// InsertionMethod is how the text was inserted (commit, paste,
+	// clipboard-only), or empty when it was not inserted.
+	InsertionMethod string
 }
 
 // Dictation is one spoken input in progress.
@@ -163,4 +168,15 @@ func (d *Dictation) Cancel() {
 	d.close(true)
 	<-d.done
 	d.stream.Close()
+}
+
+func rms(samples []float32) float64 {
+	if len(samples) == 0 {
+		return 0
+	}
+	var sum float64
+	for _, v := range samples {
+		sum += float64(v) * float64(v)
+	}
+	return math.Sqrt(sum / float64(len(samples)))
 }

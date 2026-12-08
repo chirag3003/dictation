@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/chirag3003/dictation/internal/dictation"
 	"github.com/chirag3003/dictation/internal/stt"
 )
 
@@ -37,3 +38,80 @@ func words(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)) 
 
 // chunk is 100 ms of audio.
 func chunk() []float32 { return make([]float32, 1600) }
+
+// fakeMic lets tests push audio as if it came from the device.
+type fakeMic struct {
+	mu      sync.Mutex
+	onAudio func([]float32)
+	opens   int
+	failErr error
+}
+
+func (m *fakeMic) Open(fn func([]float32)) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failErr != nil {
+		return m.failErr
+	}
+	if m.onAudio == nil {
+		m.opens++
+	}
+	m.onAudio = fn
+	return nil
+}
+
+func (m *fakeMic) Close() {
+	m.mu.Lock()
+	m.onAudio = nil
+	m.mu.Unlock()
+}
+
+func (m *fakeMic) isOpen() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.onAudio != nil
+}
+
+func (m *fakeMic) openCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.opens
+}
+
+// speak pushes audio into the open mic; it does nothing when closed.
+func (m *fakeMic) speak(samples []float32) {
+	m.mu.Lock()
+	fn := m.onAudio
+	m.mu.Unlock()
+	if fn != nil {
+		fn(samples)
+	}
+}
+
+// recorder collects Service events.
+type recorder struct {
+	mu       sync.Mutex
+	states   []dictation.State
+	live     []string
+	levels   int
+	finished chan dictation.Result
+	errors   []string
+}
+
+func newRecorder() *recorder { return &recorder{finished: make(chan dictation.Result, 8)} }
+
+func (r *recorder) events() dictation.Events {
+	return dictation.Events{
+		StateChanged: func(s dictation.State) { r.mu.Lock(); r.states = append(r.states, s); r.mu.Unlock() },
+		LiveText:     func(s string) { r.mu.Lock(); r.live = append(r.live, s); r.mu.Unlock() },
+		Level:        func(float64) { r.mu.Lock(); r.levels++; r.mu.Unlock() },
+		Finished:     func(res dictation.Result) { r.finished <- res },
+		Error:        func(code, msg string) { r.mu.Lock(); r.errors = append(r.errors, code); r.mu.Unlock() },
+	}
+}
+
+func (r *recorder) stateLog() []dictation.State {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]dictation.State(nil), r.states...)
+}

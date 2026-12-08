@@ -1,0 +1,157 @@
+package dictation_test
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/chirag3003/dictation/internal/dictation"
+)
+
+func waitFinished(t *testing.T, r *recorder) dictation.Result {
+	t.Helper()
+	select {
+	case res := <-r.finished:
+		return res
+	case <-time.After(2 * time.Second):
+		t.Fatal("no finished Dictation")
+		return dictation.Result{}
+	}
+}
+
+func TestServiceRunsADictationFromStartToFinished(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
+	defer svc.Close()
+
+	if err := svc.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if svc.State() != dictation.Listening {
+		t.Fatalf("State = %v, want listening", svc.State())
+	}
+	mic.speak(chunk())
+	mic.speak(chunk())
+	if err := svc.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	res := waitFinished(t, rec)
+
+	if res.Transcript != "word word" {
+		t.Fatalf("Transcript = %q", res.Transcript)
+	}
+	if svc.State() != dictation.Idle {
+		t.Fatalf("State after finish = %v, want idle", svc.State())
+	}
+	want := []dictation.State{dictation.Listening, dictation.Finishing, dictation.Idle}
+	if got := rec.stateLog(); !slices.Equal(got, want) {
+		t.Fatalf("states = %v, want %v", got, want)
+	}
+}
+
+func TestMicStaysWarmBetweenDictationsThenCloses(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{
+		Events:  rec.events(),
+		WarmMic: 150 * time.Millisecond,
+	})
+	defer svc.Close()
+
+	svc.Start()
+	svc.Stop()
+	waitFinished(t, rec)
+	if !mic.isOpen() {
+		t.Fatal("mic closed right after the Dictation, want it warm")
+	}
+	svc.Start() // within the warm window: reuses the open mic
+	svc.Stop()
+	waitFinished(t, rec)
+	if n := mic.openCount(); n != 1 {
+		t.Fatalf("mic opened %d times, want 1", n)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if mic.isOpen() {
+		t.Fatal("mic still open after the warm window")
+	}
+}
+
+func TestCancelDiscardsTheDictation(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
+	defer svc.Close()
+
+	svc.Start()
+	mic.speak(chunk())
+	svc.Cancel()
+
+	if svc.State() != dictation.Idle {
+		t.Fatalf("State = %v, want idle", svc.State())
+	}
+	select {
+	case res := <-rec.finished:
+		t.Fatalf("got a finished Dictation %q after Cancel", res.Transcript)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := svc.Stop(); err != dictation.ErrNotListening {
+		t.Fatalf("Stop after Cancel = %v, want ErrNotListening", err)
+	}
+}
+
+func TestStartReportsMicFailure(t *testing.T) {
+	mic, rec := &fakeMic{failErr: errors.New("no device")}, newRecorder()
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
+	defer svc.Close()
+
+	if err := svc.Start(); err == nil {
+		t.Fatal("Start succeeded without a mic")
+	}
+	if svc.State() != dictation.Idle {
+		t.Fatalf("State = %v, want idle", svc.State())
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if !slices.Equal(rec.errors, []string{dictation.ErrMic}) {
+		t.Fatalf("errors = %v, want [%s]", rec.errors, dictation.ErrMic)
+	}
+}
+
+func TestLevelIsRateLimited(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
+	defer svc.Close()
+
+	svc.Start()
+	// 100 audio buffers over ~200 ms: at ~30 Hz that is about 6 levels.
+	for i := 0; i < 100; i++ {
+		mic.speak(make([]float32, 32))
+		time.Sleep(2 * time.Millisecond)
+	}
+	svc.Cancel()
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if rec.levels < 3 || rec.levels > 12 {
+		t.Fatalf("got %d level events over ~200 ms, want about 6", rec.levels)
+	}
+}
+
+func TestStatsRecordRecentLatencies(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
+	defer svc.Close()
+
+	for i := 0; i < 3; i++ {
+		svc.Start()
+		svc.Stop()
+		res := waitFinished(t, rec)
+		if res.ID != uint64(i+1) {
+			t.Fatalf("Dictation %d has ID %d", i+1, res.ID)
+		}
+	}
+	if n := len(svc.RecentLatencies()); n != 3 {
+		t.Fatalf("RecentLatencies has %d entries, want 3", n)
+	}
+	if svc.Model() != "fake" {
+		t.Fatalf("Model = %q", svc.Model())
+	}
+}

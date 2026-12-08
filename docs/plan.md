@@ -80,14 +80,16 @@ internal/models/         model catalogue, download, checksum, delete
 packaging/               systemd unit, .desktop, udev rule, deb build
 ```
 
-### D-Bus API (draft, finalised in phase 1a)
+### D-Bus API (implemented in phase 1a; methods marked later are not there yet)
 
 The service is `io.github.chirag3003.Dictation` at `/io/github/chirag3003/Dictation`, interface `io.github.chirag3003.Dictation1`.
 
 - **Methods:**
   - `HotkeyDown()`, `HotkeyUp()`: the extension forwards raw events, and the service runs the tap/hold logic, so the portal and evdev paths share it.
-  - `Start(mode)`, `Stop()`, `Cancel()`
+  - `Start(mode)`, `Stop()`, `Cancel()`. `Stop` returns at once; the result arrives as `DictationFinished`
   - `GetState()`
+  - `GetStats() → (rss, model, latenciesMs)`: resident memory, loaded model, recent release-to-text latencies
+  - Errors: `…Dictation1.Error.NotReady` (model still loading), `.NotListening`, `.Failed`
   - `ListModels()`, `SetModel(id)`, `PullModel(id)`
   - `ReloadDictionary()`
   - `Reinsert(historyId)`

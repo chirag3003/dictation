@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -19,15 +20,28 @@ import (
 	"github.com/chirag3003/dictation/internal/stt"
 )
 
-// cmdListen runs one Dictation in this process: it loads the model, captures
-// the mic (or plays a WAV file in real time) and prints Live text, then the
-// Transcript and timings.
+// cmdListen runs one Dictation through the service, or with --local in this
+// process.
 func cmdListen(args []string) error {
 	fs := flag.NewFlagSet("listen", flag.ContinueOnError)
-	wav := fs.String("wav", "", "feed this 16 kHz mono WAV file in real time instead of the mic")
+	local := fs.Bool("local", false, "load the model in this process instead of using the service")
+	wav := fs.String("wav", "", "with --local: feed this 16 kHz mono WAV file in real time instead of the mic")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if *wav != "" && !*local {
+		return errors.New("--wav needs --local")
+	}
+	if !*local {
+		return listenService()
+	}
+	return listenLocal(*wav)
+}
+
+// listenLocal runs one Dictation in this process: it loads the model,
+// captures the mic (or plays a WAV file in real time) and prints Live text,
+// then the Transcript and timings.
+func listenLocal(wav string) error {
 	cfg, err := config.Load(paths.ConfigFile())
 	if err != nil {
 		return err
@@ -55,8 +69,8 @@ func cmdListen(args []string) error {
 		OnLiveText:    func(s string) { fmt.Printf("\r\033[K… %s", lastChars(s, 100)) },
 	})
 
-	if *wav != "" {
-		if err := playWAV(*wav, d); err != nil {
+	if wav != "" {
+		if err := playWAV(wav, d); err != nil {
 			d.Cancel()
 			return err
 		}
@@ -147,7 +161,7 @@ func chunkStats(ds []time.Duration) string {
 }
 
 func ms(d time.Duration) string { return fmt.Sprintf("%.1f ms", float64(d)/float64(time.Millisecond)) }
-func mb(b int64) string          { return fmt.Sprintf("%.0f MB", float64(b)/(1<<20)) }
+func mb(b int64) string         { return fmt.Sprintf("%.0f MB", float64(b)/(1<<20)) }
 
 func lastChars(s string, n int) string {
 	r := []rune(strings.ReplaceAll(s, "\n", " "))

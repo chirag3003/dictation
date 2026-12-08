@@ -1,0 +1,98 @@
+// Command dictationd is the per-user background service: it keeps the speech
+// model loaded, owns the mic and serves Dictations over D-Bus (ADR 0003).
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/godbus/dbus/v5"
+
+	"github.com/chirag3003/dictation/internal/audio"
+	"github.com/chirag3003/dictation/internal/config"
+	"github.com/chirag3003/dictation/internal/dbusapi"
+	"github.com/chirag3003/dictation/internal/dictation"
+	"github.com/chirag3003/dictation/internal/models"
+	"github.com/chirag3003/dictation/internal/paths"
+	"github.com/chirag3003/dictation/internal/procstat"
+	"github.com/chirag3003/dictation/internal/stt"
+)
+
+func main() {
+	log.SetFlags(0) // journald adds timestamps
+	if err := run(); err != nil {
+		log.Fatalf("dictationd: %v", err)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load(paths.ConfigFile())
+	if err != nil {
+		return err
+	}
+	m, ok := models.Lookup(cfg.Model)
+	if !ok {
+		return fmt.Errorf("unknown model %q in config", cfg.Model)
+	}
+	store := models.Store{Root: paths.ModelsDir()}
+	if !store.Installed(m) {
+		return fmt.Errorf("model %s is not installed; run: dictation models pull", m.ID)
+	}
+
+	conn, err := dbus.ConnectSessionBus()
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	srv, err := dbusapi.NewServer(conn)
+	if err != nil {
+		return err
+	}
+	// Claim the name before loading, so a second instance exits at once and
+	// clients get NotReady instead of auto-starting another one.
+	if err := srv.RequestName(); err != nil {
+		return err
+	}
+
+	t0 := time.Now()
+	engine, err := stt.NewSherpa(stt.SherpaConfig{Name: m.ID, Dir: store.Path(m), NumThreads: cfg.NumThreads})
+	if err != nil {
+		return err
+	}
+	defer engine.Close()
+	log.Printf("loaded %s in %v, RSS %.0f MB", m.ID, time.Since(t0).Round(time.Millisecond), float64(procstat.RSS())/(1<<20))
+
+	events := srv.Events()
+	emitFinished := events.Finished
+	events.Finished = func(r dictation.Result) {
+		t := r.Timings
+		log.Printf("dictation %d: %d chars, audio %v, release-to-text %v, final decode %v, %d buffers",
+			r.ID, len(r.Transcript), r.Audio.Round(time.Millisecond),
+			t.ReleaseToText.Round(100*time.Microsecond), t.FinalDecode.Round(100*time.Microsecond), len(t.ChunkDecodes))
+		emitFinished(r)
+	}
+	emitError := events.Error
+	events.Error = func(code, msg string) {
+		log.Printf("error %s: %s", code, msg)
+		emitError(code, msg)
+	}
+
+	svc := dictation.NewService(engine, &audio.Mic{Device: cfg.Device}, dictation.ServiceOptions{
+		Events:        events,
+		TrailingAudio: cfg.TrailingAudio(),
+		WarmMic:       cfg.WarmMic(),
+	})
+	defer svc.Close()
+	srv.Serve(svc, procstat.RSS)
+	log.Printf("serving %s on the session bus", dbusapi.BusName)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	log.Print("shutting down")
+	return nil
+}

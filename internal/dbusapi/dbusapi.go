@@ -1,0 +1,195 @@
+// Package dbusapi exposes the background service on the session bus and
+// provides a client for it.
+//
+// Service io.github.chirag3003.Dictation, object /io/github/chirag3003/Dictation,
+// interface io.github.chirag3003.Dictation1.
+package dbusapi
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/godbus/dbus/v5"
+	"github.com/godbus/dbus/v5/introspect"
+
+	"github.com/chirag3003/dictation/internal/dictation"
+)
+
+const (
+	BusName   = "io.github.chirag3003.Dictation"
+	Path      = dbus.ObjectPath("/io/github/chirag3003/Dictation")
+	Interface = "io.github.chirag3003.Dictation1"
+
+	errNotListening = Interface + ".Error.NotListening"
+	errFailed       = Interface + ".Error.Failed"
+	errNotReady     = Interface + ".Error.NotReady"
+)
+
+// Backend is what the server exposes: in practice a *dictation.Service.
+type Backend interface {
+	Start() error
+	Stop() error
+	Cancel()
+	State() dictation.State
+	Model() string
+	RecentLatencies() []time.Duration
+}
+
+// Server exports a Backend on a bus connection.
+type Server struct {
+	conn *dbus.Conn
+
+	mu      sync.RWMutex
+	backend Backend
+	rss     func() int64
+}
+
+// NewServer exports the interface on conn. Until Serve is called, method
+// calls fail with NotReady.
+func NewServer(conn *dbus.Conn) (*Server, error) {
+	s := &Server{conn: conn}
+	if err := conn.Export(methods{s}, Path, Interface); err != nil {
+		return nil, err
+	}
+	node := &introspect.Node{
+		Name: string(Path),
+		Interfaces: []introspect.Interface{
+			introspect.IntrospectData,
+			{Name: Interface, Methods: introspect.Methods(methods{s}), Signals: signals},
+		},
+	}
+	if err := conn.Export(introspect.NewIntrospectable(node), Path, "org.freedesktop.DBus.Introspectable"); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// RequestName claims the well-known bus name; it fails if another instance
+// owns it.
+func (s *Server) RequestName() error {
+	reply, err := s.conn.RequestName(BusName, dbus.NameFlagDoNotQueue)
+	if err != nil {
+		return err
+	}
+	if reply != dbus.RequestNameReplyPrimaryOwner {
+		return fmt.Errorf("%s is already owned by another process", BusName)
+	}
+	return nil
+}
+
+// Serve starts answering method calls with b. rss reports resident memory.
+func (s *Server) Serve(b Backend, rss func() int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rss = rss
+	s.backend = b
+}
+
+func (s *Server) emit(name string, args ...any) {
+	_ = s.conn.Emit(Path, Interface+"."+name, args...)
+}
+
+// Events emit each service event as a signal.
+func (s *Server) Events() dictation.Events {
+	return dictation.Events{
+		StateChanged: func(st dictation.State) { s.emit("StateChanged", string(st)) },
+		Level:        func(rms float64) { s.emit("Level", rms) },
+		LiveText:     func(text string) { s.emit("LiveText", text) },
+		Finished: func(r dictation.Result) {
+			s.emit("DictationFinished", r.ID, r.Transcript, r.InsertionMethod,
+				uint32(r.Timings.ReleaseToText/time.Millisecond))
+		},
+		Error: func(code, msg string) { s.emit("Error", code, msg) },
+	}
+}
+
+var signals = []introspect.Signal{
+	{Name: "StateChanged", Args: []introspect.Arg{{Name: "state", Type: "s"}}},
+	{Name: "Level", Args: []introspect.Arg{{Name: "rms", Type: "d"}}},
+	{Name: "LiveText", Args: []introspect.Arg{{Name: "text", Type: "s"}}},
+	{Name: "DictationFinished", Args: []introspect.Arg{
+		{Name: "id", Type: "t"}, {Name: "text", Type: "s"},
+		{Name: "insertionMethod", Type: "s"}, {Name: "latencyMs", Type: "u"},
+	}},
+	{Name: "Error", Args: []introspect.Arg{{Name: "code", Type: "s"}, {Name: "message", Type: "s"}}},
+}
+
+// methods holds only the exported D-Bus methods, so Server's own methods
+// are not put on the bus.
+type methods struct{ s *Server }
+
+func (m methods) backend() (Backend, *dbus.Error) {
+	m.s.mu.RLock()
+	defer m.s.mu.RUnlock()
+	if m.s.backend == nil {
+		return nil, dbus.NewError(errNotReady, []any{"service is still loading"})
+	}
+	return m.s.backend, nil
+}
+
+func toDBus(err error) *dbus.Error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, dictation.ErrNotListening):
+		return dbus.NewError(errNotListening, []any{err.Error()})
+	default:
+		return dbus.NewError(errFailed, []any{err.Error()})
+	}
+}
+
+// Start begins a Dictation. mode is "hold" or "hands-free"; both behave the
+// same until Hands-free is implemented.
+func (m methods) Start(mode string) *dbus.Error {
+	b, derr := m.backend()
+	if derr != nil {
+		return derr
+	}
+	return toDBus(b.Start())
+}
+
+func (m methods) Stop() *dbus.Error {
+	b, derr := m.backend()
+	if derr != nil {
+		return derr
+	}
+	return toDBus(b.Stop())
+}
+
+func (m methods) Cancel() *dbus.Error {
+	b, derr := m.backend()
+	if derr != nil {
+		return derr
+	}
+	b.Cancel()
+	return nil
+}
+
+func (m methods) GetState() (string, *dbus.Error) {
+	b, derr := m.backend()
+	if derr != nil {
+		return "", derr
+	}
+	return string(b.State()), nil
+}
+
+// GetStats returns resident memory in bytes, the loaded model and recent
+// release-to-text latencies in milliseconds, oldest first.
+func (m methods) GetStats() (rss uint64, model string, latenciesMs []uint32, _ *dbus.Error) {
+	b, derr := m.backend()
+	if derr != nil {
+		return 0, "", nil, derr
+	}
+	for _, l := range b.RecentLatencies() {
+		latenciesMs = append(latenciesMs, uint32(l/time.Millisecond))
+	}
+	if latenciesMs == nil {
+		latenciesMs = []uint32{}
+	}
+	m.s.mu.RLock()
+	rssFn := m.s.rss
+	m.s.mu.RUnlock()
+	return uint64(rssFn()), b.Model(), latenciesMs, nil
+}
