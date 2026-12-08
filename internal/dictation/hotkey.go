@@ -10,6 +10,9 @@ func (s *Service) HotkeyDown() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pressed = nil
+	if s.paused {
+		return nil
+	}
 	if s.active != nil {
 		return s.stop()
 	}

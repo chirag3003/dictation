@@ -212,3 +212,23 @@ func TestFocusedAppComesFromTheExtension(t *testing.T) {
 		t.Fatalf("FocusedApp = %+v, want %+v", app, want)
 	}
 }
+
+func TestPauseAndSoundsReachTheService(t *testing.T) {
+	b := &fakeBackend{state: dictation.Idle}
+	srv, c := serve(t, b)
+	srv.SetSounds(true)
+
+	if err := c.SetPaused(true); err != nil {
+		t.Fatalf("SetPaused: %v", err)
+	}
+	if err := c.SetPaused(false); err != nil {
+		t.Fatalf("SetPaused: %v", err)
+	}
+	if got := b.callLog(); !slices.Equal(got, []string{"pause", "resume"}) {
+		t.Fatalf("calls = %v", got)
+	}
+	on, err := c.Sounds()
+	if err != nil || !on {
+		t.Fatalf("Sounds = %v, %v; want true", on, err)
+	}
+}

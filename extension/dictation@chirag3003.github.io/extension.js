@@ -5,7 +5,8 @@
 // Hold-to-talk), binds Esc to cancel while a Dictation is listening, shows
 // the Overlay from the service's signals, and performs Insertion and
 // reports the focused app when the service asks, through the Shell1
-// interface it exports.
+// interface it exports. It also plays the quiet start and stop sounds and
+// shows the top-bar indicator.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -18,6 +19,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Overlay} from './overlay.js';
 import {Inserter, focusedApp} from './insertion.js';
+import {Indicator} from './indicator.js';
 
 const SERVICE_NAME = 'io.github.chirag3003.Dictation';
 const SERVICE_PATH = '/io/github/chirag3003/Dictation';
@@ -48,6 +50,10 @@ const CANCEL_KEY = 'Escape';
 const RESTORE_SHORTCUTS = 'restore-shortcuts';
 const MUTTER_WAYLAND_KEYS = 'org.gnome.mutter.wayland.keybindings';
 const CALL_TIMEOUT_MS = 2000;
+// Freedesktop sound theme names: a Dictation is listening (safe to speak),
+// and it has stopped.
+const START_SOUND = 'message-new-instant';
+const STOP_SOUND = 'complete';
 
 // Release detection. Measured on GNOME Shell 50 (Mutter 18): a keybinding
 // with TRIGGER_RELEASE delivers the release only when the key (Z) goes up
@@ -83,6 +89,13 @@ export default class DictationExtension extends Extension {
         this._tookRestoreShortcuts = false;
         this._overlay = new Overlay();
         this._inserter = new Inserter();
+        this._state = 'down';
+        this._sounds = false;
+        this._indicator = new Indicator(on => this._callService('SetPaused', new GLib.Variant('(b)', [on])));
+        this._nameWatchId = Gio.bus_watch_name_on_connection(Gio.DBus.session, SERVICE_NAME,
+            Gio.BusNameWatcherFlags.NONE,
+            () => this._onServiceAppeared(),
+            () => this._setState('down'));
 
         Main.wm.addKeybinding(HOTKEY_KEY, this._settings,
             Meta.KeyBindingFlags.IGNORE_AUTOREPEAT | Meta.KeyBindingFlags.TRIGGER_RELEASE,
@@ -116,6 +129,9 @@ export default class DictationExtension extends Extension {
         this._overlay = null;
         this._inserter.destroy();
         this._inserter = null;
+        Gio.bus_unwatch_name(this._nameWatchId);
+        this._indicator.destroy();
+        this._indicator = null;
 
         Gio.bus_unown_name(this._shellNameId);
         this._shellObject.unexport();
@@ -174,13 +190,16 @@ export default class DictationExtension extends Extension {
     // Calls go out one at a time: D-Bus does not keep the order of calls
     // the service handles concurrently, and a release must never overtake
     // its press.
-    _callService(method) {
+    // Resolves to the reply's unpacked values, or null on failure.
+    _callService(method, params = null, replyType = null) {
+        let reply = null;
         this._queue = (this._queue ?? Promise.resolve()).then(() => new Promise(resolve => {
             Gio.DBus.session.call(SERVICE_NAME, SERVICE_PATH, SERVICE_IFACE, method,
-                null, null, Gio.DBusCallFlags.NONE, CALL_TIMEOUT_MS, null,
+                params, replyType ? new GLib.VariantType(replyType) : null,
+                Gio.DBusCallFlags.NONE, CALL_TIMEOUT_MS, null,
                 (conn, res) => {
                     try {
-                        conn.call_finish(res);
+                        reply = conn.call_finish(res).deepUnpack();
                         this._serviceWarned = false;
                     } catch (e) {
                         // The service is down or still loading. Say so on a
@@ -194,14 +213,50 @@ export default class DictationExtension extends Extension {
                     resolve();
                 });
         }));
+        return this._queue.then(() => reply);
+    }
+
+    // The service took its bus name: it may still be loading, so ask for
+    // its state, retrying until it is ready.
+    async _onServiceAppeared() {
+        for (let i = 0; i < 60 && this._indicator; i++) {
+            const state = await this._callService('GetState', null, '(s)');
+            if (state) {
+                const sounds = await this._callService('GetSounds', null, '(b)');
+                this._sounds = sounds?.[0] ?? false;
+                this._setState(state[0]);
+                return;
+            }
+            await new Promise(resolve => GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            }));
+        }
+    }
+
+    _setState(state) {
+        const prev = this._state;
+        this._state = state;
+        if (this._sounds && state !== prev) {
+            if (state === 'listening')
+                this._playSound(START_SOUND, 'Dictation started');
+            else if (prev === 'listening')
+                this._playSound(STOP_SOUND, 'Dictation stopped');
+        }
+        this._bindCancel(state === 'listening');
+        this._overlay?.setState(state === 'paused' || state === 'down' ? 'idle' : state);
+        this._indicator?.setState(state);
+    }
+
+    _playSound(name, description) {
+        global.display.get_sound_player().play_from_theme(name, description, null);
     }
 
     _onSignal(signal, params) {
         const args = params.deepUnpack();
         switch (signal) {
         case 'StateChanged':
-            this._bindCancel(args[0] === 'listening');
-            this._overlay.setState(args[0]);
+            this._setState(args[0]);
             break;
         case 'Level':
             this._overlay.pushLevel(args[0]);
@@ -211,6 +266,7 @@ export default class DictationExtension extends Extension {
             break;
         case 'Error':
             this._overlay.flash(`Error: ${args[1]}`, 'error');
+            this._indicator.showError(args[1]);
             break;
         }
     }

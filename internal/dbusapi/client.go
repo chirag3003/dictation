@@ -52,6 +52,16 @@ func (c *Client) Stop() error { return fromDBus(c.call("Stop").Err) }
 // Cancel discards the current Dictation.
 func (c *Client) Cancel() error { return fromDBus(c.call("Cancel").Err) }
 
+// SetPaused pauses or resumes Dictation.
+func (c *Client) SetPaused(on bool) error { return fromDBus(c.call("SetPaused", on).Err) }
+
+// Sounds reports whether the start and stop sounds are on.
+func (c *Client) Sounds() (bool, error) {
+	var on bool
+	err := c.call("GetSounds").Store(&on)
+	return on, fromDBus(err)
+}
+
 // State returns the service's state.
 func (c *Client) State() (dictation.State, error) {
 	var s string

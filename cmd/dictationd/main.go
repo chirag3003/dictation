@@ -157,6 +157,7 @@ func run() error {
 		},
 	})
 	defer svc.Close()
+	srv.SetSounds(cfg.Sounds)
 	srv.Serve(svc, procstat.RSS)
 	if hist != nil {
 		srv.SetHistory(hist)

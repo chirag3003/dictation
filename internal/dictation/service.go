@@ -17,6 +17,7 @@ const (
 	Listening State = "listening" // capturing a Dictation
 	Finishing State = "finishing" // decoding the last audio after Stop
 	Inserting State = "inserting" // placing the final text in the focused app
+	Paused    State = "paused"    // the hotkey is ignored until resumed
 )
 
 // Mic is the capture device the service opens on demand.
@@ -61,6 +62,9 @@ const (
 	ErrMic = "mic"
 )
 
+// ErrPaused is returned by Start while the service is paused.
+var ErrPaused = errors.New("dictation is paused")
+
 // ErrNotListening is returned by Stop when no Dictation is in progress.
 var ErrNotListening = errors.New("no Dictation in progress")
 
@@ -89,6 +93,7 @@ type Service struct {
 	nextID    uint64
 	latencies []time.Duration
 	closed    bool
+	paused    bool
 	wg        sync.WaitGroup // finishing goroutines
 
 	// The Dictation the current hotkey press started, and when, or nil if
@@ -158,6 +163,9 @@ func (s *Service) Start(insert bool) error {
 func (s *Service) start(insert bool) error {
 	if s.closed {
 		return errors.New("service closed")
+	}
+	if s.paused {
+		return ErrPaused
 	}
 	if s.active != nil {
 		return nil
@@ -261,7 +269,28 @@ func (s *Service) Cancel() {
 	s.settle()
 }
 
-// settle returns to Idle once nothing is in progress and arms the warm-mic
+// Paused reports whether the service is paused.
+func (s *Service) Paused() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.paused
+}
+
+// SetPaused pauses or resumes the service. While paused the hotkey is
+// ignored and Start fails; pausing cancels the Dictation in progress.
+// Dictations already finishing still complete.
+func (s *Service) SetPaused(on bool) {
+	s.mu.Lock()
+	s.paused = on
+	s.pressed = nil
+	s.mu.Unlock()
+	s.Cancel()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settle()
+}
+
+// settle returns to Idle (or Paused) once nothing is in progress and arms the warm-mic
 // timer. Called with s.mu held.
 func (s *Service) settle() {
 	if s.active != nil {
@@ -271,7 +300,11 @@ func (s *Service) settle() {
 		s.setState(Finishing)
 		return
 	}
-	s.setState(Idle)
+	if s.paused {
+		s.setState(Paused)
+	} else {
+		s.setState(Idle)
+	}
 	if s.micOpen && s.warm == nil && !s.closed {
 		gen := s.warmGen
 		s.warm = time.AfterFunc(s.opts.WarmMic, func() { s.coolDown(gen) })

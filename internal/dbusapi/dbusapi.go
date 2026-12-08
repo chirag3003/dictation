@@ -39,6 +39,7 @@ type Backend interface {
 	HotkeyDown() error
 	HotkeyUp() error
 	State() dictation.State
+	SetPaused(on bool)
 	Model() string
 	RecentLatencies() []time.Duration
 }
@@ -51,6 +52,7 @@ type Server struct {
 	backend Backend
 	rss     func() int64
 	history HistoryStore // nil when History is off
+	sounds  bool
 }
 
 // NewServer exports the interface on conn. Until Serve is called, method
@@ -92,6 +94,13 @@ func (s *Server) Serve(b Backend, rss func() int64) {
 	defer s.mu.Unlock()
 	s.rss = rss
 	s.backend = b
+}
+
+// SetSounds tells the extension whether to play the start and stop sounds.
+func (s *Server) SetSounds(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sounds = on
 }
 
 func (s *Server) emit(name string, args ...any) {
@@ -207,6 +216,27 @@ func (m methods) Cancel() *dbus.Error {
 	}
 	b.Cancel()
 	return nil
+}
+
+// SetPaused pauses or resumes Dictation; while paused the hotkey is
+// ignored.
+func (m methods) SetPaused(on bool) *dbus.Error {
+	b, derr := m.backend()
+	if derr != nil {
+		return derr
+	}
+	b.SetPaused(on)
+	return nil
+}
+
+// GetSounds reports whether the start and stop sounds are on.
+func (m methods) GetSounds() (bool, *dbus.Error) {
+	if _, derr := m.backend(); derr != nil {
+		return false, derr
+	}
+	m.s.mu.RLock()
+	defer m.s.mu.RUnlock()
+	return m.s.sounds, nil
 }
 
 func (m methods) GetState() (string, *dbus.Error) {

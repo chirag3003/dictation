@@ -32,6 +32,8 @@ type Config struct {
 	// HistoryDays is how many days History keeps entries; 0 keeps them
 	// forever.
 	HistoryDays int `toml:"history_days"`
+	// Sounds turns the quiet start and stop sounds on or off.
+	Sounds bool `toml:"sounds"`
 }
 
 // Default returns the built-in settings.
@@ -44,6 +46,7 @@ func Default() Config {
 		TapThresholdMs:  350,
 		History:         true,
 		HistoryDays:     30,
+		Sounds:          true,
 	}
 }
 

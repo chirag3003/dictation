@@ -152,3 +152,48 @@ func TestOverlappingDictationsAreInsertedInOrder(t *testing.T) {
 		t.Fatalf("State = %v, want idle", svc.State())
 	}
 }
+
+func TestPausedServiceIgnoresTheHotkeyUntilResumed(t *testing.T) {
+	svc, _, _ := newHotkeyService(t, dictation.ServiceOptions{})
+
+	svc.SetPaused(true)
+	if svc.State() != dictation.Paused || !svc.Paused() {
+		t.Fatalf("State = %v, want paused", svc.State())
+	}
+	if err := svc.HotkeyDown(); err != nil {
+		t.Fatalf("HotkeyDown while paused: %v", err)
+	}
+	svc.HotkeyUp()
+	if svc.State() != dictation.Paused {
+		t.Fatalf("State after hotkey while paused = %v, want paused", svc.State())
+	}
+	if err := svc.Start(false); err == nil {
+		t.Fatal("Start while paused succeeded")
+	}
+
+	svc.SetPaused(false)
+	if svc.State() != dictation.Idle {
+		t.Fatalf("State after resume = %v, want idle", svc.State())
+	}
+	svc.HotkeyDown()
+	if svc.State() != dictation.Listening {
+		t.Fatalf("State after hotkey = %v, want listening", svc.State())
+	}
+}
+
+func TestPausingCancelsTheDictationInProgress(t *testing.T) {
+	svc, mic, rec := newHotkeyService(t, dictation.ServiceOptions{})
+
+	svc.HotkeyDown()
+	svc.HotkeyUp()
+	mic.speak(chunk())
+	svc.SetPaused(true)
+	select {
+	case res := <-rec.finished:
+		t.Fatalf("got a finished Dictation %q after pausing", res.Transcript)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if svc.State() != dictation.Paused {
+		t.Fatalf("State = %v, want paused", svc.State())
+	}
+}

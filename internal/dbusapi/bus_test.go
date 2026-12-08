@@ -70,7 +70,14 @@ func (b *fakeBackend) Cancel()                { b.record("cancel") }
 func (b *fakeBackend) HotkeyDown() error      { b.record("down"); return nil }
 func (b *fakeBackend) HotkeyUp() error        { b.record("up"); return dictation.ErrNotListening }
 func (b *fakeBackend) State() dictation.State { return b.state }
-func (b *fakeBackend) Model() string          { return "fake-model" }
+func (b *fakeBackend) SetPaused(on bool) {
+	if on {
+		b.record("pause")
+	} else {
+		b.record("resume")
+	}
+}
+func (b *fakeBackend) Model() string { return "fake-model" }
 func (b *fakeBackend) RecentLatencies() []time.Duration {
 	return []time.Duration{150 * time.Millisecond, 170 * time.Millisecond}
 }
