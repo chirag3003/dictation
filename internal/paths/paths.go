@@ -1,0 +1,25 @@
+// Package paths resolves the app's XDG directories.
+package paths
+
+import (
+	"os"
+	"path/filepath"
+)
+
+func xdg(env, fallback string) string {
+	if v := os.Getenv(env); v != "" {
+		return v
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, fallback)
+}
+
+// ConfigFile is ~/.config/dictation/config.toml.
+func ConfigFile() string {
+	return filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "dictation", "config.toml")
+}
+
+// ModelsDir is ~/.local/share/dictation/models.
+func ModelsDir() string {
+	return filepath.Join(xdg("XDG_DATA_HOME", ".local/share"), "dictation", "models")
+}

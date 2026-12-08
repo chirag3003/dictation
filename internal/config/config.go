@@ -1,0 +1,57 @@
+// Package config loads ~/.config/dictation/config.toml.
+package config
+
+import (
+	"errors"
+	"io/fs"
+	"time"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/chirag3003/dictation/internal/models"
+)
+
+// Config holds user settings. Missing keys keep their defaults.
+type Config struct {
+	// Model is the catalogue ID of the speech model to load.
+	Model string `toml:"model"`
+	// NumThreads is the number of CPU threads for speech recognition.
+	NumThreads int `toml:"num_threads"`
+	// TrailingAudioMs is how much audio is still captured after stop, to
+	// catch a word still being spoken.
+	TrailingAudioMs int `toml:"trailing_audio_ms"`
+	// WarmMicSeconds is how long the mic stays open after a Dictation.
+	WarmMicSeconds int `toml:"warm_mic_seconds"`
+	// Device is the capture device name; empty means the default source.
+	Device string `toml:"device"`
+}
+
+// Default returns the built-in settings.
+func Default() Config {
+	return Config{
+		Model:           models.NemotronEN.ID,
+		NumThreads:      4,
+		TrailingAudioMs: 100,
+		WarmMicSeconds:  10,
+	}
+}
+
+// TrailingAudio is TrailingAudioMs as a duration.
+func (c Config) TrailingAudio() time.Duration {
+	return time.Duration(c.TrailingAudioMs) * time.Millisecond
+}
+
+// WarmMic is WarmMicSeconds as a duration.
+func (c Config) WarmMic() time.Duration {
+	return time.Duration(c.WarmMicSeconds) * time.Second
+}
+
+// Load reads path over the defaults. A missing file is not an error.
+func Load(path string) (Config, error) {
+	c := Default()
+	_, err := toml.DecodeFile(path, &c)
+	if errors.Is(err, fs.ErrNotExist) {
+		return c, nil
+	}
+	return c, err
+}

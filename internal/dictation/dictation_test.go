@@ -1,0 +1,77 @@
+package dictation_test
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/chirag3003/dictation/internal/dictation"
+)
+
+func TestDictationShowsLiveTextThenTranscript(t *testing.T) {
+	var mu sync.Mutex
+	var live []string
+	d := dictation.Begin(&fakeEngine{}, dictation.Options{
+		OnLiveText: func(s string) {
+			mu.Lock()
+			live = append(live, s)
+			mu.Unlock()
+		},
+	})
+	for i := 0; i < 3; i++ {
+		d.Feed(chunk())
+	}
+	d.Feed(make([]float32, 800)) // half a word still being spoken
+	res := d.Stop()
+
+	if res.Transcript != "word word word word" {
+		t.Fatalf("Transcript = %q", res.Transcript)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"word", "word word", "word word word"}
+	if len(live) != len(want) {
+		t.Fatalf("Live text = %q, want %q", live, want)
+	}
+	for i := range want {
+		if live[i] != want[i] {
+			t.Fatalf("Live text = %q, want %q", live, want)
+		}
+	}
+}
+
+func TestStopKeepsTrailingAudioAndReportsTimings(t *testing.T) {
+	d := dictation.Begin(&fakeEngine{}, dictation.Options{TrailingAudio: 60 * time.Millisecond})
+	d.Feed(chunk())
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		d.Feed(chunk()) // a word that arrives just after release
+	}()
+	res := d.Stop()
+
+	if res.Transcript != "word word" {
+		t.Fatalf("Transcript = %q, want trailing word included", res.Transcript)
+	}
+	if res.Timings.ReleaseToText < 60*time.Millisecond {
+		t.Fatalf("ReleaseToText = %v, want at least the trailing window", res.Timings.ReleaseToText)
+	}
+	if len(res.Timings.ChunkDecodes) != 2 {
+		t.Fatalf("ChunkDecodes has %d entries, want 2", len(res.Timings.ChunkDecodes))
+	}
+	if res.Audio != 200*time.Millisecond {
+		t.Fatalf("Audio = %v, want 200ms", res.Audio)
+	}
+	if res.Model != "fake" {
+		t.Fatalf("Model = %q", res.Model)
+	}
+}
+
+func TestAudioAfterStopIsDropped(t *testing.T) {
+	d := dictation.Begin(&fakeEngine{}, dictation.Options{})
+	d.Feed(chunk())
+	res := d.Stop()
+	d.Feed(chunk()) // must not panic or change anything
+	if res.Transcript != "word" {
+		t.Fatalf("Transcript = %q", res.Transcript)
+	}
+}

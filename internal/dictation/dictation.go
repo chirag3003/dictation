@@ -1,0 +1,166 @@
+// Package dictation runs Dictations: it feeds captured audio to a speech
+// recognition stream, reports Live text, and times each step.
+package dictation
+
+import (
+	"sync"
+	"time"
+
+	"github.com/chirag3003/dictation/internal/stt"
+)
+
+// Options configure one Dictation.
+type Options struct {
+	// OnLiveText is called from the decode goroutine whenever the Live text
+	// changes.
+	OnLiveText func(string)
+	// TrailingAudio is how long audio is still accepted after Stop, to catch
+	// a word still being spoken.
+	TrailingAudio time.Duration
+}
+
+// Timings break down where a Dictation's time went.
+type Timings struct {
+	// ReleaseToText runs from Stop to the Transcript being ready, including
+	// TrailingAudio and the final decode.
+	ReleaseToText time.Duration
+	// FinalDecode is the time Finish took to decode the last chunk.
+	FinalDecode time.Duration
+	// ChunkDecodes is the time each Accept took while the user spoke.
+	ChunkDecodes []time.Duration
+}
+
+// Result is a finished Dictation.
+type Result struct {
+	Transcript string
+	Audio      time.Duration // length of audio recognized
+	Model      string
+	Timings    Timings
+}
+
+// Dictation is one spoken input in progress.
+type Dictation struct {
+	opts   Options
+	model  string
+	stream stt.Stream
+
+	mu       sync.Mutex
+	queue    [][]float32
+	wake     chan struct{}
+	closed   bool // no more audio accepted
+	canceled bool
+
+	done    chan struct{}
+	samples int
+	chunks  []time.Duration
+}
+
+// Begin starts a Dictation on engine. Feed it audio, then Stop or Cancel.
+func Begin(engine stt.Engine, opts Options) *Dictation {
+	d := &Dictation{
+		opts:   opts,
+		model:  engine.Name(),
+		stream: engine.NewStream(),
+		wake:   make(chan struct{}, 1),
+		done:   make(chan struct{}),
+	}
+	go d.decodeLoop()
+	return d
+}
+
+// Feed queues captured audio (16 kHz mono). It never blocks on decoding, so
+// it is safe to call from an audio callback. Audio fed after the Dictation
+// has closed is dropped.
+func (d *Dictation) Feed(samples []float32) {
+	buf := append([]float32(nil), samples...)
+	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		return
+	}
+	d.queue = append(d.queue, buf)
+	d.mu.Unlock()
+	select {
+	case d.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (d *Dictation) decodeLoop() {
+	defer close(d.done)
+	last := ""
+	for {
+		d.mu.Lock()
+		q := d.queue
+		d.queue = nil
+		closed, canceled := d.closed, d.canceled
+		d.mu.Unlock()
+
+		if canceled {
+			return
+		}
+		for _, buf := range q {
+			t0 := time.Now()
+			d.stream.Accept(buf)
+			d.chunks = append(d.chunks, time.Since(t0))
+			d.samples += len(buf)
+			if p := d.stream.Partial(); p != last {
+				last = p
+				if d.opts.OnLiveText != nil {
+					d.opts.OnLiveText(p)
+				}
+			}
+		}
+		if closed && len(q) == 0 {
+			return
+		}
+		if len(q) == 0 {
+			<-d.wake
+		}
+	}
+}
+
+func (d *Dictation) close(cancel bool) {
+	d.mu.Lock()
+	d.closed = true
+	d.canceled = d.canceled || cancel
+	d.mu.Unlock()
+	select {
+	case d.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Stop ends the Dictation: it keeps accepting audio for TrailingAudio, then
+// decodes what remains and returns the Transcript.
+func (d *Dictation) Stop() Result {
+	release := time.Now()
+	if d.opts.TrailingAudio > 0 {
+		time.Sleep(d.opts.TrailingAudio)
+	}
+	d.close(false)
+	<-d.done
+
+	t0 := time.Now()
+	text := d.stream.Finish()
+	final := time.Since(t0)
+	d.stream.Close()
+
+	return Result{
+		Transcript: text,
+		Audio:      time.Duration(d.samples) * time.Second / stt.SampleRate,
+		Model:      d.model,
+		Timings: Timings{
+			ReleaseToText: time.Since(release),
+			FinalDecode:   final,
+			ChunkDecodes:  d.chunks,
+		},
+	}
+}
+
+// Cancel ends the Dictation and discards its audio and text.
+func (d *Dictation) Cancel() {
+	d.close(true)
+	<-d.done
+	d.stream.Close()
+}

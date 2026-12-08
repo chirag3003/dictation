@@ -1,0 +1,223 @@
+# Dictation: implementation plan
+
+An open-source (MIT), fully offline alternative to Wispr Flow for Linux. You speak, and clean text appears in whatever app has focus. v1 targets GNOME on Wayland, English only.
+
+Vocabulary follows [`GLOSSARY.md`](../GLOSSARY.md). Decisions are recorded in [`docs/adr/`](adr/). Background research: [Wispr Flow](research/wispr-flow.md), [offline STT engines](research/offline-stt.md), [Linux desktop integration](research/linux-desktop-integration.md).
+
+## Goals
+
+1. **Fast.** From releasing the hotkey to text in the app takes **< 300 ms** without Cleanup and **< 800 ms** with it, for a 10 s Dictation. Live text shows in the Overlay while the user speaks.
+2. **Offline.** No network calls except model downloads the user starts ([ADR 0001](adr/0001-fully-offline.md)).
+3. **Uncapped.** No word limits and no session length limits.
+4. **Native on Linux.** It works in GTK, Firefox, Chromium/Electron and terminal apps.
+5. **UX before AI.** Phase 1 perfects the experience with speech recognition only. Cleanup comes in phase 2.
+
+## Settled decisions
+
+| Area | Decision |
+|---|---|
+| Audience | Open-source product (MIT), built and tuned on the maintainer's machine first |
+| Scope v1 | GNOME 50 on Wayland, English. Each desktop-specific piece sits behind an interface so other desktops can be added later |
+| Process model | A per-user background service owns the mic and the models. The GNOME extension and the Hub are thin clients over D-Bus ([ADR 0003](adr/0003-background-service-owns-models.md)) |
+| GNOME integration | A thin GJS Shell extension is required on GNOME: hotkey, Overlay, focused app, Insertion, top-bar menu. Portal-only fallback without it ([ADR 0004](adr/0004-gnome-shell-extension-companion.md)) |
+| Speech recognition | sherpa-onnx (`sherpa-onnx-go`, prebuilt) **on the CPU**. Default model: Nemotron Speech Streaming EN 0.6B, int8, hotwords on. Silero VAD for trimming. Models can be switched in the Hub |
+| Cleanup (phase 2) | **On the GPU** (CUDA first, Vulkan for other discrete GPUs, CPU fallback), within a 3 GB VRAM budget. Stays resident on AC power, unloads after 10 idle minutes on battery ([ADR 0002](adr/0002-cleanup-on-gpu-speech-on-cpu.md)) |
+| Hotkey | `Super+Z`: a tap under 350 ms starts a Hands-free Dictation, holding means Hold-to-talk. Esc cancels. Opt-in Right Ctrl mode reads evdev (needs `input` group access) |
+| Insertion | Extension calls `inputMethod.commit()`. Falls back to clipboard plus paste (Ctrl+V, or Ctrl+Shift+V in terminals) and restores the clipboard. With nowhere to insert: clipboard plus history, and the Overlay says so |
+| Live text | Shown in the Overlay. Inline preedit in the focused field is an experimental Hub setting |
+| Overlay | A pill at the bottom centre of the monitor with the focused window: waveform, state, the last 1–2 lines of Live text |
+| Mic | Opens on hotkey press and stays warm for 10 s after a Dictation. Always-open is opt-in, only if clipping turns out to be a problem |
+| Sounds | Short start and stop sounds, on by default |
+| Hub | Wails v3: first-run setup, settings, history, personal dictionary |
+| Storage | `~/.config/dictation/config.toml`, plus history in SQLite and models in `~/.local/share/dictation/` |
+| Packaging | `.deb` (service, systemd user unit, extension, optional udev rule). No Flatpak. Local builds until the first release |
+| Naming | Working name "Dictation", app ID `io.github.chirag3003.Dictation`. Final name before the first public release |
+| Testing | No up-front eval harness. Models are compared by hand: the CLI and each History entry show the model and the release-to-text latency |
+
+## Architecture
+
+```
+┌────────────────────────── gnome-shell ───────────────────────────┐
+│  GNOME extension (GJS, no logic)                                  │
+│   • hotkey press/release ─────────────┐                          │
+│   • Overlay (St): state, level, Live text ◄── signals ─┐          │
+│   • Insertion: inputMethod.commit / clipboard+paste ◄─ calls ─┐   │
+│   • focused app (app id, WM_CLASS, is-terminal)               │   │
+│   • top-bar indicator + menu                                  │   │
+└───────────────────────────────────────┼───────────────────────┼───┘
+                                        │ D-Bus (session bus)    │
+┌───────────────────── dictationd (Go, systemd --user) ──────────┼───┐
+│  hotkey state machine (tap vs hold, cancel)                    │   │
+│  audio (malgo → PipeWire-Pulse, 16 kHz mono) ──► VAD (Silero)  │   │
+│  STT engine interface ──► sherpa-onnx streaming (CPU) ──► Live text│
+│  Dictation pipeline: Transcript ──► [Cleanup, phase 2] ──► Insertion
+│  history (SQLite) · config (TOML) · model manager · timing        │
+│  portal fallback: GlobalShortcuts + RemoteDesktop (no extension)  │
+└──────────────────────────────────▲────────────────────────────────┘
+                                   │ D-Bus
+                     Hub (Wails v3): first run, settings, history, dictionary
+                     dictation CLI: test client, model pulls, stats
+```
+
+### Repository layout
+
+```
+cmd/dictationd/          background service
+cmd/dictation/           CLI (test client, models, stats)
+cmd/dictation-hub/       Wails v3 Hub (frontend/ inside)
+extension/dictation@chirag3003.github.io/   GNOME Shell extension (GJS)
+internal/audio/          capture, device list, level meter, warm-mic timer
+internal/stt/            Engine interface + sherpa implementation
+internal/vad/            Silero VAD wrapper
+internal/dictation/      Dictation state machine and pipeline, timing
+internal/desktop/        Hotkey, Inserter, FocusTracker, Overlay interfaces
+internal/desktop/gnome/  extension-backed implementation
+internal/desktop/portal/ portal-only fallback
+internal/dbusapi/        D-Bus service definition
+internal/history/        SQLite store
+internal/config/         TOML config, live reload
+internal/models/         model catalogue, download, checksum, delete
+packaging/               systemd unit, .desktop, udev rule, deb build
+```
+
+### D-Bus API (draft, finalised in phase 1a)
+
+The service is `io.github.chirag3003.Dictation` at `/io/github/chirag3003/Dictation`, interface `io.github.chirag3003.Dictation1`.
+
+- **Methods:**
+  - `HotkeyDown()`, `HotkeyUp()`: the extension forwards raw events, and the service runs the tap/hold logic, so the portal and evdev paths share it.
+  - `Start(mode)`, `Stop()`, `Cancel()`
+  - `GetState()`
+  - `ListModels()`, `SetModel(id)`, `PullModel(id)`
+  - `ReloadDictionary()`
+  - `Reinsert(historyId)`
+- **Signals:**
+  - `StateChanged(state)`, where state is idle | listening | finishing | inserting | error
+  - `Level(rms)`, rate-limited to about 30 Hz
+  - `LiveText(text)`
+  - `DictationFinished(id, text, insertionMethod, latencyMs)`
+  - `Error(code, message)`
+  - `ModelProgress(id, bytes, total)`
+
+The extension exports `io.github.chirag3003.Dictation.Shell1`, which the service calls:
+
+- `Insert(text) → method`, where method is commit | paste | clipboard-only
+- `SetPreedit(text)`, for the experimental inline Live text
+- `GetFocusedApp() → (appId, wmClass, isTerminal)`
+
+### Latency budget (release → text, no Cleanup)
+
+| Step | Budget | Notes |
+|---|---|---|
+| Release detected | ≤ 50 ms | Try `TRIGGER_RELEASE` first; fall back to polling modifier state (Voice Hold pattern) at ≤ 16–50 ms |
+| Trailing audio | 0–150 ms (tunable) | Captures a word still being spoken at release. Start at 100 ms and tune by hand |
+| Final chunk + `stream_finish` | ~60–90 ms (measured) | Most decoding already happened during speech. Per-chunk decode while speaking: ~65 ms per 560 ms chunk at 4 threads |
+| D-Bus + Insertion | ≤ 20 ms | Commit is near-instant. The paste fallback is slower |
+| **Total** | **~120–300 ms** | Each step is timed and logged per Dictation. Measured with `dictation listen --wav`, no Insertion: release-to-text ~165 ms at 4 threads, ~290 ms at 1 thread |
+
+## Phase 1: speech recognition only, perfected UX
+
+Phase 1 is done when all of these hold:
+
+- release-to-text is < 300 ms;
+- Live text shows in the Overlay;
+- Hold-to-talk and Hands-free both work;
+- Insertion works in GTK apps, Chromium/Electron, Firefox and terminals;
+- the Hub covers settings and history;
+- you use it every day for a week without going back to typing long text.
+
+### 1a: service and speech recognition
+
+- [ ] Go module skeleton and Makefile. Add the `sherpa-onnx-go` dependency (cgo, prebuilt libraries).
+- [ ] `internal/config`: TOML config with defaults and live reload.
+- [ ] `internal/models`: model catalogue (Nemotron Streaming EN 0.6B int8 first, Silero VAD), download only on explicit request, checksum check, delete.
+- [ ] `internal/audio`: malgo capture at 16 kHz mono float32, device selection, RMS level, open-on-demand with a 10 s warm timer.
+- [ ] `internal/stt`: `Engine` interface (stream start, push audio, partial results, finish, hotwords) and the sherpa streaming implementation.
+- [ ] `internal/vad`: Silero VAD to trim leading and trailing silence and split long Dictations into segments.
+- [ ] `internal/dictation`: state machine covering tap vs hold (350 ms), Hands-free, cancel, a new Dictation starting while the last one is still being inserted, trailing-audio padding and per-step timing. Unit-tested.
+- [ ] `internal/dbusapi`: service API as drafted above.
+- [ ] `internal/history`: SQLite store with text, model, latency, timestamp, target app and insertion method. Retention setting, and an off switch.
+- [ ] `cmd/dictation` CLI:
+  - `listen`: prints Live text, then the final text and timing;
+  - `start` / `stop` / `cancel`;
+  - `models pull|list|rm`;
+  - `stats`: RSS, model, last latencies.
+- [ ] systemd user unit for `dictationd`.
+- [x] **Measure on this laptop:** RSS of the service with Nemotron loaded, per-chunk decode time, and release-to-text latency. Replace the estimates in ADR 0002 and this plan.
+  - Ryzen 7 7840HS, Nemotron EN 0.6B int8 (560 ms chunks), 4 threads: **~0.9 GB RSS** (885–985 MB), **~65 ms** per-chunk decode, **~60–90 ms** final-chunk decode, **~165 ms release-to-text** (100 ms trailing audio included). Model load: ~2 s.
+
+**Exit:** `dictation listen` shows Live text while you speak and prints final text within the budget. RAM and latency are measured and recorded.
+
+### 1b: GNOME extension
+
+- [ ] Extension scaffold for GNOME Shell 50: metadata, gsettings schema with the keybinding, D-Bus proxy to the service, and a reconnect/"service not running" state.
+- [ ] Hotkey: `Main.wm.addKeybinding` with `Super+Z`. Check whether `TRIGGER_RELEASE` delivers releases, else poll modifier state. Forward `HotkeyDown`/`HotkeyUp`. Bind Esc only while a Dictation is active.
+- [ ] Insertion: `Main.inputMethod.commit()`. If the focused client can't take it (XWayland, no input-method focus), fall back to `St.Clipboard` plus a virtual-keyboard paste: Ctrl+V, or Ctrl+Shift+V for terminals identified by WM_CLASS / app-id list. Then restore the previous clipboard. Report the method used.
+- [ ] Focused-app reporting (`GetFocusedApp`), used now for the paste combo and later for per-app styles.
+- [ ] Overlay: St pill at the bottom centre of the focused window's monitor. Shows listening, finishing, error and "Copied: press Ctrl+V" states, a waveform from `Level` and Live text from `LiveText`. Never takes focus.
+- [ ] Start and stop sounds, on by default.
+- [ ] Top-bar indicator with a menu: state, open Hub, pause, switch model.
+
+**Exit:** a full Dictation with Overlay and Insertion works in gedit/GNOME Text Editor, Firefox, Chromium, VS Code, and Ptyxis/GNOME Terminal.
+
+### 1c: Hub (Wails v3)
+
+- [ ] Scaffold, single instance, godbus client, and the frontend design system.
+- [ ] First-run flow:
+  1. model download with progress (explicit click);
+  2. mic test with a level meter;
+  3. check that the extension is installed and enabled, with an enable button or instructions;
+  4. a practice Dictation with the hotkey.
+- [ ] Settings:
+  - hotkey (writes the extension's gsettings key);
+  - microphone;
+  - model select, download and delete;
+  - Live text mode (Overlay / inline, experimental);
+  - sounds;
+  - Right Ctrl opt-in, with setup instructions;
+  - history retention and off switch;
+  - warm-mic duration.
+- [ ] History: list, search, copy, re-insert, delete. Each entry shows the model, the release-to-text latency and the insertion method.
+- [ ] Personal dictionary: add, edit and remove words and phrases with an optional boost. The service reloads hotwords without a restart.
+
+**Exit:** everything above is configurable without editing files. A fresh install reaches a first Dictation through the Hub alone.
+
+### 1d: polish to the done criteria
+
+- [ ] Portal fallback without the extension: GlobalShortcuts (with `Registry.Register` and its own debounce) and RemoteDesktop paste with a stored restore token.
+- [ ] Opt-in evdev Right Ctrl mode, with a udev rule and Hub instructions explaining the security trade-off.
+- [ ] Experimental inline Live text (`SetPreedit`), tested per app.
+- [ ] Tune by hand: first-syllable clipping, trailing-audio padding, tap threshold, VAD thresholds.
+- [ ] Compare models by hand in the Hub (Parakeet Unified EN, Parakeet TDT v2/ultra, Moonshine v2). Keep the best default.
+- [ ] `.deb` packaging: binaries, systemd user unit, system-wide extension, `.desktop`, optional udev rule.
+- [ ] A week of daily use, logging and fixing every annoyance.
+
+## Phase 2: Cleanup and the "Flow" features (outline only)
+
+This gets its own planning session once phase 1 is in daily use, so real Transcripts drive the design.
+
+- **Cleanup:** deterministic rules first (filler words, spoken punctuation, simple self-corrections like "2 actually 3"). Then an optional LLM pass on the GPU with a divergence guard: if the output strays too far from the Transcript, insert the rules-only text. The candidates are qwen3.5:0.8b (few-shot or fine-tuned) and larger models within 3 GB.
+  - A quick zero-shot test found the 0.8b model fast (0.45–0.65 s on CPU) but poor: it kept fillers, dropped words and *answered* a dictated request instead of cleaning it.
+  - The runtime is undecided: llama.cpp embedded in-process (no conflict with ONNX Runtime) vs a llama-server child vs Ollama.
+- Snippets, per-app styles (via the focused app), voice editing of selected text, coding-safe behaviour in terminals and editors, and the dictionary learning from the user's corrections.
+- GPU residency policy: resident on AC power, idle unload on battery.
+
+## Later
+
+- KDE Plasma 6, wlroots (Hyprland/Sway) and X11 implementations of the desktop interfaces.
+- Multilingual models (fluid-speech-pro via sherpa; Cohere Transcribe Nano once supported).
+- Release packaging, final name and app ID.
+
+## Risks and things to verify early
+
+| Risk / unknown | Verify in | Fallback |
+|---|---|---|
+| Nemotron streaming latency and RAM on the 7840HS: measured in 1a (~165 ms, ~0.9 GB RSS), within budget; RAM above the first estimate | 1a | Smaller chunks, a different model, or sherpa CUDA |
+| Nemotron hotwords in sherpa: quality unproven | 1c | Correct against the dictionary after recognition |
+| `TRIGGER_RELEASE` may not deliver releases to an extension | 1b | Modifier polling (adds up to the poll interval) |
+| `commit()` may not reach Electron/Chromium without IME flags | 1b | Clipboard plus paste |
+| Clipboard restore can race with the target app's paste | 1b | A short delay before restoring. Tune by hand |
+| Opening the mic on press may clip the first syllable | 1d | A start sound cues the user; opt-in always-open mic |
+| malgo via the Pulse layer adds latency | 1a | A small cgo `pw_stream` wrapper |
+| Wails v3 maturity on GNOME Wayland | 1c | gotk4 + libadwaita |
+| Shell extension API breaks each GNOME release | ongoing | Keep the extension thin and test against each release |

@@ -1,0 +1,41 @@
+// Command dictation is the developer CLI: model downloads, test Dictations
+// and stats.
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+const usage = `usage: dictation <command> [args]
+
+commands:
+  listen              start a Dictation, print Live text, then the Transcript and timings
+  models list         list known models and whether they are installed
+  models pull [id]    download a model (the only network access the app makes)
+  models rm <id>      delete an installed model
+`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	var err error
+	switch os.Args[1] {
+	case "listen":
+		err = cmdListen(os.Args[2:])
+	case "models":
+		err = cmdModels(os.Args[2:])
+	case "-h", "--help", "help":
+		fmt.Print(usage)
+		return
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", os.Args[1], usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "dictation:", err)
+		os.Exit(1)
+	}
+}

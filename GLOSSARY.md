@@ -1,0 +1,47 @@
+# Dictation
+
+An offline voice-dictation app for Linux: the user speaks, and clean text appears in whatever application has focus.
+
+## Language
+
+### Capture
+
+**Dictation**:
+One spoken input from the moment capture starts until it stops, together with the text it produces.
+_Avoid_: session, recording, utterance
+
+**Hold-to-talk**:
+A Dictation that lasts exactly as long as the hotkey is held and ends on release.
+_Avoid_: push-to-talk, PTT
+
+**Hands-free**:
+A Dictation started by one tap of the hotkey and stopped by another.
+_Avoid_: toggle mode, lock mode
+
+### Text
+
+**Transcript**:
+The raw text the speech recognizer produces for a Dictation, before any Cleanup.
+_Avoid_: raw text, STT output
+
+**Live text**:
+Provisional text shown while a Dictation is still in progress; it may change until the Dictation ends.
+_Avoid_: preview, partial, interim result
+
+**Cleanup**:
+Turning a Transcript into final text: dropping filler words, applying the speaker's self-corrections, and fixing punctuation and capitalization.
+_Avoid_: filter, post-processing, polishing
+
+**Insertion**:
+Placing a Dictation's final text into the focused application.
+_Avoid_: typing, pasting, injection
+
+### Surfaces
+
+**Overlay**:
+The small floating indicator visible while a Dictation is in progress.
+_Avoid_: pill, popup, HUD, flow bar
+
+**Hub**:
+The window for settings and Dictation history.
+_Avoid_: dashboard, main window, settings app
