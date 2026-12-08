@@ -40,3 +40,9 @@ func DictionaryFile() string {
 func RemoteDesktopTokenFile() string {
 	return filepath.Join(xdg("XDG_STATE_HOME", ".local/state"), "dictation", "remote-desktop-token")
 }
+
+// SetupDoneFile is ~/.local/state/dictation/setup-done, present once the
+// Hub's first-run setup was completed.
+func SetupDoneFile() string {
+	return filepath.Join(xdg("XDG_STATE_HOME", ".local/state"), "dictation", "setup-done")
+}

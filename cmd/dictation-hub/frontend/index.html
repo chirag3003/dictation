@@ -39,6 +39,10 @@
   .warn { color: var(--danger); }
   progress { width: 120px; }
   #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 6px 14px; border-radius: 16px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .meter { width: 200px; height: 10px; background: var(--line, #ccc); border-radius: 5px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .meter > div { height: 100%; width: 0; background: var(--accent); transition: width .08s; }
+  #setup textarea { width: 100%; min-height: 80px; font: inherit; }
+  .steps { display: flex; justify-content: space-between; margin-top: 16px; }
   #toast.show { opacity: 1; }
 </style>
 </head>
@@ -50,6 +54,7 @@
 <main id="list"></main>
 <main id="settings" hidden></main>
 <main id="dictionary" hidden></main>
+<main id="setup" hidden></main>
 <div id="toast"></div>
 <script type="module">
 import { Call } from "/wails/runtime.js";
@@ -148,6 +153,8 @@ function show(name) {
   list.hidden = q.hidden = name !== "history";
   settingsEl.hidden = name !== "settings";
   dictEl.hidden = name !== "dictionary";
+  setupEl.hidden = name !== "setup";
+  if (name !== "setup") svc("StopMicTest").catch(() => {});
   refresh();
 }
 tabs.history.onclick = () => show("history");
@@ -157,6 +164,7 @@ tabs.dictionary.onclick = () => show("dictionary");
 function refresh() {
   if (screen === "history") load();
   else if (screen === "dictionary") loadDictionary();
+  else if (screen === "setup") return;
   else loadSettings();
 }
 
@@ -277,6 +285,9 @@ async function loadSettings() {
       row("Keep entries for", "0 keeps them forever.", number("history_days", v.historyDays, "days")),
     ),
     el("section", {}, el("h2", { textContent: "Speech model" }), ...ms.map(modelRow)),
+    el("section", {}, el("h2", { textContent: "Setup" }),
+      row("First-run setup", "Walk through the microphone, speech model, extension and a practice Dictation again.",
+        el("button", { textContent: "Run setup", onclick: () => startSetup() }))),
   );
   if (ms.some(m => m.downloading)) poll = setTimeout(loadSettings, 500);
 }
@@ -342,8 +353,114 @@ async function loadDictionary() {
     el("p", { className: "hint", textContent: STREAMING_NOTE }));
 }
 
+// ---- First-run setup ----
+
+const setupEl = document.getElementById("setup");
+let step = 0, meterTimer, setupPoll;
+
+function startSetup() { step = 0; show("setup"); renderSetup(); }
+
+function stepNav(back, next, nextLabel = "Next") {
+  return el("div", { className: "steps" },
+    back ? el("button", { textContent: "Back", onclick: () => { step--; renderSetup(); } }) : el("span"),
+    el("span", {},
+      el("button", { textContent: "Skip setup", onclick: finishSetup }), " ",
+      el("button", { textContent: nextLabel, disabled: !next, onclick: () => { step++; renderSetup(); } })));
+}
+
+async function finishSetup() {
+  try { await svc("FinishSetup"); } catch (e) { say(err(e)); }
+  show("history");
+}
+
+async function micStep() {
+  const v = await svc("Settings");
+  const bar = el("div");
+  const sel = deviceControl(v);
+  const start = async () => {
+    try { await svc("StartMicTest", sel.value); } catch (e) { say(err(e)); }
+  };
+  sel.onchange = async e => { await svc("SetSetting", "device", e.target.value).catch(e => say(err(e))); start(); };
+  await start();
+  const tick = async () => {
+    if (screen !== "setup" || step !== 0) return;
+    const l = await svc("MicLevel").catch(() => 0);
+    bar.style.width = Math.min(100, Math.sqrt(l) * 250) + "%";
+    meterTimer = setTimeout(tick, 80);
+  };
+  tick();
+  return [el("h2", { textContent: "1. Microphone" }),
+    el("p", { className: "hint", textContent: "Pick your microphone and say something: the bar should move." }),
+    row("Microphone", v.devicesError ? "Couldn't list microphones: " + v.devicesError : "", sel),
+    row("Level", "", el("div", { className: "meter" }, bar)),
+    stepNav(false, true)];
+}
+
+async function modelStep() {
+  const ms = await svc("Models");
+  const ready = ms.some(m => m.installed && m.selected);
+  if (ms.some(m => m.downloading)) setupPoll = setTimeout(() => step === 1 && renderSetup(), 500);
+  const rows = ms.map(m => {
+    let right;
+    if (m.downloading) right = el("span", {}, el("progress", { max: m.total || 1, value: m.done }), " " + mb(m.done) + " / " + mb(m.total));
+    else if (!m.installed) right = el("button", { textContent: "Download", onclick: async () => {
+      try { await svc("DownloadModel", m.id); } catch (e) { say(err(e)); } renderSetup(); } });
+    else if (m.selected) right = el("span", { className: "hint", textContent: "Ready" });
+    else right = el("button", { textContent: "Use", onclick: async () => {
+      try { await svc("UseModel", m.id); } catch (e) { say(err(e)); } renderSetup(); } });
+    return row(m.name, mb(m.size) + (m.streaming ? " · streaming" : " · VAD-segmented") +
+      (m.error ? " · download failed: " + m.error : ""), right);
+  });
+  return [el("h2", { textContent: "2. Speech model" }),
+    el("p", { className: "hint", textContent: "Dictation runs on this computer. Download a speech model (it is checked after downloading), then select it." }),
+    ...rows, stepNav(true, ready)];
+}
+
+async function extensionStep() {
+  const st = (await svc("SetupStatus")).extension;
+  const ok = st.state === "enabled";
+  const parts = [el("h2", { textContent: "3. GNOME Shell extension" }),
+    el("p", { className: "hint", textContent: "The extension provides the hotkey, the Overlay and Insertion." }),
+    row("Status", ok ? "Enabled" : st.message, st.state === "disabled"
+      ? el("button", { textContent: "Enable", onclick: async () => {
+          try { const r = await svc("EnableExtension"); say(r.state === "enabled" ? "Extension enabled" : r.message); } catch (e) { say(err(e)); }
+          renderSetup(); } })
+      : el("button", { textContent: "Check again", onclick: renderSetup }))];
+  parts.push(stepNav(true, true, ok ? "Next" : "Continue anyway"));
+  return parts;
+}
+
+async function practiceStep() {
+  const v = await svc("Settings");
+  const box = el("textarea", { placeholder: "Your Dictation appears here" });
+  const done = el("span", { className: "hint" });
+  box.oninput = () => { if (box.value.trim()) done.textContent = "It works: the hotkey and Insertion are set up."; };
+  setTimeout(() => box.focus(), 0);
+  return [el("h2", { textContent: "4. Practice" }),
+    el("p", { textContent: "Click in the box, then " + (v.hotkey ? "tap " + v.hotkey : "tap your hotkey") +
+      " and say a sentence; tap it again to stop. Or hold it while you speak." }),
+    box, el("p", {}, done),
+    el("p", { className: "hint", textContent: "Prefer holding Right Ctrl? Right Ctrl mode in Settings explains the optional udev rule." }),
+    el("div", { className: "steps" },
+      el("button", { textContent: "Back", onclick: () => { step--; renderSetup(); } }),
+      el("button", { textContent: "Finish", onclick: finishSetup }))];
+}
+
+async function renderSetup() {
+  clearTimeout(meterTimer); clearTimeout(setupPoll);
+  if (step !== 0) svc("StopMicTest").catch(() => {});
+  let parts;
+  try {
+    parts = await [micStep, modelStep, extensionStep, practiceStep][step]();
+  } catch (e) {
+    parts = [stateView("Couldn't load setup", err(e)), stepNav(step > 0, true)];
+  }
+  if (screen !== "setup") return;
+  setupEl.replaceChildren(el("section", {}, ...parts));
+}
+
 window.addEventListener("focus", refresh);
-load();
+svc("SetupStatus").then(st => st.done ? load() : startSetup()).catch(() => load());
 </script>
 </body>
 </html>

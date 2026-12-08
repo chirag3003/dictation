@@ -39,6 +39,7 @@ type HubService struct {
 	history  *hub.History
 	settings *hub.Settings
 	dict     *hub.Dictionary
+	setup    *hub.Setup
 	app      *application.App
 }
 
@@ -64,6 +65,24 @@ func (s *HubService) DeleteModel(id string) error { return s.settings.Delete(id)
 
 // UseModel selects a speech model.
 func (s *HubService) UseModel(id string) error { return s.settings.Use(id) }
+
+// SetupStatus reports whether first-run setup is done and the extension's state.
+func (s *HubService) SetupStatus() hub.SetupStatus { return s.setup.Status() }
+
+// FinishSetup records that first-run setup was completed.
+func (s *HubService) FinishSetup() error { return s.setup.MarkDone() }
+
+// EnableExtension turns the GNOME Shell extension on for this user.
+func (s *HubService) EnableExtension() (hub.ExtStatus, error) { return s.setup.EnableExtension() }
+
+// StartMicTest opens a microphone ("" for the default) for the level meter.
+func (s *HubService) StartMicTest(device string) error { return s.setup.StartMicTest(device) }
+
+// MicLevel is the mic test's current level.
+func (s *HubService) MicLevel() float64 { return s.setup.MicLevel() }
+
+// StopMicTest closes the mic test.
+func (s *HubService) StopMicTest() { s.setup.StopMicTest() }
 
 // Dictionary lists the Personal dictionary.
 func (s *HubService) Dictionary() ([]hub.DictEntry, error) { return s.dict.List() }
@@ -105,11 +124,13 @@ func main() {
 	var cfgSvc hub.ConfigService
 	var dictSvc hub.DictionaryService
 	var ins hub.Inserter
+	var ext hub.Extensions
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
 		c := dbusapi.NewClient(conn)
 		svc, cfgSvc, dictSvc, ins = c, c, c, dbusapi.NewShell(conn)
+		ext = hub.ShellExtensions{Conn: conn}
 	}
 	web, err := fs.Sub(assets, "frontend")
 	if err != nil {
@@ -124,6 +145,9 @@ func main() {
 		settings: hub.NewSettings(paths.ConfigFile(), cfgSvc, models.Store{Root: paths.ModelsDir()},
 			hotkey, audio.CaptureDevices),
 		dict: hub.NewDictionary(paths.DictionaryFile(), dictSvc),
+		setup: hub.NewSetup(paths.SetupDoneFile(), ext, extUUID,
+			func() bool { return extensionSchemas() != "" },
+			func(device string) hub.MicSource { return &audio.Mic{Device: device} }),
 	}
 
 	var win *application.WebviewWindow
@@ -154,6 +178,7 @@ func main() {
 		win.Hide()
 		time.Sleep(300 * time.Millisecond)
 	}
+	defer hs.setup.StopMicTest()
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
