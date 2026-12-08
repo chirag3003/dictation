@@ -280,7 +280,7 @@ func (s *Service) finish(d *Dictation, prev, done chan struct{}) {
 	s.nextID++
 	res.ID = s.nextID
 	insert := s.opts.Finish
-	if res.Transcript == "" || !s.finishing[d] {
+	if res.Text == "" || !s.finishing[d] {
 		insert = nil
 	}
 	if insert != nil && s.active == nil {

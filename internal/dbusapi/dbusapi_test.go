@@ -84,7 +84,7 @@ func TestServiceEventsArriveAsSignals(t *testing.T) {
 		Level:        func(r float64) { got <- "level" },
 		LiveText:     func(s string) { got <- "live:" + s },
 		Finished: func(r dictation.Result) {
-			got <- "finished:" + r.Transcript + ":" + r.Timings.ReleaseToText.String()
+			got <- "finished:" + r.Text + ":" + r.Timings.ReleaseToText.String()
 		},
 		Error: func(code, msg string) { got <- "error:" + code + ":" + msg },
 	})
@@ -97,7 +97,7 @@ func TestServiceEventsArriveAsSignals(t *testing.T) {
 	ev.StateChanged(dictation.Listening)
 	ev.Level(0.25)
 	ev.LiveText("hello")
-	ev.Finished(dictation.Result{ID: 1, Transcript: "hello world", Timings: dictation.Timings{ReleaseToText: 165 * time.Millisecond}})
+	ev.Finished(dictation.Result{ID: 1, Text: "hello world", Timings: dictation.Timings{ReleaseToText: 165 * time.Millisecond}})
 	ev.Error("mic", "no device")
 
 	want := []string{"state:listening", "level", "live:hello", "finished:hello world:165ms", "error:mic:no device"}

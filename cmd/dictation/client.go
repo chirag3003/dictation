@@ -102,7 +102,7 @@ func listenService() error {
 	}
 	select {
 	case r := <-finished:
-		fmt.Printf("\r\033[K%s\n\n  release-to-text:   %s\n", r.Transcript, ms(r.Timings.ReleaseToText))
+		fmt.Printf("\r\033[K%s\n\n  release-to-text:   %s\n", r.Text, ms(r.Timings.ReleaseToText))
 		return nil
 	case msg := <-failed:
 		return errors.New(msg)

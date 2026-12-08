@@ -126,7 +126,7 @@ func (s *Server) Events() dictation.Events {
 		Level:        func(rms float64) { s.emit("Level", rms) },
 		LiveText:     func(text string) { s.emit("LiveText", text) },
 		Finished: func(r dictation.Result) {
-			s.emit("DictationFinished", r.ID, r.Transcript, r.InsertionMethod,
+			s.emit("DictationFinished", r.ID, r.Text, r.InsertionMethod,
 				uint32(r.Timings.ReleaseToText/time.Millisecond))
 		},
 		Error: func(code, msg string) { s.emit("Error", code, msg) },

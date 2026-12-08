@@ -150,7 +150,7 @@ func dispatch(sig *dbus.Signal, ev dictation.Events) {
 		ms, ok4 := arg[uint32](b, 3)
 		if ok1 && ok2 && ok3 && ok4 && ev.Finished != nil {
 			ev.Finished(dictation.Result{
-				ID: id, Transcript: text, InsertionMethod: method,
+				ID: id, Text: text, InsertionMethod: method,
 				Timings: dictation.Timings{ReleaseToText: time.Duration(ms) * time.Millisecond},
 			})
 		}

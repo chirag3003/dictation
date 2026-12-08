@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/chirag3003/dictation/internal/cleanup"
 	"github.com/chirag3003/dictation/internal/stt"
 )
 
@@ -22,10 +23,12 @@ type Options struct {
 // Timings break down where a Dictation's time went.
 type Timings struct {
 	// ReleaseToText runs from Stop to the text being ready, including
-	// TrailingAudio, the final decode and, in the service, Insertion.
+	// TrailingAudio, the final decode, Cleanup and, in the service, Insertion.
 	ReleaseToText time.Duration
 	// Insert is the time Insertion took, when the service inserted the text.
 	Insert time.Duration
+	// Cleanup is the time the Cleanup of the Transcript took.
+	Cleanup time.Duration
 	// FinalDecode is the time Finish took to decode the last chunk.
 	FinalDecode time.Duration
 	// ChunkDecodes is the time each Accept took while the user spoke.
@@ -36,9 +39,11 @@ type Timings struct {
 type Result struct {
 	ID         uint64 // assigned by Service, counting from 1
 	Transcript string
-	Audio      time.Duration // length of audio recognized
-	Model      string
-	Timings    Timings
+	// Text is the final text after Cleanup; it is what gets inserted.
+	Text    string
+	Audio   time.Duration // length of audio recognized
+	Model   string
+	Timings Timings
 	// InsertionMethod is how the text was inserted (commit, paste,
 	// clipboard-only), or empty when it was not inserted.
 	InsertionMethod string
@@ -152,13 +157,19 @@ func (d *Dictation) Stop() Result {
 	final := time.Since(t0)
 	d.stream.Close()
 
+	t0 = time.Now()
+	clean := cleanup.Rules(text)
+	cleanTime := time.Since(t0)
+
 	return Result{
 		Transcript: text,
+		Text:       clean,
 		Audio:      time.Duration(d.samples) * time.Second / stt.SampleRate,
 		Model:      d.model,
 		Timings: Timings{
 			ReleaseToText: time.Since(release),
 			FinalDecode:   final,
+			Cleanup:       cleanTime,
 			ChunkDecodes:  d.chunks,
 		},
 	}

@@ -163,7 +163,7 @@ func TestFinishedDictationIsInsertedBeforeBeingReported(t *testing.T) {
 	svc = dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{
 		Events: rec.events(),
 		Finish: func(r dictation.Result) string {
-			inserted <- r.Transcript
+			inserted <- r.Text
 			time.Sleep(20 * time.Millisecond)
 			return "commit"
 		},
@@ -175,8 +175,11 @@ func TestFinishedDictationIsInsertedBeforeBeingReported(t *testing.T) {
 	svc.Stop()
 	res := waitFinished(t, rec)
 
-	if got := <-inserted; got != "word" {
-		t.Fatalf("inserted %q, want %q", got, "word")
+	if got := <-inserted; got != "Word." {
+		t.Fatalf("inserted %q, want the rules Cleanup text %q", got, "Word.")
+	}
+	if res.Transcript != "word" || res.Text != "Word." {
+		t.Fatalf("Transcript, Text = %q, %q; want %q, %q", res.Transcript, res.Text, "word", "Word.")
 	}
 	if res.InsertionMethod != "commit" {
 		t.Fatalf("InsertionMethod = %q", res.InsertionMethod)

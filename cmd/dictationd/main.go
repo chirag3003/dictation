@@ -139,7 +139,7 @@ func run() error {
 		appCh := targetApps[r.ID]
 		delete(targetApps, r.ID)
 		targetMu.Unlock()
-		if r.Transcript != "" {
+		if r.Text != "" {
 			now := time.Now()
 			save := func() {
 				app := ""
@@ -152,7 +152,7 @@ func run() error {
 					return
 				}
 				_, err := hist.Add(history.Entry{
-					Time: now, Text: r.Transcript, Model: r.Model,
+					Time: now, Text: r.Text, Model: r.Model,
 					Latency: r.Timings.ReleaseToText, InsertionMethod: r.InsertionMethod, TargetApp: app,
 				})
 				if err != nil {
@@ -166,9 +166,9 @@ func run() error {
 			}
 		}
 		t := r.Timings
-		log.Printf("dictation %d: %d chars, audio %v, release-to-text %v (final decode %v, insert %v via %q), %d buffers",
-			r.ID, len(r.Transcript), r.Audio.Round(time.Millisecond),
-			t.ReleaseToText.Round(100*time.Microsecond), t.FinalDecode.Round(100*time.Microsecond),
+		log.Printf("dictation %d: %d chars, audio %v, release-to-text %v (final decode %v, cleanup %v, insert %v via %q), %d buffers",
+			r.ID, len(r.Text), r.Audio.Round(time.Millisecond),
+			t.ReleaseToText.Round(100*time.Microsecond), t.FinalDecode.Round(100*time.Microsecond), t.Cleanup.Round(time.Microsecond),
 			t.Insert.Round(100*time.Microsecond), r.InsertionMethod, len(t.ChunkDecodes))
 		emitFinished(r)
 	}
@@ -224,7 +224,7 @@ func run() error {
 			if !shell.Running() {
 				insert = fallback.Insert
 			}
-			method, err := insert(r.Transcript)
+			method, err := insert(r.Text)
 			if err != nil {
 				events.Error(ErrInsert, err.Error())
 				return ""
