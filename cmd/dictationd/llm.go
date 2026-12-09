@@ -35,15 +35,15 @@ type llmCleanup struct {
 // child as needed. l.mu is only held for field swaps, never across a model
 // load, so clean (on the release path) is never kept waiting by it.
 func (l *llmCleanup) set(c config.Config) {
-	formatting := c.EffectiveFormatting()
+	formatting, rewrites := c.EffectiveFormatting(), c.CleanupRewrites
 	key, cfg, why := l.resolve(c)
 	ok := why == ""
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if ok && key == l.key {
-		if l.guard.Formatting != formatting { // no need to restart the child
-			l.guard = &guard.Guard{Model: l.guard.Model, Formatting: formatting}
-			log.Printf("Formatting %v", formatting)
+		if l.guard.Formatting != formatting || l.guard.Rewrites != rewrites { // no need to restart the child
+			l.guard = &guard.Guard{Model: l.guard.Model, Formatting: formatting, Rewrites: rewrites}
+			log.Printf("Formatting %v, rewrites %v", formatting, rewrites)
 		}
 		return
 	}
@@ -59,7 +59,7 @@ func (l *llmCleanup) set(c config.Config) {
 	l.report("loading")
 	sup := llmserver.New(cfg)
 	l.sup, l.key = sup, key
-	l.guard = &guard.Guard{Model: eval.ServerCompleter{URL: sup.Ensure}, Formatting: formatting}
+	l.guard = &guard.Guard{Model: eval.ServerCompleter{URL: sup.Ensure}, Formatting: formatting, Rewrites: rewrites}
 	go func() { // load now so the first Dictation does not wait for it
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
@@ -76,7 +76,7 @@ func (l *llmCleanup) set(c config.Config) {
 			l.report("running")
 		}
 	}()
-	log.Printf("LLM cleanup on with %s", c.CleanupModel)
+	log.Printf("LLM cleanup on with %s (formatting %v, rewrites %v)", c.CleanupModel, formatting, rewrites)
 }
 
 // resolve returns the supervisor key and config, or why the LLM pass

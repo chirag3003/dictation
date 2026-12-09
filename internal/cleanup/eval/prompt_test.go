@@ -24,27 +24,27 @@ func TestPromptIsSystemThenFewShotTurnsThenTheText(t *testing.T) {
 		{Role: "assistant", Content: "Can you send me the report by Friday?"},
 		{Role: "user", Content: text},
 	}
-	got := eval.PromptFor(text, true)
+	got := eval.PromptFor(text, eval.PromptOptions{Formatting: true})
 	if !slices.Equal(got, want) {
-		t.Fatalf("PromptFor(%q, true) =\n%#v\nwant\n%#v", text, got, want)
+		t.Fatalf("PromptFor(%q, Formatting) =\n%#v\nwant\n%#v", text, got, want)
 	}
 }
 
 func TestPromptKeepsAStablePrefixForThePromptCache(t *testing.T) {
-	for _, formatting := range []bool{true, false} {
-		a := eval.PromptFor("first dictation", formatting)
-		b := eval.PromptFor("a different, longer second dictation", formatting)
+	for _, o := range []eval.PromptOptions{{}, {Formatting: true}, {Rewrites: true}, {Formatting: true, Rewrites: true}} {
+		a := eval.PromptFor("first dictation", o)
+		b := eval.PromptFor("a different, longer second dictation", o)
 		if !slices.Equal(a[:len(a)-1], b[:len(b)-1]) {
-			t.Errorf("formatting %v: prompts differ before the last turn", formatting)
+			t.Errorf("%+v: prompts differ before the last turn", o)
 		}
 		if last := b[len(b)-1]; last.Role != "user" || last.Content != "a different, longer second dictation" {
-			t.Errorf("formatting %v: last turn = %+v, want the text alone as a user turn", formatting, last)
+			t.Errorf("%+v: last turn = %+v, want the text alone as a user turn", o, last)
 		}
 	}
 }
 
 func TestPromptWithoutFormattingAsksForOneLineAndShowsNoList(t *testing.T) {
-	got := eval.PromptFor("x", false)
+	got := eval.PromptFor("x", eval.PromptOptions{})
 	sys := got[0]
 	if sys.Role != "system" || !strings.Contains(sys.Content, "Keep it as plain sentences on one line.") ||
 		strings.Contains(sys.Content, "list") {
@@ -58,4 +58,36 @@ func TestPromptWithoutFormattingAsksForOneLineAndShowsNoList(t *testing.T) {
 	if len(got) != 10 { // system + 4 pairs + text
 		t.Errorf("got %d messages, want 10", len(got))
 	}
+}
+
+func TestPromptWithRewritesAllowsRephrasingButNotAnswering(t *testing.T) {
+	got := eval.PromptFor("x", eval.PromptOptions{Rewrites: true})
+	sys := got[0].Content
+	for _, want := range []string{"rephrase", "grammar", "clarity", "meaning", "never", "answer", "new information"} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("system message %q lacks %q", sys, want)
+		}
+	}
+	if strings.Contains(sys, "never rephrase") {
+		t.Errorf("system message %q still forbids rephrasing", sys)
+	}
+	pair := []eval.Message{
+		{Role: "user", Content: "Me and him goes to the store tomorrow."},
+		{Role: "assistant", Content: "He and I are going to the store tomorrow."},
+	}
+	if !hasPair(got, pair) {
+		t.Errorf("chat has no rewrite example %+v:\n%+v", pair, got)
+	}
+	if hasPair(eval.PromptFor("x", eval.PromptOptions{}), pair) {
+		t.Error("the rewrite example is shown without Rewrites")
+	}
+}
+
+func hasPair(msgs, pair []eval.Message) bool {
+	for i := range len(msgs) - 1 {
+		if slices.Equal(msgs[i:i+2], pair) {
+			return true
+		}
+	}
+	return false
 }

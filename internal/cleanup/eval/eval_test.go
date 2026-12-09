@@ -25,6 +25,25 @@ func TestDivergenceIsWordEditDistanceOverLength(t *testing.T) {
 	}
 }
 
+func TestDivergenceCountsGrammarEditsAtHalfAWord(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want float64
+	}{
+		// has→have (inflection), +and, is→are (grammar words): 3 × ½ of 7.
+		{"I has two cats they is black.", "I have two cats, and they are black.", 1.5 / 7},
+		{"we went to the store", "we went to store", 0.5 / 5},         // grammar word dropped
+		{"we went to the store", "we went to the shop", 1.0 / 5},      // content word swapped
+		{"we went to the store", "we went to the big store", 1.0 / 5}, // content word added
+		{"he is here", "she was here", 1.0 / 3},                       // two grammar swaps
+	}
+	for _, c := range cases {
+		if got := eval.Divergence(c.a, c.b); got != c.want {
+			t.Errorf("Divergence(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
 type stub struct {
 	out   map[string]string
 	clock *time.Time

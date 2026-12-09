@@ -71,6 +71,10 @@ type Config struct {
 	// Formatting lets the Cleanup LLM give structure, such as a list, to
 	// the final text; needs cleanup_llm. Never applied in terminals.
 	Formatting bool `toml:"formatting"`
+	// CleanupRewrites lets the Cleanup LLM restructure sentences for
+	// grammar and clarity, which may change the speaker's wording; needs
+	// cleanup_llm. Off by default.
+	CleanupRewrites bool `toml:"cleanup_rewrites"`
 	// CleanupIdleACMinutes is how long the Cleanup LLM may sit idle on AC
 	// power before it is unloaded; 0 keeps it loaded (ADR 0002).
 	CleanupIdleACMinutes int `toml:"cleanup_idle_ac_minutes"`

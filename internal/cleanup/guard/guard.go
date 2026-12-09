@@ -1,20 +1,21 @@
 // Package guard runs the optional LLM pass of Cleanup behind a divergence
 // guard (issue #24): the model's output replaces the rules-only text only
 // when it keeps the speaker's wording, adds no unspoken words beyond
-// grammar fixes, and arrives before the context's deadline.
+// grammar fixes, and arrives before the context's deadline. With Rewrites
+// the wording checks give way to a length bound.
 package guard
 
 import (
 	"context"
 	"errors"
 	"strings"
-	"unicode"
 
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
 	"github.com/chirag3003/dictation/internal/format"
 )
 
-// DefaultMaxDivergence is the share of words the model may change.
+// DefaultMaxDivergence is the share of words the model may change, a
+// grammar-level edit counting as half a word (see eval.Divergence).
 const DefaultMaxDivergence = 0.4
 
 // Model replies to a Cleanup chat, e.g. eval.ServerCompleter.
@@ -30,10 +31,11 @@ const (
 	Diverged                  // too many words changed
 	AddedWords                // words that were not spoken
 	Failed                    // error, empty output or deadline missed
+	TooLong                   // with Rewrites: far longer than what was said
 )
 
 func (v Verdict) String() string {
-	return [...]string{"accepted", "diverged", "added words", "failed"}[v]
+	return [...]string{"accepted", "diverged", "added words", "failed", "too long"}[v]
 }
 
 // Guard asks Model to clean up rules-only text and guards the answer.
@@ -43,6 +45,10 @@ type Guard struct {
 	// Formatting lets the model give structure such as a dash list;
 	// without it the output is flattened to one line.
 	Formatting bool
+	// Rewrites lets the model restructure sentences for grammar and
+	// clarity. Its output is then not held to the speaker's wording, only
+	// to a length bound that catches answers and rambling (see maxWords).
+	Rewrites bool
 }
 
 // Clean returns the LLM's Cleanup of rules, or rules itself when the guard
@@ -57,7 +63,7 @@ func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict, error)
 	}
 	ch := make(chan answer, 1)
 	go func() {
-		out, err := g.Model.Complete(ctx, eval.PromptFor(rules, g.Formatting))
+		out, err := g.Model.Complete(ctx, eval.PromptFor(rules, eval.PromptOptions{Formatting: g.Formatting, Rewrites: g.Rewrites}))
 		ch <- answer{out, err}
 	}()
 	var a answer
@@ -76,82 +82,27 @@ func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict, error)
 	if out == "" {
 		return rules, Failed, errors.New("empty answer")
 	}
+	words := format.StripMarkers(out) // list markers are structure, not words
+	if g.Rewrites {
+		if len(strings.Fields(words)) > maxWords(rules) {
+			return rules, TooLong, nil
+		}
+		return out, Accepted, nil
+	}
 	max := g.MaxDivergence
 	if max == 0 {
 		max = DefaultMaxDivergence
 	}
-	words := format.StripMarkers(out) // list markers are structure, not words
 	if eval.Divergence(rules, words) > max {
 		return rules, Diverged, nil
 	}
-	if added(rules, words) {
+	if eval.AddsWords(rules, words) {
 		return rules, AddedWords, nil
 	}
 	return out, Accepted, nil
 }
 
-// grammar words may be added by a grammar fix.
-var grammar = map[string]bool{}
-
-func init() {
-	for _, w := range strings.Fields(`a an the and or but to of in on at for with by from
-		is are was were be been being am do does did doesn't don't didn't isn't aren't wasn't
-		weren't has have had hasn't haven't will would shall should can could may might must
-		i me my we us our you your he him his she her it its they them their that which who
-		this these those not no so as if then than there here i'm it's that's`) {
-		grammar[w] = true
-	}
-}
-
-func norm(s string) []string {
-	var out []string
-	for _, w := range strings.Fields(s) {
-		w = strings.ToLower(strings.TrimFunc(w, func(r rune) bool { return unicode.IsPunct(r) && r != '\'' }))
-		w = strings.Trim(w, "'")
-		if w != "" {
-			out = append(out, w)
-		}
-	}
-	return out
-}
-
-// related reports whether a and b look like inflections of one word: they
-// share a prefix as long as the shorter word, up to 4 letters, and the
-// shorter word has at least 2 ("goes"/"go", "running"/"run").
-func related(a, b string) bool {
-	x, y := []rune(a), []rune(b)
-	n := min(len(x), len(y))
-	if n < 2 {
-		return false
-	}
-	need := min(4, n)
-	for i := range need {
-		if x[i] != y[i] {
-			return false
-		}
-	}
-	return true
-}
-
-// added reports whether out has a word that is neither spoken (allowing a
-// changed inflection, see related) nor a grammar word.
-func added(rules, out string) bool {
-	spoken := norm(rules)
-	seen := map[string]bool{}
-	for _, w := range spoken {
-		seen[w] = true
-	}
-next:
-	for _, w := range norm(out) {
-		if seen[w] || grammar[w] {
-			continue
-		}
-		for _, s := range spoken {
-			if related(w, s) {
-				continue next
-			}
-		}
-		return true
-	}
-	return false
-}
+// maxWords is the longest a Rewrites answer may be: twice what was said
+// plus some slack for short Dictations. A restructured sentence stays near
+// its length; an answer or a ramble does not.
+func maxWords(rules string) int { return 2*len(strings.Fields(rules)) + 10 }

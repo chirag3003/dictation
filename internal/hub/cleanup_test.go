@@ -60,6 +60,32 @@ func TestFormattingNeedsCleanup(t *testing.T) {
 	}
 }
 
+func TestRewritesNeedCleanupAndAreShown(t *testing.T) {
+	f := &fakeConfigService{}
+	s, path := newSettings(t, f)
+	if _, err := s.Set("cleanup_rewrites", "true"); err == nil || !strings.Contains(err.Error(), "Cleanup") {
+		t.Fatalf("want a Cleanup error, got %v", err)
+	}
+	if _, err := s.Set("cleanup_llm", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.Get(); err != nil || v.CleanupRewrites {
+		t.Fatalf("rewrites must start off: %+v, %v", v, err)
+	}
+	if r, err := s.Set("cleanup_rewrites", "true"); err != nil || !r.Applied {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+	if v, err := s.Get(); err != nil || !v.CleanupRewrites || f.reloads != 2 {
+		t.Fatalf("got %+v, %v; reloads %d", v, err, f.reloads)
+	}
+	if _, err := s.Set("cleanup_rewrites", "false"); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := config.Load(path); c.CleanupRewrites {
+		t.Fatal("cleanup_rewrites still on")
+	}
+}
+
 func TestCleanupModelsShowVRAMSpeedAndBudget(t *testing.T) {
 	s, _ := newSettings(t, nil)
 	ms, err := s.CleanupModels()

@@ -37,13 +37,20 @@ func TestClean(t *testing.T) {
 		{"list formatting accepted", "Things to pack tent sleeping bag and stove.",
 			"Things to pack:\n- tent\n- sleeping bag\n- stove", "Things to pack:\n- tent\n- sleeping bag\n- stove", guard.Accepted},
 		{"rephrase rejected", rules, "Tomorrow we shall visit a shop together.", rules, guard.Diverged},
-		{"answer rejected", rules, "Me and him goes to the store tomorrow. Have a great trip!", rules, guard.Diverged},
+		{"answer rejected", rules, "Me and him goes to the store tomorrow. Have a great trip!", rules, guard.AddedWords},
+		{"answer to a question rejected", "What time does the meeting start?",
+			"The meeting starts at 3 PM.", "What time does the meeting start?", guard.Diverged},
 		{"added words rejected", rules, "Me and him goes to the big grocery store tomorrow.", rules, guard.AddedWords},
 		{"numbered list accepted", "Steps open the lid add water then stir.",
 			"Steps:\n1. Open the lid.\n2. Add water.\n3. Then stir.", "Steps:\n1. Open the lid.\n2. Add water.\n3. Then stir.", guard.Accepted},
 		{"inflection fix accepted", rules, "Me and him go to the store tomorrow.", "Me and him go to the store tomorrow.", guard.Accepted},
 		{"invented word rejected", "We went to the store.", "We went to the grocery store.", "We went to the store.", guard.AddedWords},
 		{"empty output rejected", rules, "  ", rules, guard.Failed},
+		// Short sentences: three grammar fixes in seven words.
+		{"grammar fixes in a short sentence accepted", "I has two cats they is black.",
+			"I have two cats, and they are black.", "I have two cats, and they are black.", guard.Accepted},
+		{"short rephrase rejected", "Let's meet at the office tomorrow.",
+			"We could get together at the workplace the next day.", "Let's meet at the office tomorrow.", guard.Diverged},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -61,12 +68,15 @@ func TestClean(t *testing.T) {
 // The few-shot answers must be ones the guard accepts, or they teach the
 // model fixes that are thrown away.
 func TestCleanAcceptsEveryFewShotAnswer(t *testing.T) {
-	msgs := eval.PromptFor("x", true)
-	for i := 1; i+1 < len(msgs)-1; i += 2 {
-		in, out := msgs[i].Content, msgs[i+1].Content
-		got, v, err := guard.Guard{Model: stub{out: out}, Formatting: true}.Clean(context.Background(), in)
-		if got != out || v != guard.Accepted {
-			t.Errorf("Clean(%q) with answer %q = %q, %v, %v; want it accepted", in, out, got, v, err)
+	for _, rewrites := range []bool{false, true} {
+		msgs := eval.PromptFor("x", eval.PromptOptions{Formatting: true, Rewrites: rewrites})
+		for i := 1; i+1 < len(msgs)-1; i += 2 {
+			in, out := msgs[i].Content, msgs[i+1].Content
+			g := guard.Guard{Model: stub{out: out}, Formatting: true, Rewrites: rewrites}
+			got, v, err := g.Clean(context.Background(), in)
+			if got != out || v != guard.Accepted {
+				t.Errorf("rewrites %v: Clean(%q) with answer %q = %q, %v, %v; want it accepted", rewrites, in, out, got, v, err)
+			}
 		}
 	}
 }
@@ -149,5 +159,52 @@ func TestCleanWithoutFormattingGivesOneLine(t *testing.T) {
 	guard.Guard{Model: recorder{out: "x", msgs: &msgs}, Formatting: true}.Clean(context.Background(), "x")
 	if !hasList(msgs) {
 		t.Fatalf("Formatting chat has no list example:\n%+v", msgs)
+	}
+}
+
+func TestCleanWithRewritesAcceptsRestructuringButNotRambling(t *testing.T) {
+	const rules = "Let's meet at the office tomorrow." // 6 words: at most 22 back
+	cases := []struct {
+		name, out, want string
+		verdict         guard.Verdict
+	}{
+		{"rephrase accepted", "We could get together at the workplace the next day.",
+			"We could get together at the workplace the next day.", guard.Accepted},
+		{"22 words accepted", strings.Repeat("word ", 21) + "end.", strings.Repeat("word ", 21) + "end.", guard.Accepted},
+		{"23 words rejected", strings.Repeat("word ", 22) + "end.", rules, guard.TooLong},
+		{"empty output rejected", " ", rules, guard.Failed},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, v, err := guard.Guard{Model: stub{out: c.out}, Rewrites: true}.Clean(context.Background(), rules)
+			if got != c.want || v != c.verdict {
+				t.Fatalf("Clean = %q, %v; want %q, %v", got, v, c.want, c.verdict)
+			}
+			if (err != nil) != (v == guard.Failed) {
+				t.Fatalf("err = %v with verdict %v; want an error exactly when Failed", err, v)
+			}
+		})
+	}
+}
+
+func TestCleanWithRewritesStillFallsBackOnFailure(t *testing.T) {
+	if got, v, err := (guard.Guard{Model: errModel{}, Rewrites: true}).Clean(context.Background(), "Hi."); got != "Hi." || v != guard.Failed || err == nil {
+		t.Fatalf("model error: Clean = %q, %v, %v", got, v, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	g := guard.Guard{Model: stub{out: "Hello there.", delay: time.Second}, Rewrites: true}
+	if got, v, err := g.Clean(ctx, "Hi."); got != "Hi." || v != guard.Failed || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("deadline: Clean = %q, %v, %v", got, v, err)
+	}
+}
+
+func TestCleanWithRewritesSendsTheRewritesPrompt(t *testing.T) {
+	for _, rewrites := range []bool{false, true} {
+		var msgs []eval.Message
+		guard.Guard{Model: recorder{out: "x", msgs: &msgs}, Rewrites: rewrites}.Clean(context.Background(), "x")
+		if forbids := strings.Contains(msgs[0].Content, "never rephrase"); forbids == rewrites {
+			t.Errorf("rewrites %v: system message %q", rewrites, msgs[0].Content)
+		}
 	}
 }

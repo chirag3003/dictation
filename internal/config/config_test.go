@@ -107,6 +107,23 @@ func TestRightCtrlIsOffByDefaultAndSettable(t *testing.T) {
 	}
 }
 
+func TestCleanupRewritesIsOffByDefaultEvenWithAGPUAndSettable(t *testing.T) {
+	old := config.DiscreteGPU
+	defer func() { config.DiscreteGPU = old }()
+	config.DiscreteGPU = func() bool { return true }
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if c, err := config.Load(path); err != nil || c.CleanupRewrites {
+		t.Fatalf("cleanup_rewrites must be off by default: %+v, %v", c, err)
+	}
+	if err := config.Set(path, "cleanup_rewrites", "true"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Load(path)
+	if err != nil || !c.CleanupRewrites {
+		t.Fatalf("Load = %+v, %v", c, err)
+	}
+}
+
 func TestLiveTextInAppIsOffByDefaultAndSettable(t *testing.T) {
 	if config.Default().LiveTextInApp {
 		t.Fatal("live_text_in_app must be off by default")
