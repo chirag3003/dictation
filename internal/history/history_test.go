@@ -170,3 +170,39 @@ func TestOpenMigratesHistoryWithoutTranscripts(t *testing.T) {
 		t.Fatalf("Add after migration: %v", err)
 	}
 }
+
+func TestEntriesRecordTheirStyle(t *testing.T) {
+	s := open(t, 0)
+	e := entry("hey", time.Now())
+	e.Style = "Chat"
+	id, err := s.Add(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Get(id); err != nil || got.Style != "Chat" {
+		t.Fatalf("Get = %+v, %v", got, err)
+	}
+}
+
+func TestOpenMigratesHistoryWithoutStyles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	db, _ := sql.Open("sqlite3", path)
+	_, err := db.Exec(`CREATE TABLE entries (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, time_ms INTEGER NOT NULL, text TEXT NOT NULL,
+		model TEXT NOT NULL, latency_ms INTEGER NOT NULL, insertion_method TEXT NOT NULL,
+		target_app TEXT NOT NULL, transcript TEXT NOT NULL DEFAULT '');
+		INSERT INTO entries (time_ms, text, model, latency_ms, insertion_method, target_app)
+		VALUES (1700000000000, 'old note', 'm', 100, 'commit', '');`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := history.Open(path, 0)
+	if err != nil {
+		t.Fatalf("Open old db: %v", err)
+	}
+	defer s.Close()
+	if got, err := s.List(10); err != nil || len(got) != 1 || got[0].Style != "" {
+		t.Fatalf("List = %+v, %v", got, err)
+	}
+}

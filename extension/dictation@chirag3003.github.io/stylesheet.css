@@ -29,3 +29,10 @@
 }
 .dictation-overlay-live-clip { height: 2.6em; margin-top: 4px; }
 .dictation-overlay-live { font-size: 10pt; color: rgba(244, 244, 245, 0.85); }
+.dictation-overlay-style {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.85);
+}

@@ -35,9 +35,9 @@ func (s *Server) SetHistory(h HistoryStore) {
 	s.history = h
 }
 
-// wireEntry is a history.Entry on the bus: (xxssussss) — id, time in Unix
+// wireEntry is a history.Entry on the bus: (xxsssussss) — id, time in Unix
 // ms, final text, model, release-to-text latency in ms, insertion method,
-// target app, Transcript.
+// target app, Transcript, Style.
 type wireEntry struct {
 	ID              int64
 	TimeMs          int64
@@ -47,17 +47,18 @@ type wireEntry struct {
 	InsertionMethod string
 	TargetApp       string
 	Transcript      string
+	Style           string
 }
 
 func toWire(e history.Entry) wireEntry {
-	return wireEntry{e.ID, e.Time.UnixMilli(), e.Text, e.Model, uint32(e.Latency / time.Millisecond), e.InsertionMethod, e.TargetApp, e.Transcript}
+	return wireEntry{e.ID, e.Time.UnixMilli(), e.Text, e.Model, uint32(e.Latency / time.Millisecond), e.InsertionMethod, e.TargetApp, e.Transcript, e.Style}
 }
 
 func fromWire(w wireEntry) history.Entry {
 	return history.Entry{
 		ID: w.ID, Time: time.UnixMilli(w.TimeMs), Text: w.Text, Model: w.Model,
 		Latency: time.Duration(w.LatencyMs) * time.Millisecond, InsertionMethod: w.InsertionMethod, TargetApp: w.TargetApp,
-		Transcript: w.Transcript,
+		Transcript: w.Transcript, Style: w.Style,
 	}
 }
 

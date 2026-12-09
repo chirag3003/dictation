@@ -43,6 +43,7 @@ const SHELL_IFACE_XML = `
       <arg name="appId" type="s" direction="out"/>
       <arg name="wmClass" type="s" direction="out"/>
       <arg name="isTerminal" type="b" direction="out"/>
+      <arg name="title" type="s" direction="out"/>
     </method>
   </interface>
 </node>`;
@@ -326,6 +327,9 @@ export default class DictationExtension extends Extension {
             this._refreshSounds();
             this._refreshLiveTextInApp();
             break;
+        case 'StyleChosen':
+            this._overlay.setStyle(args[0]);
+            break;
         case 'ModelChanged':
             this._refreshModels();
             break;
@@ -385,8 +389,8 @@ export default class DictationExtension extends Extension {
 
     // Shell1.GetFocusedApp
     GetFocusedApp() {
-        const {appId, wmClass, isTerminal} = this._focusedApp();
-        return [appId, wmClass, isTerminal];
+        const {appId, wmClass, isTerminal, window} = this._focusedApp();
+        return [appId, wmClass, isTerminal, window?.get_title() ?? ''];
     }
 
     // Shell1.Insert, called by the service with the final text. Resolves to

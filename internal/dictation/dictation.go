@@ -19,12 +19,15 @@ type Options struct {
 	// TrailingAudio is how long audio is still accepted after Stop, to catch
 	// a word still being spoken.
 	TrailingAudio time.Duration
-	// LLMCleanup, if set, runs the optional LLM pass of Cleanup on the
-	// rules-only text and returns the final text. Its context expires
-	// CleanupDeadline after release; it must return the rules-only text
-	// when it cannot do better in time.
-	LLMCleanup func(ctx context.Context, rules string) string
+	// LLMCleanup, if set, runs the optional LLM pass of Cleanup.
+	LLMCleanup LLMCleanup
 }
+
+// LLMCleanup runs the optional LLM pass of Cleanup on the rules-only text
+// and returns the final text and the name of the Style it used. Its context
+// expires CleanupDeadline after release; it must return the rules-only text
+// when it cannot do better in time.
+type LLMCleanup func(ctx context.Context, rules string) (text, style string)
 
 // CleanupDeadline bounds release to text when the LLM pass runs.
 const CleanupDeadline = 800 * time.Millisecond
@@ -49,7 +52,9 @@ type Result struct {
 	ID         uint64 // assigned by Service, counting from 1
 	Transcript string
 	// Text is the final text after Cleanup; it is what gets inserted.
-	Text    string
+	Text string
+	// Style names the Style the LLM pass of Cleanup used; empty without it.
+	Style   string
 	Audio   time.Duration // length of audio recognized
 	Model   string
 	Timings Timings
@@ -167,10 +172,10 @@ func (d *Dictation) Stop() Result {
 	d.stream.Close()
 
 	t0 = time.Now()
-	clean := cleanup.Rules(text)
+	clean, style := cleanup.Rules(text), ""
 	if d.opts.LLMCleanup != nil && clean != "" {
 		ctx, cancel := context.WithDeadline(context.Background(), release.Add(CleanupDeadline))
-		clean = d.opts.LLMCleanup(ctx, clean)
+		clean, style = d.opts.LLMCleanup(ctx, clean)
 		cancel()
 	}
 	cleanTime := time.Since(t0)
@@ -178,6 +183,7 @@ func (d *Dictation) Stop() Result {
 	return Result{
 		Transcript: text,
 		Text:       clean,
+		Style:      style,
 		Audio:      time.Duration(d.samples) * time.Second / stt.SampleRate,
 		Model:      d.model,
 		Timings: Timings{

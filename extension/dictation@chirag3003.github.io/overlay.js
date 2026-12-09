@@ -67,8 +67,15 @@ export class Overlay {
             this._bars.push(bar);
             this._wave.add_child(bar);
         }
+        // The Style of the Dictation in progress, unless it is Default.
+        this._style = new St.Label({
+            style_class: 'dictation-overlay-style',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
         row.add_child(this._dot);
         row.add_child(this._status);
+        row.add_child(this._style);
         row.add_child(this._wave);
 
         // A fixed-height clip with the label aligned to its bottom: overflow
@@ -110,6 +117,7 @@ export class Overlay {
         const prev = this._state;
         this._state = state;
         if (state === 'idle') {
+            this.setStyle('');
             if (!this._messageId)
                 this._hide();
             return;
@@ -119,6 +127,7 @@ export class Overlay {
             this._levels.fill(0);
             this._drawLevels();
             this.setLiveText('');
+            this.setStyle('');
         }
         this._setStatus(STATE_LABELS[state] ?? state, state);
         this._show();
@@ -132,6 +141,14 @@ export class Overlay {
         // RMS of speech sits around 0.01–0.2; the square root spreads it.
         this._levels.push(Math.min(1, Math.sqrt(rms) * 2.2));
         this._drawLevels();
+    }
+
+    /** Follows the service's StyleChosen signal; '' hides the label. */
+    setStyle(name) {
+        if (this._state === 'idle')
+            name = ''; // a late signal for a Dictation already done
+        this._style.text = name;
+        this._style.visible = name !== '';
     }
 
     /** Follows the service's LiveText signal. */

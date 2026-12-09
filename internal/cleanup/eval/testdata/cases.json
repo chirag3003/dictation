@@ -13,5 +13,11 @@
   {"name": "numbered-steps", "transcript": "first pull the latest main second run the migrations third restart the service", "cleanup": "First, pull the latest main. Second, run the migrations. Third, restart the service.", "formatting": "1. Pull the latest main.\n2. Run the migrations.\n3. Restart the service."},
   {"name": "no-list-in-prose", "transcript": "i went to the shop and bought eggs and milk", "cleanup": "I went to the shop and bought eggs and milk."},
   {"name": "technical-terms", "transcript": "bump the go version in go dot mod and rerun go vet", "cleanup": "Bump the Go version in go.mod and rerun go vet."},
-  {"name": "short", "transcript": "thanks", "cleanup": "Thanks."}
+  {"name": "short", "transcript": "thanks", "cleanup": "Thanks."},
+  {"name": "style-default", "style": "default", "transcript": "um the tests is failing on main", "cleanup": "The tests are failing on main."},
+  {"name": "style-email", "style": "email", "transcript": "hi sam thanks for the update i'll review the draft tomorrow best priya", "cleanup": "Hi Sam,\n\nThanks for the update. I'll review the draft tomorrow.\n\nBest,\nPriya"},
+  {"name": "style-chat", "style": "chat", "transcript": "yeah that works for me let's do it", "cleanup": "Yeah, that works for me, let's do it"},
+  {"name": "style-chat-question", "style": "chat", "transcript": "are you free tomorrow question mark", "cleanup": "Are you free tomorrow?"},
+  {"name": "style-coding-agent", "style": "coding-agent", "transcript": "bump the go version in go dot mod and rerun go vet", "cleanup": "Bump the Go version in go.mod and rerun go vet."},
+  {"name": "style-social-no-hashtags", "style": "social", "transcript": "excited to share that we shipped offline dictation for linux this week", "cleanup": "Excited to share that we shipped offline dictation for Linux this week."}
 ]

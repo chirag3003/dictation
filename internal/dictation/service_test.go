@@ -1,6 +1,7 @@
 package dictation_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -287,5 +288,30 @@ func TestSetEngineRefusedWhileADictationIsInProgress(t *testing.T) {
 	}
 	if svc.Model() != "fake" {
 		t.Fatalf("Model = %q, want fake", svc.Model())
+	}
+}
+
+func TestCleanupIsPreparedWhenTheDictationStartsAndItsStyleRecorded(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	prepared := 0
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{
+		Events: rec.events(),
+		PrepareCleanup: func() dictation.LLMCleanup {
+			prepared++
+			return func(_ context.Context, rules string) (string, string) { return rules + " (chat)", "Chat" }
+		},
+	})
+	defer svc.Close()
+	if err := svc.Start(true); err != nil {
+		t.Fatal(err)
+	}
+	if prepared != 1 {
+		t.Fatalf("prepared %d times at Start, want 1", prepared)
+	}
+	mic.speak(chunk())
+	svc.Stop()
+	res := waitFinished(t, rec)
+	if res.Style != "Chat" || res.Text != "Word. (chat)" {
+		t.Fatalf("Result = %+v", res)
 	}
 }

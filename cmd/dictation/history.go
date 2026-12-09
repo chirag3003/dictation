@@ -59,9 +59,9 @@ func cmdHistory(args []string) error {
 		if err != nil {
 			return serviceErr(err)
 		}
-		fmt.Printf("id:               %d\ntime:             %s\nmodel:            %s\nrelease-to-text:  %d ms\ninsertion method: %s\ntarget app:       %s\n\n%s\n",
+		fmt.Printf("id:               %d\ntime:             %s\nmodel:            %s\nrelease-to-text:  %d ms\ninsertion method: %s\ntarget app:       %s\nstyle:            %s\n\n%s\n",
 			e.ID, e.Time.Format("2006-01-02 15:04:05"), e.Model, e.Latency.Milliseconds(),
-			orDash(e.InsertionMethod), orDash(e.TargetApp), e.Text)
+			orDash(e.InsertionMethod), orDash(e.TargetApp), orDash(e.Style), e.Text)
 		if e.Transcript != "" && e.Transcript != e.Text {
 			fmt.Printf("\ntranscript:\n%s\n", e.Transcript)
 		}

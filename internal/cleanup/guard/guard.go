@@ -57,13 +57,20 @@ type Guard struct {
 // deadline passed first, or an empty answer) and is nil otherwise; the
 // text is usable either way.
 func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict, error) {
+	return g.CleanWith(ctx, rules, eval.PromptOptions{Formatting: g.Formatting, Rewrites: g.Rewrites})
+}
+
+// CleanWith is Clean with a Style's prompt options, whose Formatting and
+// Rewrites switches stand in for the Guard's own.
+func (g Guard) CleanWith(ctx context.Context, rules string, o eval.PromptOptions) (string, Verdict, error) {
+	g.Formatting, g.Rewrites = o.Formatting, o.Rewrites
 	type answer struct {
 		out string
 		err error
 	}
 	ch := make(chan answer, 1)
 	go func() {
-		out, err := g.Model.Complete(ctx, eval.PromptFor(rules, eval.PromptOptions{Formatting: g.Formatting, Rewrites: g.Rewrites}))
+		out, err := g.Model.Complete(ctx, eval.PromptFor(rules, o))
 		ch <- answer{out, err}
 	}()
 	var a answer

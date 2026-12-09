@@ -30,7 +30,15 @@ type PromptOptions struct {
 	// Rewrites lets the model restructure sentences for grammar and
 	// clarity; otherwise it must keep the speaker's words and word order.
 	Rewrites bool
+	// Instructions are a Style's own instructions, added to the system
+	// message; they shape tone and form, never content.
+	Instructions string
+	// Examples are a Style's few-shot turns, after the shipped ones.
+	Examples []Example
 }
+
+// Example is one few-shot turn: what was said and the expected text.
+type Example struct{ In, Out string }
 
 // Prompt builds the Cleanup and Formatting prompt for text, the rules-only
 // Cleanup of a Transcript.
@@ -52,6 +60,9 @@ func PromptFor(text string, o PromptOptions) []Message {
 	} else {
 		sys += "Keep it as plain sentences on one line. "
 	}
+	if o.Instructions != "" {
+		sys += "Also follow these instructions for this app, which shape tone and form only; never add hooks, hashtags, emoji or anything else that was not said: " + o.Instructions + " "
+	}
 	sys += "Reply with the corrected text only."
 	msgs := []Message{{Role: "system", Content: sys}}
 	for _, e := range examples {
@@ -59,6 +70,9 @@ func PromptFor(text string, o PromptOptions) []Message {
 			continue
 		}
 		msgs = append(msgs, Message{Role: "user", Content: e.in}, Message{Role: "assistant", Content: e.out})
+	}
+	for _, e := range o.Examples {
+		msgs = append(msgs, Message{Role: "user", Content: e.In}, Message{Role: "assistant", Content: e.Out})
 	}
 	return append(msgs, Message{Role: "user", Content: text})
 }

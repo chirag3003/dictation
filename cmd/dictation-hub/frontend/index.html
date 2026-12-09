@@ -26,6 +26,19 @@
   nav button { font-size: 13px; padding: 5px 12px; }
   nav button.on { border-color: var(--accent); color: var(--accent); }
   #settings, #dictionary { max-width: 680px; }
+  #styles { display: grid; grid-template-columns: 220px 1fr; gap: 16px; max-width: 980px; }
+  .slist .item { display: flex; align-items: center; gap: 4px; padding: 7px 4px; border-top: 1px solid var(--line); cursor: pointer; }
+  .slist .item:first-of-type { border-top: 0; }
+  .slist .item.on { color: var(--accent); font-weight: 600; }
+  .slist .item .n { flex: 1; }
+  .slist .item button { padding: 0 6px; }
+  .editor label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  .editor input[type=text], .editor textarea, .editor select { width: 100%; font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; }
+  .editor textarea { min-height: 70px; resize: vertical; }
+  .pair { display: flex; gap: 6px; margin-bottom: 6px; align-items: flex-start; }
+  .pair > * { flex: 1; }
+  .pair > button { flex: 0; }
+  .tryout { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin-top: 6px; }
   .row input.boost { width: 70px; }
   .row input.phrase { flex: 1; }
   section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; margin-bottom: 14px; }
@@ -49,12 +62,13 @@
 </head>
 <body>
 <header>
-  <nav><button id="tab-history" class="on">History</button><button id="tab-dictionary">Dictionary</button><button id="tab-settings">Settings</button></nav>
+  <nav><button id="tab-history" class="on">History</button><button id="tab-dictionary">Dictionary</button><button id="tab-styles">Styles</button><button id="tab-settings">Settings</button></nav>
   <input id="q" type="search" placeholder="Search dictations" autofocus>
 </header>
 <main id="list"></main>
 <main id="settings" hidden></main>
 <main id="dictionary" hidden></main>
+<main id="styles" hidden></main>
 <main id="setup" hidden></main>
 <div id="toast"></div>
 <script type="module">
@@ -96,6 +110,7 @@ function entryView(e) {
     e.insertionMethod || "not inserted",
   ];
   if (e.targetApp) meta.push(e.targetApp);
+  if (e.style) meta.push("Style: " + e.style);
   const act = (label, fn, cls = "") => el("button", { textContent: label, className: cls, onclick: fn });
   return el("div", { className: "entry" },
     el("div", { className: "text", textContent: e.text }),
@@ -149,7 +164,8 @@ q.addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeou
 
 const settingsEl = document.getElementById("settings");
 const dictEl = document.getElementById("dictionary");
-const tabs = { history: document.getElementById("tab-history"), dictionary: document.getElementById("tab-dictionary"), settings: document.getElementById("tab-settings") };
+const stylesEl = document.getElementById("styles");
+const tabs = { history: document.getElementById("tab-history"), dictionary: document.getElementById("tab-dictionary"), styles: document.getElementById("tab-styles"), settings: document.getElementById("tab-settings") };
 let screen = "history";
 
 function show(name) {
@@ -158,6 +174,7 @@ function show(name) {
   list.hidden = q.hidden = name !== "history";
   settingsEl.hidden = name !== "settings";
   dictEl.hidden = name !== "dictionary";
+  stylesEl.hidden = name !== "styles";
   setupEl.hidden = name !== "setup";
   if (name !== "setup") svc("StopMicTest").catch(() => {});
   refresh();
@@ -165,10 +182,12 @@ function show(name) {
 tabs.history.onclick = () => show("history");
 tabs.settings.onclick = () => show("settings");
 tabs.dictionary.onclick = () => show("dictionary");
+tabs.styles.onclick = () => show("styles");
 
 function refresh() {
   if (screen === "history") load();
   else if (screen === "dictionary") loadDictionary();
+  else if (screen === "styles") loadStyles();
   else if (screen === "setup") return;
   else loadSettings();
 }
@@ -320,10 +339,8 @@ async function loadSettings() {
     el("section", {}, el("h2", { textContent: "Cleanup" }),
       row("Cleanup with an LLM", "Fixes grammar and drops filler words with a local model on the GPU, keeping your wording. Rules-only Cleanup always runs. Turning it off frees the GPU memory.",
         toggle("cleanup_llm", v.cleanupLLM)),
-      row("Formatting", v.cleanupLLM ? "Lets Cleanup give structure, such as a list, to the text. Never in terminals." : "Needs Cleanup with an LLM.",
-        Object.assign(toggle("formatting", v.formatting && v.cleanupLLM), { disabled: !v.cleanupLLM })),
-      row("Allow rewrites", v.cleanupLLM ? "Lets the model restructure sentences for grammar and clarity; it may change your wording." : "Needs Cleanup with an LLM.",
-        Object.assign(toggle("cleanup_rewrites", v.cleanupRewrites && v.cleanupLLM), { disabled: !v.cleanupLLM })),
+      row("Formatting and rewrites", "Set per Style: each App can get its own instructions.",
+        el("button", { textContent: "Edit Styles", onclick: () => show("styles") })),
       ...(v.cleanupLLM ? [row("Cleanup LLM status",
         v.cleanupStatus === "llama-server not installed" ? "Install it from the source tree with: make llama" : "",
         el("span", { className: "hint", textContent: v.cleanupStatus || "unknown" }))] : []),
@@ -394,6 +411,125 @@ async function loadDictionary() {
   dictEl.replaceChildren(add,
     el("section", {}, el("h2", { textContent: "Words (" + es.length + ")" }), ...es.map(wordRow)),
     el("p", { className: "hint", textContent: STREAMING_NOTE }));
+}
+
+// ---- Styles ----
+
+let styles = [], styleSel = "", stylesActive = true, apps = null;
+
+async function loadStyles() {
+  let page;
+  try {
+    [page, apps] = await Promise.all([svc("Styles"), apps ? apps : svc("InstalledApps")]);
+  } catch (e) {
+    stylesEl.replaceChildren(stateView("Couldn't load Styles", err(e)));
+    return;
+  }
+  styles = page.styles;
+  stylesActive = page.active;
+  if (!styles.some(s => s.id === styleSel)) styleSel = styles[0]?.id || "";
+  if (screen === "styles") renderStyles();
+}
+
+async function saveStyles(msg) {
+  try {
+    const r = await svc("SaveStyles", styles.map(plainStyle));
+    say(msg || r.note || "Saved and applied");
+  } catch (e) { say(err(e)); }
+  loadStyles();
+}
+
+function plainStyle(s) {
+  return { id: s.id, name: s.name, matches: s.matches, instructions: s.instructions,
+    examples: s.examples, formatting: s.formatting, mayRewrite: s.mayRewrite };
+}
+
+function move(i, d) {
+  const j = i + d;
+  if (j < 0 || j >= styles.length) return;
+  [styles[i], styles[j]] = [styles[j], styles[i]];
+  saveStyles("Order saved");
+}
+
+function renderStyles() {
+  const listView = el("section", { className: "slist" }, el("h2", { textContent: "Styles" }),
+    ...styles.map((s, i) => el("div", { className: "item" + (s.id === styleSel ? " on" : ""), onclick: () => { styleSel = s.id; renderStyles(); } },
+      el("span", { className: "n", textContent: s.name + (s.modified ? " *" : "") }),
+      el("button", { textContent: "↑", title: "Higher priority", onclick: e => { e.stopPropagation(); move(i, -1); } }),
+      el("button", { textContent: "↓", title: "Lower priority", onclick: e => { e.stopPropagation(); move(i, 1); } }))),
+    el("div", { className: "row" }, el("button", {
+      textContent: "Add Style", onclick: async () => {
+        try { styleSel = await svc("AddStyle", "New Style"); } catch (e) { say(err(e)); }
+        loadStyles();
+      },
+    })),
+    el("p", { className: "hint", textContent: "A Style applies to the Apps it matches. A match with window title text beats an App-only match; ties go to the higher Style. Default applies everywhere else." }));
+  const s = styles.find(s => s.id === styleSel);
+  stylesEl.replaceChildren(listView, s ? styleEditor(s) : el("div"));
+}
+
+function appPicker(m, onchange) {
+  const known = apps.some(a => a.id === m.app || a.wmClass === m.app);
+  const sel = el("select", { onchange: e => { m.app = e.target.value; onchange(); } },
+    el("option", { value: "", textContent: "Choose an App…" }),
+    ...(m.app && !known ? [el("option", { value: m.app, textContent: m.app })] : []),
+    ...apps.map(a => el("option", { value: a.id, textContent: a.name + " (" + a.id + ")" })));
+  sel.value = m.app;
+  return sel;
+}
+
+function styleEditor(s) {
+  const changed = () => {};
+  const name = el("input", { type: "text", value: s.name, oninput: e => { s.name = e.target.value; } });
+  const instr = el("textarea", { value: s.instructions, placeholder: "How text for these Apps should read, e.g. \"Casual, no trailing period.\"", oninput: e => { s.instructions = e.target.value; } });
+  instr.value = s.instructions;
+  const matches = el("div", {}, ...s.matches.map((m, i) => el("div", { className: "pair" },
+    appPicker(m, changed),
+    el("input", { type: "text", value: m.title || "", placeholder: "Window title contains (optional)", oninput: e => { m.title = e.target.value; } }),
+    el("button", { textContent: "✕", onclick: () => { s.matches.splice(i, 1); renderStyles(); } }))));
+  const examples = el("div", {}, ...s.examples.map((x, i) => el("div", { className: "pair" },
+    Object.assign(el("textarea", { placeholder: "Spoken", oninput: e => { x.spoken = e.target.value; } }), { value: x.spoken }),
+    Object.assign(el("textarea", { placeholder: "Expected", oninput: e => { x.expected = e.target.value; } }), { value: x.expected }),
+    el("button", { textContent: "✕", onclick: () => { s.examples.splice(i, 1); renderStyles(); } }))));
+  const tryIn = el("textarea", { placeholder: "Type a Transcript, as if spoken: um so i think we should ship it on friday" });
+  const tryOut = el("div", { className: "tryout", hidden: true });
+  const isDefault = s.id === "default";
+  return el("section", { className: "editor" },
+    el("h2", { textContent: isDefault ? "Default Style" : "Style" }),
+    stylesActive ? "" : el("p", { className: "warn", textContent: "Inactive: Styles need Cleanup with an LLM, which is off in Settings." }),
+    ...s.warnings.map(w => el("p", { className: "warn", textContent: w })),
+    el("label", { textContent: "Name" }), name,
+    isDefault ? el("p", { className: "hint", textContent: "Default applies when no other Style matches the App." }) : el("div", {},
+      el("label", { textContent: "Applies to" }), matches,
+      el("button", { textContent: "Add App", onclick: () => { s.matches.push({ app: "", title: "" }); renderStyles(); } })),
+    el("label", { textContent: "Instructions" }), instr,
+    el("label", { textContent: "Examples (spoken → expected)" }), examples,
+    el("button", { textContent: "Add example", onclick: () => { s.examples.push({ spoken: "", expected: "" }); renderStyles(); } }),
+    row("Formatting", "Lets Cleanup give structure, such as a list or paragraphs. Never in terminals.",
+      el("input", { type: "checkbox", checked: s.formatting, onchange: e => { s.formatting = e.target.checked; } })),
+    row("May rewrite", "Lets Cleanup rephrase for grammar and clarity; it never adds content.",
+      el("input", { type: "checkbox", checked: s.mayRewrite, onchange: e => { s.mayRewrite = e.target.checked; } })),
+    el("div", { className: "row" },
+      el("span", {},
+        el("button", { textContent: "Save", onclick: () => saveStyles() }), " ",
+        s.builtin ? el("button", { textContent: "Reset", disabled: !s.modified, onclick: async () => {
+          if (!confirm("Reset " + s.name + " to its shipped version?")) return;
+          try { await svc("ResetStyle", s.id); say("Reset"); } catch (e) { say(err(e)); }
+          loadStyles();
+        } }) : el("button", { textContent: "Delete", className: "danger", onclick: async () => {
+          if (!confirm("Delete " + s.name + "?")) return;
+          try { await svc("DeleteStyle", s.id); say("Deleted"); } catch (e) { say(err(e)); }
+          loadStyles();
+        } }))),
+    el("label", { textContent: "Try it" }), tryIn,
+    el("button", { textContent: "Run through this Style", onclick: async () => {
+      tryOut.hidden = false;
+      tryOut.textContent = "Running…";
+      try {
+        const r = await svc("TryStyle", plainStyle(s), tryIn.value);
+        tryOut.textContent = r.text + "\n\n(" + (r.verdict === "accepted" ? "accepted" : "guard: " + r.verdict + ", rules-only text kept") + ")";
+      } catch (e) { tryOut.textContent = err(e); }
+    } }), tryOut);
 }
 
 // ---- First-run setup ----

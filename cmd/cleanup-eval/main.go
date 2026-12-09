@@ -13,9 +13,11 @@ import (
 	"os"
 
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
+	"github.com/chirag3003/dictation/internal/cleanup/guard"
 	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/paths"
+	"github.com/chirag3003/dictation/internal/style"
 )
 
 func main() {
@@ -48,7 +50,17 @@ func run(llamaDir, modelsDir, only string, pull, optIn bool, threshold, minAcc f
 	}
 	ctx := context.Background()
 	store := models.Store{Root: modelsDir}
-	runner := eval.Runner{Threshold: threshold}
+	runner := eval.Runner{
+		Threshold: threshold,
+		Style: func(name string) (eval.PromptOptions, bool) {
+			s, ok := style.Builtin(name)
+			return s.PromptOptions(), ok
+		},
+		Guarded: func(ctx context.Context, c eval.Completer, rules string, o eval.PromptOptions) (string, error) {
+			out, _, err := guard.Guard{Model: c, MaxDivergence: threshold}.CleanWith(ctx, rules, o)
+			return out, err
+		},
+	}
 	var results []eval.Result
 	for _, m := range models.CleanupModels() {
 		if (only != "" && m.ID != only) || (m.OptIn && !optIn && only != m.ID) {

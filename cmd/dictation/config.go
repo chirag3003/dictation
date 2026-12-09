@@ -25,8 +25,23 @@ func cmdConfig(args []string) error {
 			c.WarmMicSeconds, c.TapThresholdMs, c.TrailingAudioMs, c.RightCtrl, c.LiveTextInApp)
 		return nil
 	}
+	if args[0] == "reload" {
+		c, running, err := runningClient()
+		if err != nil {
+			return err
+		}
+		if !running {
+			fmt.Println("the service is not running; it reads the files when it starts")
+			return nil
+		}
+		if err := c.ReloadConfig(); err != nil {
+			return serviceErr(err)
+		}
+		fmt.Println("config and Styles applied")
+		return nil
+	}
 	if args[0] != "set" || len(args) < 3 {
-		return errors.New("usage: dictation config [show] | config set <key> <value>")
+		return errors.New("usage: dictation config [show] | config set <key> <value> | config reload")
 	}
 	key, value := args[1], strings.Join(args[2:], " ")
 	if key == "model" {

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -27,6 +28,7 @@ import (
 	"github.com/chirag3003/dictation/internal/paths"
 	"github.com/chirag3003/dictation/internal/procstat"
 	"github.com/chirag3003/dictation/internal/stt"
+	"github.com/chirag3003/dictation/internal/style"
 )
 
 // ErrInsert is the Error code sent when Insertion fails, e.g. because the
@@ -154,7 +156,7 @@ func run() error {
 				}
 				_, err := hist.Add(history.Entry{
 					Time: now, Transcript: r.Transcript, Text: r.Text, Model: r.Model,
-					Latency: r.Timings.ReleaseToText, InsertionMethod: r.InsertionMethod, TargetApp: app,
+					Latency: r.Timings.ReleaseToText, InsertionMethod: r.InsertionMethod, TargetApp: app, Style: r.Style,
 				})
 				if err != nil {
 					log.Printf("saving dictation %d to history: %v", r.ID, err)
@@ -192,27 +194,41 @@ func run() error {
 		log.Printf("test mode: playing %s instead of the mic", *testWAV)
 	}
 
-	llm := &llmCleanup{store: store, status: srv.SetCleanupStatus}
+	shell := dbusapi.NewShell(conn)
+	llm := &llmCleanup{
+		store: store, status: srv.SetCleanupStatus, chosen: srv.StyleChosen,
+		focused: func() (style.App, error) {
+			if !shell.Running() {
+				return style.App{}, errors.New("extension not running")
+			}
+			a, err := shell.FocusedApp()
+			return style.App{ID: a.ID, WMClass: a.WMClass, Title: a.Title}, err
+		},
+	}
+	loadStyles := func(c config.Config) error {
+		ss, err := style.Load(paths.StylesFile(), style.Legacy{Formatting: c.Formatting, Rewrites: c.CleanupRewrites})
+		if err != nil {
+			return err
+		}
+		llm.setStyles(ss)
+		return nil
+	}
+	if err := loadStyles(cfg); err != nil {
+		log.Printf("Styles not applied: %v", err)
+	}
 	llm.set(cfg)
 	defer llm.stop()
-	emitState := events.StateChanged
-	events.StateChanged = func(st dictation.State) {
-		if st == dictation.Listening {
-			llm.wake() // a Dictation started: wake the GPU before release
-		}
-		emitState(st)
-	}
+	srv.SetStyleTrier(llm.try)
 
-	shell := dbusapi.NewShell(conn)
 	// Without the extension, Insertion falls back to the portals.
 	fallback := &portal.Inserter{Conn: conn, Tokens: portal.TokenFile(paths.RemoteDesktopTokenFile())}
 	defer fallback.Close()
 	svc := dictation.NewService(engine, mic, dictation.ServiceOptions{
-		Events:        events,
-		TrailingAudio: cfg.TrailingAudio(),
-		WarmMic:       cfg.WarmMic(),
-		TapThreshold:  cfg.TapThreshold(),
-		LLMCleanup:    llm.clean,
+		Events:         events,
+		TrailingAudio:  cfg.TrailingAudio(),
+		WarmMic:        cfg.WarmMic(),
+		TapThreshold:   cfg.TapThreshold(),
+		PrepareCleanup: llm.prepare,
 		Finish: func(r dictation.Result) string {
 			histMu.Lock()
 			histOn := hist != nil
@@ -294,6 +310,9 @@ func run() error {
 		srv.SetLiveTextInApp(c.LiveTextInApp)
 		rightCtrl.set(c.RightCtrl)
 		llm.set(c)
+		if err := loadStyles(c); err != nil {
+			return err
+		}
 		if err := setHistory(c.History, c.HistoryRetention()); err != nil {
 			return err
 		}

@@ -58,6 +58,7 @@ type Server struct {
 	models        ModelSwitcher // nil until set
 
 	reloadConfig func() error // nil until set
+	tryStyle     StyleTrier   // nil until set
 }
 
 // NewServer exports the interface on conn. Until Serve is called, method
@@ -153,6 +154,7 @@ var signals = []introspect.Signal{
 	{Name: "Error", Args: []introspect.Arg{{Name: "code", Type: "s"}, {Name: "message", Type: "s"}}},
 	{Name: "ModelChanged", Args: []introspect.Arg{{Name: "id", Type: "s"}}},
 	{Name: "ConfigChanged"},
+	{Name: "StyleChosen", Args: []introspect.Arg{{Name: "name", Type: "s"}}},
 }
 
 // methods holds only the exported D-Bus methods, so Server's own methods

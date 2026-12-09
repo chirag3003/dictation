@@ -147,7 +147,12 @@ func (s *Supervisor) Running() bool {
 // dropped to idle clocks is awake by then. It never starts a child, never
 // blocks, and does nothing while an earlier wake is still in flight. It
 // counts as a use for the idle timeout.
-func (s *Supervisor) Wake() {
+func (s *Supervisor) Wake() { s.WakeWith(nil) }
+
+// WakeWith is Wake with the chat messages to send (nil for a bare "Hi"):
+// sending the prompt prefix of the coming request lets llama-server cache
+// it, so the request itself starts from there.
+func (s *Supervisor) WakeWith(messages any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cmd == nil || s.waking {
@@ -159,7 +164,7 @@ func (s *Supervisor) Wake() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), s.cfg.WarmupTimeout)
 		defer cancel()
-		if err := poke(ctx, url); err != nil {
+		if err := poke(ctx, url, messages); err != nil {
 			log.Printf("llmserver: wake: %v", err)
 		}
 		s.mu.Lock()
@@ -324,17 +329,21 @@ func (s *Supervisor) warmUp(url string, abort <-chan struct{}) {
 	ctx, cancel := s.loadContext(abort, s.cfg.WarmupTimeout)
 	defer cancel()
 	t0 := time.Now()
-	if err := poke(ctx, url); err != nil {
+	if err := poke(ctx, url, nil); err != nil {
 		log.Printf("llmserver: warm-up failed after %v (serving anyway): %v", time.Since(t0).Round(time.Millisecond), err)
 		return
 	}
 	log.Printf("llmserver: warm-up done in %v", time.Since(t0).Round(time.Millisecond))
 }
 
-// poke runs the model once: a one-token chat completion without thinking.
-func poke(ctx context.Context, url string) error {
+// poke runs the model once: a one-token chat completion without thinking,
+// of messages or, when nil, a bare "Hi".
+func poke(ctx context.Context, url string, messages any) error {
+	if messages == nil {
+		messages = []map[string]string{{"role": "user", "content": "Hi"}}
+	}
 	body, _ := json.Marshal(map[string]any{
-		"messages":             []map[string]string{{"role": "user", "content": "Hi"}},
+		"messages":             messages,
 		"max_tokens":           1,
 		"temperature":          0,
 		"chat_template_kwargs": map[string]any{"enable_thinking": false},

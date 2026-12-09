@@ -24,6 +24,7 @@ import (
 	"github.com/chirag3003/dictation/internal/hub"
 	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/paths"
+	"github.com/chirag3003/dictation/internal/style"
 )
 
 //go:embed frontend
@@ -39,6 +40,7 @@ type HubService struct {
 	history  *hub.History
 	settings *hub.Settings
 	dict     *hub.Dictionary
+	styles   *hub.Styles
 	setup    *hub.Setup
 	app      *application.App
 }
@@ -112,6 +114,29 @@ func (s *HubService) EditWord(old, phrase string, boost float64) (hub.Result, er
 // RemoveWord deletes a Personal dictionary entry.
 func (s *HubService) RemoveWord(phrase string) (hub.Result, error) { return s.dict.Remove(phrase) }
 
+// Styles lists the Styles in priority order.
+func (s *HubService) Styles() (hub.StylesPage, error) { return s.styles.List() }
+
+// SaveStyles replaces every Style, in the given order.
+func (s *HubService) SaveStyles(ss []style.Style) (hub.Result, error) { return s.styles.Save(ss) }
+
+// AddStyle adds an empty Style before Default and returns its id.
+func (s *HubService) AddStyle(name string) (string, error) { return s.styles.Add(name) }
+
+// DeleteStyle removes a Style the user added.
+func (s *HubService) DeleteStyle(id string) (hub.Result, error) { return s.styles.Delete(id) }
+
+// ResetStyle restores a built-in Style to its shipped version.
+func (s *HubService) ResetStyle(id string) (hub.Result, error) { return s.styles.Reset(id) }
+
+// TryStyle runs a typed Transcript through a Style.
+func (s *HubService) TryStyle(st style.Style, transcript string) (hub.TryResult, error) {
+	return s.styles.Try(st, transcript)
+}
+
+// InstalledApps lists the desktop apps, for the Style match picker.
+func (s *HubService) InstalledApps() []hub.InstalledApp { return hub.InstalledApps() }
+
 // List returns the History page for query (blank lists the newest).
 func (s *HubService) List(query string) (hub.Page, error) { return s.history.List(query) }
 
@@ -139,13 +164,14 @@ func main() {
 	var svc hub.Service
 	var cfgSvc hub.ConfigService
 	var dictSvc hub.DictionaryService
+	var styleSvc hub.StyleService
 	var ins hub.Inserter
 	var ext hub.Extensions
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
 		c := dbusapi.NewClient(conn)
-		svc, cfgSvc, dictSvc, ins = c, c, c, dbusapi.NewShell(conn)
+		svc, cfgSvc, dictSvc, styleSvc, ins = c, c, c, c, dbusapi.NewShell(conn)
 		ext = hub.ShellExtensions{Conn: conn}
 	}
 	web, err := fs.Sub(assets, "frontend")
@@ -160,7 +186,8 @@ func main() {
 		history: hub.NewHistory(svc, ins),
 		settings: hub.NewSettings(paths.ConfigFile(), cfgSvc, models.Store{Root: paths.ModelsDir()},
 			hotkey, audio.CaptureDevices),
-		dict: hub.NewDictionary(paths.DictionaryFile(), dictSvc),
+		dict:   hub.NewDictionary(paths.DictionaryFile(), dictSvc),
+		styles: hub.NewStyles(paths.StylesFile(), paths.ConfigFile(), styleSvc),
 		setup: hub.NewSetup(paths.SetupDoneFile(), ext, extUUID,
 			func() bool { return extensionSchemas() != "" },
 			func(device string) hub.MicSource { return &audio.Mic{Device: device} }),

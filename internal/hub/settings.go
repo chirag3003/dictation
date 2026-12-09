@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -32,23 +31,21 @@ type Hotkey interface {
 
 // Values are the settings the Settings screen shows.
 type Values struct {
-	Device          string   `json:"device"`
-	Devices         []string `json:"devices"` // capture device names, for the picker
-	DevicesError    string   `json:"devicesError"`
-	Sounds          bool     `json:"sounds"`
-	History         bool     `json:"history"`
-	HistoryDays     int      `json:"historyDays"`
-	WarmMicSeconds  int      `json:"warmMicSeconds"`
-	TapThresholdMs  int      `json:"tapThresholdMs"`
-	RightCtrl       bool     `json:"rightCtrl"`
-	LiveTextInApp   bool     `json:"liveTextInApp"`
-	Hotkey          string   `json:"hotkey"`
-	HotkeyError     string   `json:"hotkeyError"` // why the hotkey can't be shown (no extension)
-	CleanupLLM      bool     `json:"cleanupLLM"`
-	Formatting      bool     `json:"formatting"`      // needs CleanupLLM
-	CleanupRewrites bool     `json:"cleanupRewrites"` // needs CleanupLLM
-	CleanupModel    string   `json:"cleanupModel"`
-	CleanupStatus   string   `json:"cleanupStatus"` // the Cleanup LLM's state while CleanupLLM is on
+	Device         string   `json:"device"`
+	Devices        []string `json:"devices"` // capture device names, for the picker
+	DevicesError   string   `json:"devicesError"`
+	Sounds         bool     `json:"sounds"`
+	History        bool     `json:"history"`
+	HistoryDays    int      `json:"historyDays"`
+	WarmMicSeconds int      `json:"warmMicSeconds"`
+	TapThresholdMs int      `json:"tapThresholdMs"`
+	RightCtrl      bool     `json:"rightCtrl"`
+	LiveTextInApp  bool     `json:"liveTextInApp"`
+	Hotkey         string   `json:"hotkey"`
+	HotkeyError    string   `json:"hotkeyError"` // why the hotkey can't be shown (no extension)
+	CleanupLLM     bool     `json:"cleanupLLM"`
+	CleanupModel   string   `json:"cleanupModel"`
+	CleanupStatus  string   `json:"cleanupStatus"` // the Cleanup LLM's state while CleanupLLM is on
 }
 
 // Result says what became of a changed setting.
@@ -76,12 +73,8 @@ type Model struct {
 var settable = map[string]bool{
 	"device": true, "sounds": true, "history": true, "history_days": true,
 	"warm_mic_seconds": true, "tap_threshold_ms": true, "right_ctrl": true,
-	"live_text_in_app": true, "cleanup_llm": true, "formatting": true, "cleanup_rewrites": true,
+	"live_text_in_app": true, "cleanup_llm": true,
 }
-
-// needsCleanupLLM are the settable keys that can only be turned on with
-// cleanup_llm, by the name the Settings screen shows.
-var needsCleanupLLM = map[string]string{"formatting": "Formatting", "cleanup_rewrites": "Allow rewrites"}
 
 type download struct {
 	done, total int64
@@ -121,7 +114,7 @@ func (s *Settings) Get() (Values, error) {
 		Device: c.Device, Devices: []string{}, Sounds: c.Sounds, History: c.History, HistoryDays: c.HistoryDays,
 		WarmMicSeconds: c.WarmMicSeconds, TapThresholdMs: c.TapThresholdMs,
 		RightCtrl: c.RightCtrl, LiveTextInApp: c.LiveTextInApp,
-		CleanupLLM: c.CleanupLLM, Formatting: c.Formatting, CleanupRewrites: c.CleanupRewrites, CleanupModel: c.CleanupModel,
+		CleanupLLM: c.CleanupLLM, CleanupModel: c.CleanupModel,
 	}
 	if s.hotkey == nil {
 		v.HotkeyError = "the GNOME Shell extension is not installed"
@@ -166,16 +159,6 @@ func (s *Settings) cleanupStatus() string {
 func (s *Settings) Set(key, value string) (Result, error) {
 	if !settable[key] {
 		return Result{}, fmt.Errorf("setting %q cannot be changed here", key)
-	}
-	if name, ok := needsCleanupLLM[key]; ok {
-		on, _ := strconv.ParseBool(value)
-		c, err := config.Load(s.path)
-		if err != nil {
-			return Result{}, err
-		}
-		if on && !c.CleanupLLM {
-			return Result{}, fmt.Errorf("%s needs Cleanup with the LLM on; turn Cleanup on first", name)
-		}
 	}
 	if err := config.Set(s.path, key, value); err != nil {
 		return Result{}, err

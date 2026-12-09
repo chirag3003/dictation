@@ -202,9 +202,38 @@ func TestCleanWithRewritesStillFallsBackOnFailure(t *testing.T) {
 func TestCleanWithRewritesSendsTheRewritesPrompt(t *testing.T) {
 	for _, rewrites := range []bool{false, true} {
 		var msgs []eval.Message
-		guard.Guard{Model: recorder{out: "x", msgs: &msgs}, Rewrites: rewrites}.Clean(context.Background(), "x")
+		guard.Guard{Model: styleRecorder{out: "x", msgs: &msgs}, Rewrites: rewrites}.Clean(context.Background(), "x")
 		if forbids := strings.Contains(msgs[0].Content, "never rephrase"); forbids == rewrites {
 			t.Errorf("rewrites %v: system message %q", rewrites, msgs[0].Content)
 		}
+	}
+}
+
+type styleRecorder struct {
+	out  string
+	msgs *[]eval.Message
+}
+
+func (r styleRecorder) Complete(_ context.Context, msgs []eval.Message) (string, error) {
+	*r.msgs = msgs
+	return r.out, nil
+}
+
+func TestCleanWithFollowsTheStylesRewriteSwitchAndInstructions(t *testing.T) {
+	const rules = "Me and him goes to the store tomorrow."
+	const rephrased = "Tomorrow he and I are going to the store."
+	var seen []eval.Message
+	g := guard.Guard{Model: styleRecorder{rephrased, &seen}}
+	style := eval.PromptOptions{Instructions: "Keep it casual.", Examples: []eval.Example{{In: "a", Out: "b"}}}
+
+	if out, v, _ := g.CleanWith(context.Background(), rules, style); v != guard.Diverged || out != rules {
+		t.Errorf("without may rewrite: %q, %v; want the rules text, diverged", out, v)
+	}
+	if !strings.Contains(seen[0].Content, "Keep it casual.") || seen[len(seen)-2].Content != "b" {
+		t.Errorf("the model did not get the Style's prompt: %#v", seen)
+	}
+	style.Rewrites = true
+	if out, v, _ := g.CleanWith(context.Background(), rules, style); v != guard.Accepted || out != rephrased {
+		t.Errorf("with may rewrite: %q, %v; want the rephrasing accepted", out, v)
 	}
 }

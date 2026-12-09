@@ -163,8 +163,8 @@ func TestHotkeyEventsReachTheService(t *testing.T) {
 // fakeShell stands in for the GNOME extension's Shell1 object.
 type fakeShell struct{ got chan string }
 
-func (f fakeShell) GetFocusedApp() (string, string, bool, *dbus.Error) {
-	return "org.gnome.Ptyxis", "org.gnome.Ptyxis", true, nil
+func (f fakeShell) GetFocusedApp() (string, string, bool, string, *dbus.Error) {
+	return "org.gnome.Ptyxis", "org.gnome.Ptyxis", true, "claude ~/src", nil
 }
 
 func (f fakeShell) Insert(text string) (string, *dbus.Error) {
@@ -238,7 +238,7 @@ func TestFocusedAppComesFromTheExtension(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FocusedApp: %v", err)
 	}
-	want := dbusapi.App{ID: "org.gnome.Ptyxis", WMClass: "org.gnome.Ptyxis", Terminal: true}
+	want := dbusapi.App{ID: "org.gnome.Ptyxis", WMClass: "org.gnome.Ptyxis", Terminal: true, Title: "claude ~/src"}
 	if app != want {
 		t.Fatalf("FocusedApp = %+v, want %+v", app, want)
 	}

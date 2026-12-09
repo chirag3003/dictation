@@ -15,6 +15,11 @@ func xdg(env, fallback string) string {
 }
 
 // ConfigFile is ~/.config/dictation/config.toml.
+// StylesFile is the Styles' file, next to the config file.
+func StylesFile() string {
+	return filepath.Join(filepath.Dir(ConfigFile()), "styles.toml")
+}
+
 func ConfigFile() string {
 	return filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "dictation", "config.toml")
 }

@@ -91,3 +91,28 @@ func hasPair(msgs, pair []eval.Message) bool {
 	}
 	return false
 }
+
+func TestPromptAddsStyleInstructionsAndExamplesBeforeTheText(t *testing.T) {
+	o := eval.PromptOptions{
+		Instructions: "The text is a chat message. No trailing period.",
+		Examples:     []eval.Example{{In: "See you soon.", Out: "See you soon"}},
+	}
+	a := eval.PromptFor("first", o)
+	b := eval.PromptFor("second one", o)
+	if !slices.Equal(a[:len(a)-1], b[:len(b)-1]) {
+		t.Fatal("prompts differ before the last turn")
+	}
+	if !strings.Contains(a[0].Content, "The text is a chat message. No trailing period.") {
+		t.Errorf("system message lacks the Style's instructions: %q", a[0].Content)
+	}
+	if !strings.Contains(a[0].Content, "never add") {
+		t.Errorf("system message must still forbid new content: %q", a[0].Content)
+	}
+	n := len(a)
+	if a[n-3] != (eval.Message{Role: "user", Content: "See you soon."}) || a[n-2] != (eval.Message{Role: "assistant", Content: "See you soon"}) {
+		t.Errorf("Style example is not the last few-shot turn: %#v", a[n-3:])
+	}
+	if a[n-1].Content != "first" {
+		t.Errorf("last turn = %q", a[n-1].Content)
+	}
+}

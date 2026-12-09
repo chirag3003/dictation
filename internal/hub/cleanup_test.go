@@ -3,7 +3,6 @@ package hub
 import (
 	"context"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 
@@ -35,54 +34,17 @@ func TestGetShowsCleanupSettings(t *testing.T) {
 	s, path := newSettings(t, &fakeConfigService{})
 	config.Set(path, "cleanup_llm", "true")
 	v, err := s.Get()
-	if err != nil || !v.CleanupLLM || v.Formatting || v.CleanupModel != models.DefaultCleanup.ID {
+	if err != nil || !v.CleanupLLM || v.CleanupModel != models.DefaultCleanup.ID {
 		t.Fatalf("got %+v, %v", v, err)
 	}
 }
 
-func TestFormattingNeedsCleanup(t *testing.T) {
-	f := &fakeConfigService{}
-	s, path := newSettings(t, f)
-	if _, err := s.Set("formatting", "true"); err == nil || !strings.Contains(err.Error(), "Cleanup") {
-		t.Fatalf("want a Cleanup error, got %v", err)
-	}
-	if r, err := s.Set("cleanup_llm", "true"); err != nil || !r.Applied {
-		t.Fatalf("got %+v, %v", r, err)
-	}
-	if _, err := s.Set("formatting", "true"); err != nil {
-		t.Fatal(err)
-	}
-	if c, _ := config.Load(path); !c.CleanupLLM || !c.Formatting || f.reloads != 2 {
-		t.Fatalf("config %+v reloads %d", c, f.reloads)
-	}
-	if _, err := s.Set("formatting", "false"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestRewritesNeedCleanupAndAreShown(t *testing.T) {
-	f := &fakeConfigService{}
-	s, path := newSettings(t, f)
-	if _, err := s.Set("cleanup_rewrites", "true"); err == nil || !strings.Contains(err.Error(), "Cleanup") {
-		t.Fatalf("want a Cleanup error, got %v", err)
-	}
-	if _, err := s.Set("cleanup_llm", "true"); err != nil {
-		t.Fatal(err)
-	}
-	if v, err := s.Get(); err != nil || v.CleanupRewrites {
-		t.Fatalf("rewrites must start off: %+v, %v", v, err)
-	}
-	if r, err := s.Set("cleanup_rewrites", "true"); err != nil || !r.Applied {
-		t.Fatalf("got %+v, %v", r, err)
-	}
-	if v, err := s.Get(); err != nil || !v.CleanupRewrites || f.reloads != 2 {
-		t.Fatalf("got %+v, %v; reloads %d", v, err, f.reloads)
-	}
-	if _, err := s.Set("cleanup_rewrites", "false"); err != nil {
-		t.Fatal(err)
-	}
-	if c, _ := config.Load(path); c.CleanupRewrites {
-		t.Fatal("cleanup_rewrites still on")
+func TestFormattingAndRewritesMovedToStyles(t *testing.T) {
+	s, _ := newSettings(t, &fakeConfigService{})
+	for _, k := range []string{"formatting", "cleanup_rewrites"} {
+		if _, err := s.Set(k, "true"); err == nil {
+			t.Errorf("%s is set per Style now; Set should refuse it", k)
+		}
 	}
 }
 

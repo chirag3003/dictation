@@ -69,11 +69,12 @@ type Config struct {
 	// the directory of the dictationd executable.
 	LlamaDir string `toml:"llama_dir"`
 	// Formatting lets the Cleanup LLM give structure, such as a list, to
-	// the final text; needs cleanup_llm. Never applied in terminals.
+	// the final text. Moved into the Default Style (styles.toml): only read
+	// once, to seed it when styles.toml does not exist yet.
 	Formatting bool `toml:"formatting"`
-	// CleanupRewrites lets the Cleanup LLM restructure sentences for
-	// grammar and clarity, which may change the speaker's wording; needs
-	// cleanup_llm. Off by default.
+	// CleanupRewrites lets the Cleanup LLM restructure sentences. Moved
+	// into the Default Style's may rewrite switch: only read once, to seed
+	// it when styles.toml does not exist yet.
 	CleanupRewrites bool `toml:"cleanup_rewrites"`
 	// CleanupIdleACMinutes is how long the Cleanup LLM may sit idle on AC
 	// power before it is unloaded; 0 keeps it loaded (ADR 0002).

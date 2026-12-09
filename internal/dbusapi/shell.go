@@ -55,7 +55,8 @@ func (s *Shell) InsertFormatted(text, html string) (string, error) {
 type App struct {
 	ID       string // desktop app id, e.g. org.gnome.Ptyxis; may be empty
 	WMClass  string
-	Terminal bool // Insertion pastes with Ctrl+Shift+V
+	Terminal bool   // Insertion pastes with Ctrl+Shift+V
+	Title    string // the focused window's title
 }
 
 // FocusedApp asks the extension which application has focus.
@@ -64,7 +65,7 @@ func (s *Shell) FocusedApp() (App, error) {
 	defer cancel()
 	var a App
 	err := s.obj.CallWithContext(ctx, ShellInterface+".GetFocusedApp", dbus.FlagNoAutoStart).
-		Store(&a.ID, &a.WMClass, &a.Terminal)
+		Store(&a.ID, &a.WMClass, &a.Terminal, &a.Title)
 	return a, err
 }
 

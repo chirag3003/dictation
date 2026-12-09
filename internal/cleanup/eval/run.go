@@ -11,11 +11,13 @@ import (
 
 // Case is one real Transcript with its expected output. Formatting, when
 // set, is the expected text with Formatting on; otherwise Cleanup is.
+// Style, when set, names the built-in Style the case runs through.
 type Case struct {
 	Name       string `json:"name"`
 	Transcript string `json:"transcript"`
 	Cleanup    string `json:"cleanup"`
 	Formatting string `json:"formatting,omitempty"`
+	Style      string `json:"style,omitempty"`
 }
 
 // Want is the output the model should produce for c.
@@ -49,6 +51,12 @@ type Result struct {
 type Runner struct {
 	Threshold float64          // divergence guard threshold being evaluated
 	Now       func() time.Time // nil means time.Now
+	// Style returns the prompt options of a Case's Style; nil, or false,
+	// skips Style cases.
+	Style func(name string) (PromptOptions, bool)
+	// Guarded runs a Style case through the divergence guard, returning
+	// what would be inserted; nil scores the raw model output.
+	Guarded func(ctx context.Context, c Completer, rules string, o PromptOptions) (string, error)
 }
 
 func normalize(s string) string {
@@ -71,8 +79,27 @@ func (r Runner) Run(ctx context.Context, model string, c Completer, cases []Case
 	scored := 0
 	for _, tc := range cases {
 		rules := cleanup.Rules(tc.Transcript)
+		msgs := Prompt(rules)
+		var opts PromptOptions
+		if tc.Style != "" {
+			ok := false
+			if r.Style != nil {
+				opts, ok = r.Style(tc.Style)
+			}
+			if !ok {
+				res.Cases--
+				continue
+			}
+			msgs = PromptFor(rules, opts)
+		}
 		start := now()
-		out, err := c.Complete(ctx, Prompt(rules))
+		var out string
+		var err error
+		if tc.Style != "" && r.Guarded != nil {
+			out, err = r.Guarded(ctx, c, rules, opts)
+		} else {
+			out, err = c.Complete(ctx, msgs)
+		}
 		d := now().Sub(start)
 		lat = append(lat, d)
 		res.Max = max(res.Max, d)
@@ -94,8 +121,8 @@ func (r Runner) Run(ctx context.Context, model string, c Completer, cases []Case
 			res.Failures = append(res.Failures, tc.Name)
 		}
 	}
-	if len(cases) > 0 {
-		res.Accuracy = float64(res.Correct) / float64(len(cases))
+	if res.Cases > 0 {
+		res.Accuracy = float64(res.Correct) / float64(res.Cases)
 	}
 	if scored > 0 {
 		res.MeanDivergence = divSum / float64(scored)

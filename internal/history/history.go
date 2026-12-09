@@ -23,6 +23,7 @@ type Entry struct {
 	Latency         time.Duration // release-to-text
 	InsertionMethod string        // commit, paste, clipboard-only, or empty
 	TargetApp       string        // focused app at Insertion, or empty
+	Style           string        // name of the Style Cleanup used, or empty
 }
 
 // ErrNotFound is returned for an ID that is not in the history.
@@ -42,7 +43,8 @@ const schema = `CREATE TABLE IF NOT EXISTS entries (
 	latency_ms INTEGER NOT NULL,
 	insertion_method TEXT NOT NULL,
 	target_app TEXT NOT NULL,
-	transcript TEXT NOT NULL DEFAULT ''
+	transcript TEXT NOT NULL DEFAULT '',
+	style TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS entries_time ON entries(time_ms);`
 
@@ -75,16 +77,21 @@ func Open(path string, retention time.Duration) (*Store, error) {
 
 // migrate brings a database from an older schema up to date. Entries saved
 // before Transcripts were kept get an empty Transcript: the raw text is gone.
+// Entries saved before Styles get no Style.
 func migrate(db *sql.DB) error {
-	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = 'transcript'`).Scan(&n); err != nil {
-		return err
+	for _, col := range []string{"transcript", "style"} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = ?`, col).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE entries ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
 	}
-	if n > 0 {
-		return nil
-	}
-	_, err := db.Exec(`ALTER TABLE entries ADD COLUMN transcript TEXT NOT NULL DEFAULT ''`)
-	return err
+	return nil
 }
 
 // Close closes the database.
@@ -100,9 +107,9 @@ func (s *Store) prune() error {
 
 // Add stores e and returns its ID. e.ID is ignored.
 func (s *Store) Add(e Entry) (int64, error) {
-	res, err := s.db.Exec(`INSERT INTO entries (time_ms, text, model, latency_ms, insertion_method, target_app, transcript)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		e.Time.UnixMilli(), e.Text, e.Model, e.Latency.Milliseconds(), e.InsertionMethod, e.TargetApp, e.Transcript)
+	res, err := s.db.Exec(`INSERT INTO entries (time_ms, text, model, latency_ms, insertion_method, target_app, transcript, style)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.Time.UnixMilli(), e.Text, e.Model, e.Latency.Milliseconds(), e.InsertionMethod, e.TargetApp, e.Transcript, e.Style)
 	if err != nil {
 		return 0, err
 	}
@@ -112,12 +119,12 @@ func (s *Store) Add(e Entry) (int64, error) {
 	return res.LastInsertId()
 }
 
-const columns = `id, time_ms, text, model, latency_ms, insertion_method, target_app, transcript`
+const columns = `id, time_ms, text, model, latency_ms, insertion_method, target_app, transcript, style`
 
 func scan(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var t, l int64
-	err := row.Scan(&e.ID, &t, &e.Text, &e.Model, &l, &e.InsertionMethod, &e.TargetApp, &e.Transcript)
+	err := row.Scan(&e.ID, &t, &e.Text, &e.Model, &l, &e.InsertionMethod, &e.TargetApp, &e.Transcript, &e.Style)
 	e.Time = time.UnixMilli(t)
 	e.Latency = time.Duration(l) * time.Millisecond
 	return e, err

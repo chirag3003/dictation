@@ -47,6 +47,7 @@ type Entry struct {
 	InsertionMethod string `json:"insertionMethod"`
 	TargetApp       string `json:"targetApp"`
 	Transcript      string `json:"transcript"` // empty for entries saved before Transcripts were kept
+	Style           string `json:"style"`      // empty without the Cleanup LLM
 }
 
 // Page is what the History screen shows: a state and, when it is ok, the
@@ -103,7 +104,7 @@ func (h *History) List(query string) (Page, error) {
 	for i, e := range es {
 		out[i] = Entry{
 			ID: e.ID, TimeMs: e.Time.UnixMilli(), Text: e.Text, Model: e.Model,
-			LatencyMs: e.Latency.Milliseconds(), InsertionMethod: e.InsertionMethod, TargetApp: e.TargetApp,
+			LatencyMs: e.Latency.Milliseconds(), InsertionMethod: e.InsertionMethod, TargetApp: e.TargetApp, Style: e.Style,
 			Transcript: e.Transcript,
 		}
 	}
