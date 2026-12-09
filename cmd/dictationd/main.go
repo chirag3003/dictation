@@ -195,6 +195,13 @@ func run() error {
 	llm := &llmCleanup{store: store, status: srv.SetCleanupStatus}
 	llm.set(cfg)
 	defer llm.stop()
+	emitState := events.StateChanged
+	events.StateChanged = func(st dictation.State) {
+		if st == dictation.Listening {
+			llm.wake() // a Dictation started: wake the GPU before release
+		}
+		emitState(st)
+	}
 
 	shell := dbusapi.NewShell(conn)
 	// Without the extension, Insertion falls back to the portals.

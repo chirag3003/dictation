@@ -3,14 +3,21 @@
 //
 // The child is started on first use, restarted if it crashes, and killed to
 // unload the model, which is the only way to free the GPU's CUDA context.
+// Each fresh child is warmed up with a throwaway request before it counts as
+// ready, so one-off work such as compiling Vulkan shaders (1–30 s) happens
+// at load time rather than in the first Dictation.
 // Residency follows ADR 0002: stay loaded on AC power, unload after an idle
 // period on battery; both timeouts are configurable.
 package llmserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -41,9 +48,10 @@ type Config struct {
 	Policy    Policy
 	OnAC      func() bool // nil means OnACPower("/sys/class/power_supply")
 
-	StartTimeout time.Duration // health wait per start; default 60s
-	CheckEvery   time.Duration // idle check period; default 30s
-	RestartDelay time.Duration // pause before restarting a crashed child; default 1s
+	StartTimeout  time.Duration // health wait per start; default 60s
+	WarmupTimeout time.Duration // bound on the warm-up after each start and on a Wake; default 60s
+	CheckEvery    time.Duration // idle check period; default 30s
+	RestartDelay  time.Duration // pause before restarting a crashed child; default 1s
 }
 
 // Supervisor owns at most one llama-server child.
@@ -61,6 +69,7 @@ type Supervisor struct {
 	closed   bool
 	quit     chan struct{}
 	starting *attempt // load in progress, or nil
+	waking   bool     // a Wake request is in flight
 }
 
 // attempt is one load of the child.
@@ -77,6 +86,9 @@ func New(cfg Config) *Supervisor {
 	}
 	if cfg.StartTimeout == 0 {
 		cfg.StartTimeout = 60 * time.Second
+	}
+	if cfg.WarmupTimeout == 0 {
+		cfg.WarmupTimeout = 60 * time.Second
 	}
 	if cfg.CheckEvery == 0 {
 		cfg.CheckEvery = 30 * time.Second
@@ -130,6 +142,32 @@ func (s *Supervisor) Running() bool {
 	return s.cmd != nil
 }
 
+// Wake readies a running child for a request that is about to come: it
+// sends a throwaway one-token request in the background, so a GPU that has
+// dropped to idle clocks is awake by then. It never starts a child, never
+// blocks, and does nothing while an earlier wake is still in flight. It
+// counts as a use for the idle timeout.
+func (s *Supervisor) Wake() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cmd == nil || s.waking {
+		return
+	}
+	s.waking = true
+	s.lastUse = time.Now()
+	url := s.url
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), s.cfg.WarmupTimeout)
+		defer cancel()
+		if err := poke(ctx, url); err != nil {
+			log.Printf("llmserver: wake: %v", err)
+		}
+		s.mu.Lock()
+		s.waking = false
+		s.mu.Unlock()
+	}()
+}
+
 // Unload kills the child, or gives up a load, freeing its GPU memory. The
 // next Ensure reloads.
 func (s *Supervisor) Unload() {
@@ -174,13 +212,16 @@ func (s *Supervisor) startLocked() *attempt {
 	return a
 }
 
-// load starts the child and waits for it to be healthy, without s.mu.
+// load starts the child, waits for it to be healthy and warms it up,
+// without s.mu.
 func (s *Supervisor) load(a *attempt) {
 	cmd, url, exited, err := s.spawn()
 	if err == nil {
 		err = s.waitHealthy(url, exited, a.abort)
 		if err != nil {
 			_ = cmd.Process.Kill()
+		} else {
+			s.warmUp(url, a.abort)
 		}
 	}
 	s.mu.Lock()
@@ -188,9 +229,13 @@ func (s *Supervisor) load(a *attempt) {
 		s.starting = nil
 	}
 	if err == nil {
+		// Checked under s.mu: onExit ignores a child that is not yet s.cmd,
+		// so one that died while warming up must not become s.cmd.
 		select {
 		case <-a.abort:
 			err = errors.New("llmserver: load aborted")
+		case <-exited:
+			err = errors.New("llmserver: llama-server exited during warm-up")
 		default:
 			s.cmd, s.url = cmd, url
 		}
@@ -239,9 +284,10 @@ func (s *Supervisor) spawn() (*exec.Cmd, string, chan struct{}, error) {
 	return cmd, "http://127.0.0.1:" + strconv.Itoa(port), exited, nil
 }
 
-func (s *Supervisor) waitHealthy(url string, exited, abort <-chan struct{}) error {
-	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.StartTimeout)
-	defer cancel()
+// loadContext ends after d, or as soon as the load is aborted or the
+// supervisor stops.
+func (s *Supervisor) loadContext(abort <-chan struct{}, d time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
 	go func() {
 		select {
 		case <-abort:
@@ -251,6 +297,12 @@ func (s *Supervisor) waitHealthy(url string, exited, abort <-chan struct{}) erro
 		case <-ctx.Done():
 		}
 	}()
+	return ctx, cancel
+}
+
+func (s *Supervisor) waitHealthy(url string, exited, abort <-chan struct{}) error {
+	ctx, cancel := s.loadContext(abort, s.cfg.StartTimeout)
+	defer cancel()
 	for {
 		if healthy(ctx, url) {
 			return nil
@@ -263,6 +315,45 @@ func (s *Supervisor) waitHealthy(url string, exited, abort <-chan struct{}) erro
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+}
+
+// warmUp sends a fresh child one throwaway request, so its first real
+// request does not pay for one-off work such as compiling Vulkan shaders.
+// A failure is only logged: the child still serves, just slowly at first.
+func (s *Supervisor) warmUp(url string, abort <-chan struct{}) {
+	ctx, cancel := s.loadContext(abort, s.cfg.WarmupTimeout)
+	defer cancel()
+	t0 := time.Now()
+	if err := poke(ctx, url); err != nil {
+		log.Printf("llmserver: warm-up failed after %v (serving anyway): %v", time.Since(t0).Round(time.Millisecond), err)
+		return
+	}
+	log.Printf("llmserver: warm-up done in %v", time.Since(t0).Round(time.Millisecond))
+}
+
+// poke runs the model once: a one-token chat completion without thinking.
+func poke(ctx context.Context, url string) error {
+	body, _ := json.Marshal(map[string]any{
+		"messages":             []map[string]string{{"role": "user", "content": "Hi"}},
+		"max_tokens":           1,
+		"temperature":          0,
+		"chat_template_kwargs": map[string]any{"enable_thinking": false},
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url+"/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("llama-server: %s", resp.Status)
+	}
+	return nil
 }
 
 // onExit restarts a child that died on its own (not via Unload or Stop).

@@ -121,12 +121,12 @@ func TestLiveTextInAppIsOffByDefaultAndSettable(t *testing.T) {
 	}
 }
 
-func TestLLMCleanupIsOffByDefaultWithSmallestModelSelected(t *testing.T) {
+func TestLLMCleanupIsOffByDefaultWithQwen2BSelected(t *testing.T) {
 	c := config.Default()
 	if c.CleanupLLM {
 		t.Fatal("cleanup_llm must be off by default")
 	}
-	if c.CleanupModel != "qwen3.5-0.8b-q8_0" {
+	if c.CleanupModel != "qwen3.5-2b-q4_k_m" { // 0.8B barely edits text
 		t.Fatalf("cleanup_model = %q", c.CleanupModel)
 	}
 	path := filepath.Join(t.TempDir(), "config.toml")

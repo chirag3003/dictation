@@ -2,10 +2,17 @@ package llmserver_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -14,7 +21,12 @@ import (
 )
 
 // The test binary doubles as a fake llama-server: with FAKE_LLAMA_SERVER=1
-// it serves /health on the --port it is given and nothing else.
+// it serves /health and /v1/chat/completions on the --port it is given.
+// Chat completions take FAKE_LLAMA_CHAT_DELAY, answer with
+// FAKE_LLAMA_CHAT_STATUS (default 200), and are appended to the file
+// FAKE_LLAMA_CHAT_LOG once answered, one request body per line. With
+// FAKE_LLAMA_CHAT_CRASH_ONCE set to a path that does not exist yet, the
+// first chat completion of any child creates it and crashes that child.
 func TestMain(m *testing.M) {
 	if os.Getenv("FAKE_LLAMA_SERVER") == "1" {
 		fakeServer()
@@ -36,20 +48,116 @@ func fakeServer() {
 	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"status":"ok"}`)
 	})
+	var logMu sync.Mutex
+	http.HandleFunc("/v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if p := os.Getenv("FAKE_LLAMA_CHAT_CRASH_ONCE"); p != "" {
+			if f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL, 0o644); err == nil {
+				f.Close()
+				crashHoldingConn(w)
+			}
+		}
+		if d, err := time.ParseDuration(os.Getenv("FAKE_LLAMA_CHAT_DELAY")); err == nil {
+			time.Sleep(d)
+		}
+		if path := os.Getenv("FAKE_LLAMA_CHAT_LOG"); path != "" {
+			logMu.Lock()
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+			if err == nil {
+				f.Write(append(body, '\n'))
+				f.Close()
+			}
+			logMu.Unlock()
+		}
+		if code, err := strconv.Atoi(os.Getenv("FAKE_LLAMA_CHAT_STATUS")); err == nil {
+			w.WriteHeader(code)
+			return
+		}
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"Hi"}}]}`)
+	})
 	_ = http.ListenAndServe("127.0.0.1:"+port, nil)
+}
+
+// crashHoldingConn exits the fake server mid-request while a grandchild
+// keeps the connection open, so the client notices only at its timeout,
+// well after the supervisor has seen the child exit.
+func crashHoldingConn(w http.ResponseWriter) {
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err == nil {
+		if f, err := conn.(*net.TCPConn).File(); err == nil {
+			hold := exec.Command("sleep", "5")
+			hold.ExtraFiles = []*os.File{f}
+			_ = hold.Start()
+		}
+	}
+	os.Exit(1)
+}
+
+// chatRequest is a chat completion as the fake server received it.
+type chatRequest struct {
+	Messages []struct {
+		Role, Content string
+	}
+	MaxTokens          *int           `json:"max_tokens"`
+	Temperature        *float64       `json:"temperature"`
+	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs"`
+}
+
+// chatLog makes the fake server record its chat completions and returns a
+// func that reads those answered so far.
+func chatLog(t *testing.T) func() []chatRequest {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "chat.log")
+	t.Setenv("FAKE_LLAMA_CHAT_LOG", path)
+	return func() []chatRequest {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			return nil
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		var out []chatRequest
+		for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			var r chatRequest
+			if err := json.Unmarshal([]byte(line), &r); err != nil {
+				t.Fatalf("bad request %q: %v", line, err)
+			}
+			out = append(out, r)
+		}
+		return out
+	}
+}
+
+// isThrowaway reports whether r is a minimal one-token request that does
+// not think, as warm-ups and wakes are.
+func isThrowaway(r chatRequest) bool {
+	return len(r.Messages) > 0 && r.MaxTokens != nil && *r.MaxTokens == 1 &&
+		r.Temperature != nil && *r.Temperature == 0 &&
+		r.ChatTemplateKwargs["enable_thinking"] == false
 }
 
 func newSup(t *testing.T, p llmserver.Policy, onAC bool) *llmserver.Supervisor {
 	t.Helper()
+	return newSupWith(t, func(c *llmserver.Config) { c.Policy, c.OnAC = p, func() bool { return onAC } })
+}
+
+// newSupWith runs the fake server with the config adjusted by edit.
+func newSupWith(t *testing.T, edit func(*llmserver.Config)) *llmserver.Supervisor {
+	t.Helper()
 	t.Setenv("FAKE_LLAMA_SERVER", "1")
-	s := llmserver.New(llmserver.Config{
+	cfg := llmserver.Config{
 		Binary:       os.Args[0],
 		ModelPath:    "/models/fake.gguf",
-		Policy:       p,
-		OnAC:         func() bool { return onAC },
+		Policy:       llmserver.DefaultPolicy,
+		OnAC:         func() bool { return true },
 		CheckEvery:   20 * time.Millisecond,
 		RestartDelay: 10 * time.Millisecond,
-	})
+	}
+	if edit != nil {
+		edit(&cfg)
+	}
+	s := llmserver.New(cfg)
 	t.Cleanup(s.Stop)
 	return s
 }
@@ -175,4 +283,94 @@ func TestStopDoesNotWaitForLoad(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 		t.Fatal("Stop blocked behind a model load")
 	}
+}
+
+func TestEnsureWarmsUpAFreshChildBeforeReturning(t *testing.T) {
+	chats := chatLog(t)
+	t.Setenv("FAKE_LLAMA_CHAT_DELAY", "200ms") // shader compile on first use
+	s := newSup(t, llmserver.DefaultPolicy, true)
+	if _, err := s.Ensure(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	reqs := chats()
+	if len(reqs) != 1 || !isThrowaway(reqs[0]) {
+		t.Fatalf("answered requests at ready = %+v; want one finished one-token warm-up", reqs)
+	}
+	if _, err := s.Ensure(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(chats()); n != 1 {
+		t.Fatalf("%d requests after a second Ensure; only a fresh child is warmed up", n)
+	}
+}
+
+func TestFailedWarmUpStillServes(t *testing.T) {
+	t.Setenv("FAKE_LLAMA_CHAT_STATUS", "500")
+	s := newSup(t, llmserver.DefaultPolicy, true)
+	url, err := s.Ensure(context.Background())
+	if err != nil || !healthy(url) {
+		t.Fatalf("Ensure = %q, %v; a failed warm-up must not fail the load", url, err)
+	}
+}
+
+func TestWarmUpIsBoundedByItsTimeout(t *testing.T) {
+	t.Setenv("FAKE_LLAMA_CHAT_DELAY", "30s") // a hung warm-up
+	s := newSupWith(t, func(c *llmserver.Config) { c.WarmupTimeout = 200 * time.Millisecond })
+	t0 := time.Now()
+	url, err := s.Ensure(context.Background())
+	if err != nil || !healthy(url) {
+		t.Fatalf("Ensure = %q, %v", url, err)
+	}
+	if d := time.Since(t0); d > 2*time.Second {
+		t.Fatalf("Ensure took %v behind a hung warm-up", d)
+	}
+}
+
+func TestChildDyingDuringWarmUpIsNotReportedReady(t *testing.T) {
+	t.Setenv("FAKE_LLAMA_CHAT_CRASH_ONCE", filepath.Join(t.TempDir(), "crashed"))
+	s := newSupWith(t, func(c *llmserver.Config) { c.WarmupTimeout = 300 * time.Millisecond })
+	if url, err := s.Ensure(context.Background()); err == nil {
+		t.Fatalf("Ensure = %q for a child that died during its warm-up", url)
+	}
+	url, err := s.Ensure(context.Background()) // the next use loads afresh
+	if err != nil || !healthy(url) {
+		t.Fatalf("reload: %q, %v", url, err)
+	}
+}
+
+func TestWakeNeverStartsAChild(t *testing.T) {
+	chats := chatLog(t)
+	s := newSup(t, llmserver.DefaultPolicy, true)
+	s.Wake()
+	time.Sleep(200 * time.Millisecond) // long enough for a load to start
+	if s.Running() || s.PID() != 0 || len(chats()) != 0 {
+		t.Fatal("Wake started a child")
+	}
+}
+
+func TestWakePokesARunningChildOnceAtATimeWithoutBlocking(t *testing.T) {
+	chats := chatLog(t)
+	t.Setenv("FAKE_LLAMA_CHAT_DELAY", "300ms") // a GPU waking from idle
+	s := newSup(t, llmserver.DefaultPolicy, true)
+	if _, err := s.Ensure(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	warmups := len(chats())
+
+	t0 := time.Now()
+	for range 5 { // presses while the first wake is still in flight
+		s.Wake()
+	}
+	if d := time.Since(t0); d > 50*time.Millisecond {
+		t.Fatalf("Wake blocked for %v", d)
+	}
+	waitFor(t, "the wake request", func() bool { return len(chats()) > warmups })
+	time.Sleep(400 * time.Millisecond) // any piled-up wakes would land by now
+	reqs := chats()[warmups:]
+	if len(reqs) != 1 || !isThrowaway(reqs[0]) {
+		t.Fatalf("wake requests = %+v; want one one-token request", reqs)
+	}
+
+	s.Wake() // the first has finished: the next press wakes again
+	waitFor(t, "a second wake", func() bool { return len(chats()) == warmups+2 })
 }

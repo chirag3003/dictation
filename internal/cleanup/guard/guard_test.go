@@ -44,9 +44,12 @@ func TestClean(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, v := guard.Guard{Model: stub{out: c.out}, Formatting: true}.Clean(context.Background(), c.in)
+			got, v, err := guard.Guard{Model: stub{out: c.out}, Formatting: true}.Clean(context.Background(), c.in)
 			if got != c.want || v != c.verdict {
 				t.Fatalf("Clean = %q, %v; want %q, %v", got, v, c.want, c.verdict)
+			}
+			if (err != nil) != (v == guard.Failed) {
+				t.Fatalf("err = %v with verdict %v; want an error exactly when Failed", err, v)
 			}
 		})
 	}
@@ -57,9 +60,12 @@ func TestCleanFallsBackAtDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	t0 := time.Now()
-	got, v := g.Clean(ctx, "Hello there.")
+	got, v, err := g.Clean(ctx, "Hello there.")
 	if got != "Hello there." || v != guard.Failed {
 		t.Fatalf("Clean = %q, %v", got, v)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the missed deadline", err)
 	}
 	if d := time.Since(t0); d > 200*time.Millisecond {
 		t.Fatalf("waited %v past the deadline", d)
@@ -71,9 +77,12 @@ type errModel struct{}
 func (errModel) Complete(context.Context, string) (string, error) { return "", errors.New("down") }
 
 func TestCleanFallsBackOnError(t *testing.T) {
-	got, v := guard.Guard{Model: errModel{}}.Clean(context.Background(), "Hi.")
+	got, v, err := guard.Guard{Model: errModel{}}.Clean(context.Background(), "Hi.")
 	if got != "Hi." || v != guard.Failed {
 		t.Fatalf("Clean = %q, %v", got, v)
+	}
+	if err == nil || !strings.Contains(err.Error(), "down") {
+		t.Fatalf("err = %v, want the model's error", err)
 	}
 }
 
@@ -90,7 +99,7 @@ func (r recorder) Complete(_ context.Context, p string) (string, error) {
 func TestCleanWithoutFormattingGivesOneLine(t *testing.T) {
 	var prompt string
 	g := guard.Guard{Model: recorder{out: "Things to pack:\n- tent\n- stove", prompt: &prompt}}
-	got, v := g.Clean(context.Background(), "Things to pack tent and stove.")
+	got, v, _ := g.Clean(context.Background(), "Things to pack tent and stove.")
 	if got != "Things to pack: tent, stove" || v != guard.Accepted {
 		t.Fatalf("Clean = %q, %v", got, v)
 	}

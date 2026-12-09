@@ -35,7 +35,7 @@ func TestGetShowsCleanupSettings(t *testing.T) {
 	s, path := newSettings(t, &fakeConfigService{})
 	config.Set(path, "cleanup_llm", "true")
 	v, err := s.Get()
-	if err != nil || !v.CleanupLLM || v.Formatting || v.CleanupModel != models.CleanupModels()[0].ID {
+	if err != nil || !v.CleanupLLM || v.Formatting || v.CleanupModel != models.DefaultCleanup.ID {
 		t.Fatalf("got %+v, %v", v, err)
 	}
 }
@@ -67,8 +67,11 @@ func TestCleanupModelsShowVRAMSpeedAndBudget(t *testing.T) {
 		t.Fatalf("got %d models, %v", len(ms), err)
 	}
 	small := cleanupModel(t, s, "qwen3.5-0.8b-q8_0")
-	if !small.Selected || small.OverBudget || small.VRAM != 1150<<20 || small.Speed != "fastest" || small.Installed {
+	if small.Selected || small.OverBudget || small.VRAM != 1150<<20 || small.Speed != "fastest" || small.Installed {
 		t.Fatalf("small %+v", small)
+	}
+	if def := cleanupModel(t, s, "qwen3.5-2b-q4_k_m"); !def.Selected || def.OverBudget {
+		t.Fatalf("default %+v", def)
 	}
 	big := cleanupModel(t, s, "qwen3.5-9b-q4_k_m")
 	if !big.OverBudget || big.Selected || big.Speed != "slow" {
@@ -124,7 +127,7 @@ func TestUseCleanupModelSavesAndReloads(t *testing.T) {
 
 func TestDeleteCleanupModel(t *testing.T) {
 	s, path := newSettings(t, nil)
-	sel := models.CleanupModels()[0]
+	sel := models.DefaultCleanup
 	install(t, s.store, sel)
 	config.Set(path, "cleanup_llm", "true")
 	if err := s.DeleteCleanup(sel.ID); err == nil {

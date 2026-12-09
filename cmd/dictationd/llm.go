@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
@@ -26,6 +27,8 @@ type llmCleanup struct {
 	key   string // model path, binary and idle policy of the running supervisor
 	sup   *llmserver.Supervisor
 	guard *guard.Guard
+
+	cleaning atomic.Int32 // LLM passes in flight
 }
 
 // set applies the Cleanup settings, starting, switching or stopping the
@@ -129,10 +132,37 @@ func (l *llmCleanup) clean(ctx context.Context, rules string) string {
 	if g == nil {
 		return rules
 	}
+	l.cleaning.Add(1)
+	defer l.cleaning.Add(-1)
 	t0 := time.Now()
-	out, v := g.Clean(ctx, rules)
-	log.Printf("LLM cleanup %v in %v", v, time.Since(t0).Round(time.Millisecond))
+	out, v, err := g.Clean(ctx, rules)
+	took := time.Since(t0).Round(time.Millisecond)
+	switch {
+	case v == guard.Accepted:
+		log.Printf("LLM cleanup accepted in %v", took)
+	case err != nil:
+		log.Printf("LLM cleanup fell back to rules in %v: %v: %v", took, v, err)
+	default:
+		log.Printf("LLM cleanup fell back to rules in %v: %v", took, v)
+	}
 	return out
+}
+
+// wake readies the LLM pass when a Dictation starts, so the GPU is awake by
+// release. It does nothing while the LLM pass is off, never starts or
+// loads the child, and never blocks. It skips while an earlier Dictation's
+// LLM pass is in flight: the GPU is awake then, and batching the wake with
+// that request can stall it on a one-off shader compile.
+func (l *llmCleanup) wake() {
+	if l.cleaning.Load() > 0 {
+		return
+	}
+	l.mu.Lock()
+	sup := l.sup
+	l.mu.Unlock()
+	if sup != nil {
+		sup.Wake()
+	}
 }
 
 func (l *llmCleanup) stop() { l.set(config.Config{}) }

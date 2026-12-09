@@ -6,6 +6,7 @@ package guard
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"unicode"
 
@@ -45,8 +46,11 @@ type Guard struct {
 }
 
 // Clean returns the LLM's Cleanup of rules, or rules itself when the guard
-// rejects the output. It returns no later than ctx's deadline.
-func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict) {
+// rejects the output. It returns no later than ctx's deadline. The error
+// says why the verdict is Failed (the model's error, ctx's error when the
+// deadline passed first, or an empty answer) and is nil otherwise; the
+// text is usable either way.
+func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict, error) {
 	type answer struct {
 		out string
 		err error
@@ -60,14 +64,17 @@ func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict) {
 	select {
 	case a = <-ch:
 	case <-ctx.Done():
-		return rules, Failed
+		return rules, Failed, ctx.Err()
+	}
+	if a.err != nil {
+		return rules, Failed, a.err
 	}
 	out := strings.TrimSpace(a.out)
 	if !g.Formatting {
 		out = format.Flatten(out)
 	}
-	if a.err != nil || out == "" {
-		return rules, Failed
+	if out == "" {
+		return rules, Failed, errors.New("empty answer")
 	}
 	max := g.MaxDivergence
 	if max == 0 {
@@ -75,12 +82,12 @@ func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict) {
 	}
 	words := format.StripMarkers(out) // list markers are structure, not words
 	if eval.Divergence(rules, words) > max {
-		return rules, Diverged
+		return rules, Diverged, nil
 	}
 	if added(rules, words) {
-		return rules, AddedWords
+		return rules, AddedWords, nil
 	}
-	return out, Accepted
+	return out, Accepted, nil
 }
 
 // grammar words may be added by a grammar fix.

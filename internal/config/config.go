@@ -101,7 +101,7 @@ func Default() Config {
 		History:         true,
 		HistoryDays:     30,
 		Sounds:          true,
-		CleanupModel:    models.CleanupModels()[0].ID,
+		CleanupModel:    models.DefaultCleanup.ID,
 
 		CleanupIdleACMinutes:      int(llmserver.DefaultPolicy.ACIdle / time.Minute),
 		CleanupIdleBatteryMinutes: int(llmserver.DefaultPolicy.BatteryIdle / time.Minute),

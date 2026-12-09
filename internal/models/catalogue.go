@@ -105,6 +105,10 @@ const KindCleanupLLM = "cleanup-llm"
 // (ADR 0002). Larger models are opt-in.
 const CleanupVRAMBudget = 3 << 30
 
+// DefaultCleanup is the default Cleanup LLM: Qwen3.5 2B, because 0.8B
+// barely edits the text in practice.
+var DefaultCleanup = qwen35_2B
+
 const hf = "https://huggingface.co/"
 
 // VRAM figures are estimates, not yet measured on hardware: weights plus
