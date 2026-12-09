@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -51,13 +52,17 @@ func TestBundledCasesLoad(t *testing.T) {
 	}
 }
 
-func TestServerCompleterUsesChatCompletions(t *testing.T) {
+func TestServerCompleterPostsTheChatMessages(t *testing.T) {
+	var req struct {
+		Messages           []eval.Message `json:"messages"`
+		Temperature        *float64       `json:"temperature"`
+		MaxTokens          int            `json:"max_tokens"`
+		ChatTemplateKwargs struct {
+			EnableThinking *bool `json:"enable_thinking"`
+		} `json:"chat_template_kwargs"`
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Messages    []struct{ Content string } `json:"messages"`
-			Temperature float64                    `json:"temperature"`
-		}
-		if r.URL.Path != "/v1/chat/completions" || json.NewDecoder(r.Body).Decode(&req) != nil || req.Messages[0].Content != "hi" {
+		if r.URL.Path != "/v1/chat/completions" || json.NewDecoder(r.Body).Decode(&req) != nil {
 			http.Error(w, "bad", 400)
 			return
 		}
@@ -65,8 +70,23 @@ func TestServerCompleterUsesChatCompletions(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := eval.ServerCompleter{URL: func(context.Context) (string, error) { return srv.URL, nil }}
-	got, err := c.Complete(context.Background(), "hi")
+	sent := []eval.Message{
+		{Role: "system", Content: "Be terse."},
+		{Role: "user", Content: "hi"},
+		{Role: "assistant", Content: "Hi."},
+		{Role: "user", Content: "hello"},
+	}
+	got, err := c.Complete(context.Background(), sent)
 	if err != nil || got != "Hello." {
 		t.Fatalf("Complete = %q, %v", got, err)
+	}
+	if !slices.Equal(req.Messages, sent) {
+		t.Errorf("posted messages %+v, want %+v", req.Messages, sent)
+	}
+	if req.Temperature == nil || *req.Temperature != 0 || req.MaxTokens != 512 {
+		t.Errorf("temperature %v, max_tokens %d; want 0 and 512", req.Temperature, req.MaxTokens)
+	}
+	if e := req.ChatTemplateKwargs.EnableThinking; e == nil || *e {
+		t.Errorf("enable_thinking = %v, want false", e)
 	}
 }

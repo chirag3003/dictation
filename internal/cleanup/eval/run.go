@@ -26,9 +26,9 @@ func (c Case) Want() string {
 	return c.Cleanup
 }
 
-// Completer sends a prompt to a Cleanup LLM and returns its reply.
+// Completer sends a chat to a Cleanup LLM and returns its reply.
 type Completer interface {
-	Complete(ctx context.Context, prompt string) (string, error)
+	Complete(ctx context.Context, msgs []Message) (string, error)
 }
 
 // Result scores one model over the test set.

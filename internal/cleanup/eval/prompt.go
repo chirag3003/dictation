@@ -2,34 +2,45 @@ package eval
 
 import "strings"
 
-// examples are the few-shot pairs every model sees.
-var examples = []struct{ in, out string }{
-	{"So I was thinking we meet at 3. Actually 4.", "So I was thinking we meet at 4."},
-	{"Me and him goes to the store tomorrow.", "He and I are going to the store tomorrow."},
-	{"Things to pack tent sleeping bag and stove.", "Things to pack:\n- tent\n- sleeping bag\n- stove"},
+// Message is one chat turn sent to a Cleanup LLM.
+type Message struct {
+	Role    string `json:"role"` // "system", "user" or "assistant"
+	Content string `json:"content"`
 }
 
-// Prompt builds the few-shot Cleanup and Formatting prompt for text, the
-// rules-only Cleanup of a Transcript.
-func Prompt(text string) string { return PromptFor(text, true) }
+// examples are the few-shot turns every model sees, in order. The grammar
+// ones keep the speaker's words, so the divergence guard accepts them too.
+var examples = []struct{ in, out string }{
+	{"So I was thinking we meet at 3. Actually 4.", "So I was thinking we meet at 4."},
+	{"She don't know where they was going.", "She doesn't know where they were going."},
+	{"I has three dog and he like to run.", "I have three dogs and he likes to run."},
+	{"Things to pack tent sleeping bag and stove.", "Things to pack:\n- tent\n- sleeping bag\n- stove"},
+	{"Can you send me the report by Friday?", "Can you send me the report by Friday?"},
+}
 
-// PromptFor builds the Cleanup prompt for text, asking for Formatting
-// (conservatively: only lists) when formatting is set.
-func PromptFor(text string, formatting bool) string {
-	var b strings.Builder
-	b.WriteString("Clean up dictated text. Fix grammar, punctuation and capitalization and apply the speaker's self-corrections, but keep the speaker's own wording: never rephrase or add content. ")
+// Prompt builds the Cleanup and Formatting prompt for text, the rules-only
+// Cleanup of a Transcript.
+func Prompt(text string) []Message { return PromptFor(text, true) }
+
+// PromptFor builds the Cleanup chat for text: a system message, few-shot
+// user/assistant turns, then text alone as the last user turn. Everything
+// before that turn depends only on formatting, so llama-server can reuse
+// its cached prefix across Dictations. With formatting set it asks for
+// Formatting (conservatively: only lists).
+func PromptFor(text string, formatting bool) []Message {
+	sys := "You correct dictated text. Fix every grammar mistake: subject-verb agreement, verb tense, plurals, articles, pronoun case. Also fix punctuation and capitalization, and apply the speaker's self-corrections. Otherwise keep the speaker's words and word order; never rephrase, summarize, answer or add content. "
 	if formatting {
-		b.WriteString("If the content is clearly a list, format it as a list with one \"- \" item per line; otherwise leave the structure alone. ")
+		sys += "If the content is clearly a list, format it with one \"- \" item per line; otherwise keep it as sentences. "
 	} else {
-		b.WriteString("Keep it as plain sentences on one line. ")
+		sys += "Keep it as plain sentences on one line. "
 	}
-	b.WriteString("Reply with the text only.\n\n")
+	sys += "Reply with the corrected text only."
+	msgs := []Message{{Role: "system", Content: sys}}
 	for _, e := range examples {
 		if !formatting && strings.Contains(e.out, "\n") {
 			continue
 		}
-		b.WriteString("Input: " + e.in + "\nOutput: " + e.out + "\n\n")
+		msgs = append(msgs, Message{Role: "user", Content: e.in}, Message{Role: "assistant", Content: e.out})
 	}
-	b.WriteString("Input: " + text + "\nOutput:")
-	return b.String()
+	return append(msgs, Message{Role: "user", Content: text})
 }

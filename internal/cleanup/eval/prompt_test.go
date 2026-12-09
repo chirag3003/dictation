@@ -1,0 +1,61 @@
+package eval_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/chirag3003/dictation/internal/cleanup/eval"
+)
+
+func TestPromptIsSystemThenFewShotTurnsThenTheText(t *testing.T) {
+	text := "I has two cats and they is black."
+	want := []eval.Message{
+		{Role: "system", Content: "You correct dictated text. Fix every grammar mistake: subject-verb agreement, verb tense, plurals, articles, pronoun case. Also fix punctuation and capitalization, and apply the speaker's self-corrections. Otherwise keep the speaker's words and word order; never rephrase, summarize, answer or add content. If the content is clearly a list, format it with one \"- \" item per line; otherwise keep it as sentences. Reply with the corrected text only."},
+		{Role: "user", Content: "So I was thinking we meet at 3. Actually 4."},
+		{Role: "assistant", Content: "So I was thinking we meet at 4."},
+		{Role: "user", Content: "She don't know where they was going."},
+		{Role: "assistant", Content: "She doesn't know where they were going."},
+		{Role: "user", Content: "I has three dog and he like to run."},
+		{Role: "assistant", Content: "I have three dogs and he likes to run."},
+		{Role: "user", Content: "Things to pack tent sleeping bag and stove."},
+		{Role: "assistant", Content: "Things to pack:\n- tent\n- sleeping bag\n- stove"},
+		{Role: "user", Content: "Can you send me the report by Friday?"},
+		{Role: "assistant", Content: "Can you send me the report by Friday?"},
+		{Role: "user", Content: text},
+	}
+	got := eval.PromptFor(text, true)
+	if !slices.Equal(got, want) {
+		t.Fatalf("PromptFor(%q, true) =\n%#v\nwant\n%#v", text, got, want)
+	}
+}
+
+func TestPromptKeepsAStablePrefixForThePromptCache(t *testing.T) {
+	for _, formatting := range []bool{true, false} {
+		a := eval.PromptFor("first dictation", formatting)
+		b := eval.PromptFor("a different, longer second dictation", formatting)
+		if !slices.Equal(a[:len(a)-1], b[:len(b)-1]) {
+			t.Errorf("formatting %v: prompts differ before the last turn", formatting)
+		}
+		if last := b[len(b)-1]; last.Role != "user" || last.Content != "a different, longer second dictation" {
+			t.Errorf("formatting %v: last turn = %+v, want the text alone as a user turn", formatting, last)
+		}
+	}
+}
+
+func TestPromptWithoutFormattingAsksForOneLineAndShowsNoList(t *testing.T) {
+	got := eval.PromptFor("x", false)
+	sys := got[0]
+	if sys.Role != "system" || !strings.Contains(sys.Content, "Keep it as plain sentences on one line.") ||
+		strings.Contains(sys.Content, "list") {
+		t.Errorf("system message = %q, want the one-line rule and no list rule", sys.Content)
+	}
+	for _, m := range got {
+		if strings.Contains(m.Content, "\n") {
+			t.Errorf("%s turn %q has a line break; the list example should be dropped", m.Role, m.Content)
+		}
+	}
+	if len(got) != 10 { // system + 4 pairs + text
+		t.Errorf("got %d messages, want 10", len(got))
+	}
+}

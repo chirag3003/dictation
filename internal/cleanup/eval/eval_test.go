@@ -3,7 +3,6 @@ package eval_test
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -31,12 +30,11 @@ type stub struct {
 	clock *time.Time
 }
 
-func (s stub) Complete(_ context.Context, prompt string) (string, error) {
+// Complete answers the text in the last user turn.
+func (s stub) Complete(_ context.Context, msgs []eval.Message) (string, error) {
 	*s.clock = s.clock.Add(100 * time.Millisecond)
-	for in, out := range s.out {
-		if strings.Contains(prompt, in) {
-			return out, nil
-		}
+	if out, ok := s.out[msgs[len(msgs)-1].Content]; ok {
+		return out, nil
 	}
 	return "", errors.New("no answer")
 }
@@ -50,9 +48,9 @@ func TestRunScoresAccuracyDivergenceAndLatency(t *testing.T) {
 	}
 	now := time.Unix(0, 0)
 	s := stub{clock: &now, out: map[string]string{
-		"Input: Send it to bob.":   "Send it to bob.",
-		"Input: Call me tomorrow.": "Phone me later today.",
-		"Input: Buy eggs milk.":    "Buy:\n- eggs\n- milk",
+		"Send it to bob.":   "Send it to bob.",
+		"Call me tomorrow.": "Phone me later today.",
+		"Buy eggs milk.":    "Buy:\n- eggs\n- milk",
 	}}
 	r := eval.Runner{Now: func() time.Time { return now }, Threshold: 0.5}
 	got := r.Run(context.Background(), "m1", s, cases)

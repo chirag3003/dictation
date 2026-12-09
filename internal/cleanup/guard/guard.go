@@ -17,9 +17,9 @@ import (
 // DefaultMaxDivergence is the share of words the model may change.
 const DefaultMaxDivergence = 0.4
 
-// Model completes a prompt, e.g. eval.ServerCompleter.
+// Model replies to a Cleanup chat, e.g. eval.ServerCompleter.
 type Model interface {
-	Complete(ctx context.Context, prompt string) (string, error)
+	Complete(ctx context.Context, msgs []eval.Message) (string, error)
 }
 
 // Verdict says why Clean returned what it did.

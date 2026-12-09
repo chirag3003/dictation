@@ -17,7 +17,8 @@ type ServerCompleter struct {
 	Client    *http.Client                          // nil means http.DefaultClient
 }
 
-func (s ServerCompleter) Complete(ctx context.Context, prompt string) (string, error) {
+// Complete posts msgs as the chat and returns the reply.
+func (s ServerCompleter) Complete(ctx context.Context, msgs []Message) (string, error) {
 	base, err := s.URL(ctx)
 	if err != nil {
 		return "", err
@@ -27,7 +28,7 @@ func (s ServerCompleter) Complete(ctx context.Context, prompt string) (string, e
 		maxTok = 512
 	}
 	body, _ := json.Marshal(map[string]any{
-		"messages":    []map[string]string{{"role": "user", "content": prompt}},
+		"messages":    msgs,
 		"temperature": 0,
 		"max_tokens":  maxTok,
 		// Thinking models (Qwen3.x) otherwise reason before answering,

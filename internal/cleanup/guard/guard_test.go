@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chirag3003/dictation/internal/cleanup/eval"
 	"github.com/chirag3003/dictation/internal/cleanup/guard"
 )
 
@@ -15,7 +16,7 @@ type stub struct {
 	delay time.Duration
 }
 
-func (s stub) Complete(ctx context.Context, prompt string) (string, error) {
+func (s stub) Complete(ctx context.Context, _ []eval.Message) (string, error) {
 	select {
 	case <-time.After(s.delay):
 		return s.out, nil
@@ -31,6 +32,8 @@ func TestClean(t *testing.T) {
 		verdict             guard.Verdict
 	}{
 		{"grammar fix accepted", "She don't like it.", "She doesn't like it.", "She doesn't like it.", guard.Accepted},
+		{"agreement fix accepted", "I has two cats and they is black.",
+			"I have two cats and they are black.", "I have two cats and they are black.", guard.Accepted},
 		{"list formatting accepted", "Things to pack tent sleeping bag and stove.",
 			"Things to pack:\n- tent\n- sleeping bag\n- stove", "Things to pack:\n- tent\n- sleeping bag\n- stove", guard.Accepted},
 		{"rephrase rejected", rules, "Tomorrow we shall visit a shop together.", rules, guard.Diverged},
@@ -55,6 +58,19 @@ func TestClean(t *testing.T) {
 	}
 }
 
+// The few-shot answers must be ones the guard accepts, or they teach the
+// model fixes that are thrown away.
+func TestCleanAcceptsEveryFewShotAnswer(t *testing.T) {
+	msgs := eval.PromptFor("x", true)
+	for i := 1; i+1 < len(msgs)-1; i += 2 {
+		in, out := msgs[i].Content, msgs[i+1].Content
+		got, v, err := guard.Guard{Model: stub{out: out}, Formatting: true}.Clean(context.Background(), in)
+		if got != out || v != guard.Accepted {
+			t.Errorf("Clean(%q) with answer %q = %q, %v, %v; want it accepted", in, out, got, v, err)
+		}
+	}
+}
+
 func TestCleanFallsBackAtDeadline(t *testing.T) {
 	g := guard.Guard{Model: stub{out: "Hello there.", delay: time.Second}}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -74,7 +90,9 @@ func TestCleanFallsBackAtDeadline(t *testing.T) {
 
 type errModel struct{}
 
-func (errModel) Complete(context.Context, string) (string, error) { return "", errors.New("down") }
+func (errModel) Complete(context.Context, []eval.Message) (string, error) {
+	return "", errors.New("down")
+}
 
 func TestCleanFallsBackOnError(t *testing.T) {
 	got, v, err := guard.Guard{Model: errModel{}}.Clean(context.Background(), "Hi.")
@@ -87,27 +105,49 @@ func TestCleanFallsBackOnError(t *testing.T) {
 }
 
 type recorder struct {
-	out    string
-	prompt *string
+	out  string
+	msgs *[]eval.Message
 }
 
-func (r recorder) Complete(_ context.Context, p string) (string, error) {
-	*r.prompt = p
+func (r recorder) Complete(_ context.Context, msgs []eval.Message) (string, error) {
+	*r.msgs = msgs
 	return r.out, nil
 }
 
+// hasList reports whether any turn shows or asks for a dash list.
+func hasList(msgs []eval.Message) bool {
+	for _, m := range msgs {
+		if strings.Contains(m.Content, "\n- ") || strings.Contains(m.Content, "list") {
+			return true
+		}
+	}
+	return false
+}
+
+func TestCleanSendsTheTextAsTheLastUserTurn(t *testing.T) {
+	var msgs []eval.Message
+	const rules = "I has two cats and they is black."
+	guard.Guard{Model: recorder{out: rules, msgs: &msgs}, Formatting: true}.Clean(context.Background(), rules)
+	if len(msgs) < 2 || msgs[0].Role != "system" {
+		t.Fatalf("chat = %+v, want a system message first", msgs)
+	}
+	if last := msgs[len(msgs)-1]; last != (eval.Message{Role: "user", Content: rules}) {
+		t.Fatalf("last turn = %+v, want the text alone as a user turn", last)
+	}
+}
+
 func TestCleanWithoutFormattingGivesOneLine(t *testing.T) {
-	var prompt string
-	g := guard.Guard{Model: recorder{out: "Things to pack:\n- tent\n- stove", prompt: &prompt}}
+	var msgs []eval.Message
+	g := guard.Guard{Model: recorder{out: "Things to pack:\n- tent\n- stove", msgs: &msgs}}
 	got, v, _ := g.Clean(context.Background(), "Things to pack tent and stove.")
 	if got != "Things to pack: tent, stove" || v != guard.Accepted {
 		t.Fatalf("Clean = %q, %v", got, v)
 	}
-	if strings.Contains(prompt, "\n- ") || strings.Contains(prompt, "as a list") {
-		t.Fatalf("prompt asks for Formatting:\n%s", prompt)
+	if hasList(msgs) {
+		t.Fatalf("chat asks for Formatting:\n%+v", msgs)
 	}
-	guard.Guard{Model: recorder{out: "x", prompt: &prompt}, Formatting: true}.Clean(context.Background(), "x")
-	if !strings.Contains(prompt, "\n- ") {
-		t.Fatalf("Formatting prompt has no list example:\n%s", prompt)
+	guard.Guard{Model: recorder{out: "x", msgs: &msgs}, Formatting: true}.Clean(context.Background(), "x")
+	if !hasList(msgs) {
+		t.Fatalf("Formatting chat has no list example:\n%+v", msgs)
 	}
 }
