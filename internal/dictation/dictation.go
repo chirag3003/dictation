@@ -4,6 +4,7 @@ package dictation
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,12 +26,29 @@ type Options struct {
 
 // LLMCleanup runs the optional LLM pass of Cleanup on the rules-only text
 // and returns the final text and the name of the Style it used. Its context
-// expires CleanupDeadline after release; it must return the rules-only text
+// expires CleanupDeadlineFor(rules) after release; it must return the rules-only text
 // when it cannot do better in time.
 type LLMCleanup func(ctx context.Context, rules string) (text, style string)
 
-// CleanupDeadline bounds release to text when the LLM pass runs.
+// CleanupDeadline bounds release to text when the LLM pass runs, for a
+// Dictation of up to CleanupDeadlineWords words (about 10 s of speech).
 const CleanupDeadline = 800 * time.Millisecond
+
+// Longer Dictations get CleanupPerWord more per extra word, since the
+// model must write out every word, up to MaxCleanupDeadline.
+const (
+	CleanupDeadlineWords = 25
+	CleanupPerWord       = 25 * time.Millisecond
+	MaxCleanupDeadline   = 3 * time.Second
+)
+
+// CleanupDeadlineFor is the release-to-text bound for the LLM pass of
+// Cleanup on rules, the rules-only text.
+func CleanupDeadlineFor(rules string) time.Duration {
+	extra := len(strings.Fields(rules)) - CleanupDeadlineWords
+	d := CleanupDeadline + time.Duration(max(extra, 0))*CleanupPerWord
+	return min(d, MaxCleanupDeadline)
+}
 
 // Timings break down where a Dictation's time went.
 type Timings struct {
@@ -174,7 +192,7 @@ func (d *Dictation) Stop() Result {
 	t0 = time.Now()
 	clean, style := cleanup.Rules(text), ""
 	if d.opts.LLMCleanup != nil && clean != "" {
-		ctx, cancel := context.WithDeadline(context.Background(), release.Add(CleanupDeadline))
+		ctx, cancel := context.WithDeadline(context.Background(), release.Add(CleanupDeadlineFor(clean)))
 		clean, style = d.opts.LLMCleanup(ctx, clean)
 		cancel()
 	}

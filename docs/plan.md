@@ -6,7 +6,7 @@ Vocabulary follows [`GLOSSARY.md`](../GLOSSARY.md). Decisions are recorded in [`
 
 ## Goals
 
-1. **Fast.** From releasing the hotkey to text in the app takes **< 300 ms** without Cleanup and **< 800 ms** with it, for a 10 s Dictation. Live text shows in the Overlay while the user speaks.
+1. **Fast.** From releasing the hotkey to text in the app takes **< 300 ms** without Cleanup and **< 800 ms** with it, for a 10 s Dictation; longer ones get about 25 ms more per extra word, up to 3 s. Live text shows in the Overlay while the user speaks.
 2. **Offline.** No network calls except model downloads the user starts ([ADR 0001](adr/0001-fully-offline.md)).
 3. **Uncapped.** No word limits and no session length limits.
 4. **Native on Linux.** It works in GTK, Firefox, Chromium/Electron and terminal apps.

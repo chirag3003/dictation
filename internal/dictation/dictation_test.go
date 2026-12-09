@@ -2,6 +2,7 @@ package dictation_test
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -102,5 +103,23 @@ func TestStopRunsLLMCleanupOnRulesTextWithinDeadline(t *testing.T) {
 	}
 	if left <= 0 || left > dictation.CleanupDeadline {
 		t.Fatalf("deadline %v from now, want within %v of release", left, dictation.CleanupDeadline)
+	}
+}
+
+func TestCleanupDeadlineScalesWithLengthUpToACap(t *testing.T) {
+	words := func(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)) }
+	cases := []struct {
+		n    int
+		want time.Duration
+	}{
+		{5, 800 * time.Millisecond},
+		{25, 800 * time.Millisecond},
+		{65, 800*time.Millisecond + 40*25*time.Millisecond},
+		{500, 3 * time.Second},
+	}
+	for _, c := range cases {
+		if got := dictation.CleanupDeadlineFor(words(c.n)); got != c.want {
+			t.Errorf("%d words: %v, want %v", c.n, got, c.want)
+		}
 	}
 }
