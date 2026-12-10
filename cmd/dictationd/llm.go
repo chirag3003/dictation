@@ -17,6 +17,7 @@ import (
 	"github.com/chirag3003/dictation/internal/cleanup/guard"
 	"github.com/chirag3003/dictation/internal/config"
 	"github.com/chirag3003/dictation/internal/dictation"
+	"github.com/chirag3003/dictation/internal/format"
 	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/style"
@@ -204,8 +205,18 @@ func (l *llmCleanup) prepare() dictation.LLMCleanup {
 		case <-ctx.Done():
 			return rules, ""
 		}
-		return l.clean(ctx, g, rules, st), st.Name
+		return layout(l.clean(ctx, g, rules, st), st), st.Name
 	}
+}
+
+// layout gives a Style with Formatting its paragraphs: done after the
+// guard and without the LLM, so a long Dictation keeps them even when the
+// LLM pass falls back to the rules-only text.
+func layout(text string, st style.Style) string {
+	if !st.Formatting {
+		return text
+	}
+	return format.Paragraphs(text)
 }
 
 // clean runs the LLM pass with st and logs the guard's verdict.
@@ -247,6 +258,7 @@ func (l *llmCleanup) try(styleJSON, transcript string) (string, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	out, v, err := g.CleanWith(ctx, rules, st.PromptOptions())
+	out = layout(out, st)
 	if err != nil {
 		return out, v.String() + ": " + err.Error(), nil
 	}
