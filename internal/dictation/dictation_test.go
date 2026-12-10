@@ -113,9 +113,9 @@ func TestCleanupDeadlineScalesWithLengthUpToACap(t *testing.T) {
 		want time.Duration
 	}{
 		{5, 800 * time.Millisecond},
-		{25, 800 * time.Millisecond},
-		{65, 800*time.Millisecond + 40*25*time.Millisecond},
-		{500, 3 * time.Second},
+		{15, 800 * time.Millisecond},
+		{35, 800*time.Millisecond + 20*40*time.Millisecond},
+		{500, 4 * time.Second},
 	}
 	for _, c := range cases {
 		if got := dictation.CleanupDeadlineFor(words(c.n)); got != c.want {

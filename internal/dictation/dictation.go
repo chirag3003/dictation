@@ -31,15 +31,17 @@ type Options struct {
 type LLMCleanup func(ctx context.Context, rules string) (text, style string)
 
 // CleanupDeadline bounds release to text when the LLM pass runs, for a
-// Dictation of up to CleanupDeadlineWords words (about 10 s of speech).
+// Dictation of up to CleanupDeadlineWords words (about 6 s of speech).
 const CleanupDeadline = 800 * time.Millisecond
 
 // Longer Dictations get CleanupPerWord more per extra word, since the
-// model must write out every word, up to MaxCleanupDeadline.
+// model must write out every word, up to MaxCleanupDeadline. The rate is
+// set for a laptop GPU on battery, which generates at about half its
+// speed on AC: a 33-word email took 830 ms there.
 const (
-	CleanupDeadlineWords = 25
-	CleanupPerWord       = 25 * time.Millisecond
-	MaxCleanupDeadline   = 3 * time.Second
+	CleanupDeadlineWords = 15
+	CleanupPerWord       = 40 * time.Millisecond
+	MaxCleanupDeadline   = 4 * time.Second
 )
 
 // CleanupDeadlineFor is the release-to-text bound for the LLM pass of

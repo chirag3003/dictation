@@ -194,12 +194,18 @@ func splitGreeting(sents []string) (string, []string) {
 var (
 	namedSignOff = regexp.MustCompile(`(?i)^(best regards|kind regards|warm regards|regards|best wishes|best|thanks|thank you|many thanks|cheers|sincerely|yours truly|take care|talk soon)[,.!]?\s+` +
 		`(?-i)(\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,2})[.!]?$`)
+	// runOnSignOff is a sign-off dictated without a pause, so it ends
+	// the last sentence: "... the start date regards Chirag."
+	runOnSignOff = regexp.MustCompile(`(?i)[\s,]+(best regards|kind regards|warm regards|regards|best wishes|sincerely|cheers)[,.]?\s+` +
+		`(?-i)(\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,2})[.!]?$`)
 	bareSignOff = regexp.MustCompile(`(?i)^(best regards|kind regards|warm regards|regards|best wishes|sincerely)[,.!]?$`)
 )
 
 // splitSignOff takes a sign-off off the last sentence: "Best, Priya."
 // becomes "Best,\nPriya"; "Kind regards." becomes "Kind regards,". A bare
-// "Thanks." is left alone: it is as likely the end of a sentence.
+// "Thanks." is left alone: it is as likely the end of a sentence. A
+// sign-off run into the last sentence ("... date regards Chirag.") is
+// taken off it too, and the sentence closed.
 func splitSignOff(sents []string) (string, []string) {
 	if len(sents) == 0 {
 		return "", sents
@@ -208,6 +214,11 @@ func splitSignOff(sents []string) (string, []string) {
 	if m := namedSignOff.FindStringSubmatch(last); m != nil {
 		phrase := strings.TrimRight(last[:len(m[1])], ",.!")
 		return phrase + ",\n" + m[2], sents[:len(sents)-1]
+	}
+	if m := runOnSignOff.FindStringSubmatchIndex(last); m != nil {
+		phrase := capitalize(strings.ToLower(last[m[2]:m[3]]))
+		rest := sents[: len(sents)-1 : len(sents)-1]
+		return phrase + ",\n" + last[m[4]:m[5]], append(rest, last[:m[0]]+".")
 	}
 	if bareSignOff.MatchString(last) {
 		return strings.TrimRight(last, ",.!") + ",", sents[:len(sents)-1]

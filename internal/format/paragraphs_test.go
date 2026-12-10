@@ -115,3 +115,11 @@ func TestPostParagraphsLeaveAOneLinerAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestParagraphsTakeASignOffRunIntoTheLastSentence(t *testing.T) {
+	in := "Hi Sam, thanks for the update. Can we move tomorrow's meeting to five? There are two things I would like to discuss with you, the deadline and the start date regards Chirag."
+	want := "Hi Sam,\n\nThanks for the update. Can we move tomorrow's meeting to five? There are two things I would like to discuss with you, the deadline and the start date.\n\nRegards,\nChirag"
+	if got := format.Paragraphs(in); got != want {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
+	}
+}
