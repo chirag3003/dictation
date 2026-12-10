@@ -219,6 +219,11 @@ func run() error {
 	llm.set(cfg)
 	defer llm.stop()
 	srv.SetStyleTrier(llm.try)
+	emitState := events.StateChanged
+	events.StateChanged = func(st dictation.State) {
+		llm.setListening(st == dictation.Listening)
+		emitState(st)
+	}
 
 	// Without the extension, Insertion falls back to the portals.
 	fallback := &portal.Inserter{Conn: conn, Tokens: portal.TokenFile(paths.RemoteDesktopTokenFile())}

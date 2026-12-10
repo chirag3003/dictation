@@ -37,7 +37,9 @@ type llmCleanup struct {
 	guard  *guard.Guard
 	styles []style.Style
 
-	cleaning atomic.Int32 // LLM passes in flight
+	cleaning  atomic.Int32  // LLM passes in flight
+	listening atomic.Bool   // a Dictation is capturing speech
+	started   atomic.Uint64 // counts Dictations, to end an earlier keep-awake
 }
 
 // set applies the Cleanup settings, starting, switching or stopping the
@@ -109,7 +111,9 @@ func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, string)
 		log.Printf("LLM cleanup: %v", err)
 		return "", llmserver.Config{}, "llama-server not installed"
 	}
-	args := append([]string{"-ngl", "99", "-c", "2048"}, llmserver.DeviceArgs(b)...)
+	// 4096 holds a Style's prefix, a few minutes of speech and its answer.
+	args := append([]string{"-ngl", "99", "-c", "4096"}, llmserver.DeviceArgs(b)...)
+	args = append(args, llmserver.SpecArgs(b)...)
 	log.Printf("LLM cleanup: %s build %s %v", b.Name, b.Path, args)
 	path := l.store.FilePath(m)
 	return path + "\x00" + b.Path + "\x00" + fmt.Sprint(c.IdlePolicy()), llmserver.Config{
@@ -134,11 +138,23 @@ func (l *llmCleanup) setStyles(ss []style.Style) {
 	l.styles = ss
 }
 
+// keepAwakeEvery is how often the Style's prefix is re-sent while a
+// Dictation is listening. A laptop GPU drops its clocks within seconds of
+// idling: measured on an RTX 4060 Laptop, the release request's prompt
+// took 60 ms when awake, 200 ms after 2 s idle and 1.3 s after 15 s, so
+// a long Dictation released onto a sleeping GPU missed its deadline.
+const keepAwakeEvery = time.Second
+
+// setListening follows the service state: the keep-awake runs while a
+// Dictation is listening.
+func (l *llmCleanup) setListening(on bool) { l.listening.Store(on) }
+
 // prepare is dictation.ServiceOptions.PrepareCleanup: when a Dictation
 // starts it picks the Style from the focused App, tells the Overlay, and
-// warms the Style's prompt prefix so the GPU is awake and the prefix
-// cached by release. It never blocks; nil while the LLM pass is off, when
-// Styles are ignored.
+// warms the Style's prompt prefix, then keeps re-warming it while the
+// Dictation listens, so the GPU is awake and the prefix cached at
+// release. It never blocks; nil while the LLM pass is off, when Styles
+// are ignored.
 func (l *llmCleanup) prepare() dictation.LLMCleanup {
 	l.mu.Lock()
 	g, sup, styles := l.guard, l.sup, l.styles
@@ -146,6 +162,7 @@ func (l *llmCleanup) prepare() dictation.LLMCleanup {
 	if g == nil {
 		return nil
 	}
+	gen := l.started.Add(1)
 	ch := make(chan style.Style, 1)
 	go func() {
 		var app style.App
@@ -163,10 +180,21 @@ func (l *llmCleanup) prepare() dictation.LLMCleanup {
 			}
 			l.chosen(name)
 		}
-		// Skip while an earlier LLM pass is in flight: the GPU is awake
-		// then, and batching with it can stall it on a shader compile.
-		if l.cleaning.Load() == 0 {
-			sup.WakeWith(eval.PromptFor("", st.PromptOptions()))
+		prefix := eval.PromptFor("", st.PromptOptions())
+		tick := time.NewTicker(keepAwakeEvery)
+		defer tick.Stop()
+		for {
+			// Skip while an earlier LLM pass is in flight: the GPU is
+			// awake then, and batching with it can stall it on a shader
+			// compile. The same prefix reuses its cached slot, so a
+			// re-warm only evaluates a token or two.
+			if l.cleaning.Load() == 0 {
+				sup.WakeWith(prefix)
+			}
+			<-tick.C
+			if !l.listening.Load() || l.started.Load() != gen {
+				return // released, cancelled, or a newer Dictation keeps it awake
+			}
 		}
 	}()
 	return func(ctx context.Context, rules string) (string, string) {

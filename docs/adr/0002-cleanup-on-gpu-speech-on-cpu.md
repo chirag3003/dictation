@@ -16,4 +16,5 @@ Speech recognition deliberately runs on the CPU, which is a deviation from that 
 ## Consequences
 
 - On hybrid-graphics laptops, keeping the Cleanup model resident keeps the discrete GPU awake. Default: stay resident on AC power; unload after 10 idle minutes on battery. Both timeouts are configurable, and the first Cleanup after an unload pays a reload of roughly 1–3 s. Speech recognition is unaffected.
+- A resident model is not an awake GPU: a laptop GPU drops its clocks within seconds of idling. Measured on an RTX 4060 Laptop, the release request's prompt took 60 ms awake, 200 ms after 2 s idle and 1.3 s after 15 s, which made long Dictations miss their Cleanup deadline. So while a Dictation listens, the service re-sends the Style's cached prompt prefix every second (a token or two of work), keeping the GPU awake only for that time.
 - If a future speech model needs a GPU, sherpa-onnx's CUDA provider (custom build) or a ggml runtime behind the same engine interface are the routes.
