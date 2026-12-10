@@ -123,3 +123,26 @@ func TestParagraphsTakeASignOffRunIntoTheLastSentence(t *testing.T) {
 		t.Fatalf("got\n%q\nwant\n%q", got, want)
 	}
 }
+
+func TestParagraphsFinishAMessageTheModelHalfLaidOut(t *testing.T) {
+	in := "Hi Sam,\n\nThanks for the update. Can we move tomorrow's meeting to five? We should discuss the following things: the budget, the deadline. Thank you, Chirag."
+	want := "Hi Sam,\n\nThanks for the update. Can we move tomorrow's meeting to five? We should discuss the following things:\n\n- the budget\n- the deadline\n\nThank you,\nChirag"
+	if got := format.Paragraphs(in); got != want {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestParagraphsTurnAnInlineListAfterAColonIntoBullets(t *testing.T) {
+	in := "Hi Sam, there are a few things to bring tomorrow: the laptop, the charger and the printed slides. See you at the office at ten."
+	want := "Hi Sam,\n\nThere are a few things to bring tomorrow:\n\n- the laptop\n- the charger\n- the printed slides\n\nSee you at the office at ten."
+	if got := format.Paragraphs(in); got != want {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestParagraphsKeepAColonBeforeProse(t *testing.T) {
+	in := "Here is the thing: we can't ship this week because the build is broken and the tests fail on the release branch."
+	if got := format.Paragraphs(in); got != in {
+		t.Fatalf("got %q, want it unchanged", got)
+	}
+}

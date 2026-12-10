@@ -38,30 +38,65 @@ func Paragraphs(text string) string {
 	if t == "" || hasList(t) {
 		return text
 	}
+	var blocks []string
 	if strings.Contains(t, "\n") {
-		return splitBlocks(text, t, letter)
+		blocks = messageBlocks(regexp.MustCompile(`\n\s*\n`).Split(t, -1))
+	} else {
+		blocks = messageBlocks([]string{t})
 	}
-	sents := sentences(t)
-	greeting, sents := splitGreeting(sents)
-	signOff, body := splitSignOff(sents)
+	for i, b := range blocks {
+		blocks[i] = bullets(b)
+	}
+	if out := strings.Join(blocks, "\n\n"); out != t {
+		return out
+	}
+	return text
+}
+
+// messageBlocks lays out a message given as blocks: one for text the
+// model left on one line, or the blocks it chose. A greeting opening the
+// first block and a sign-off ending the last get blocks of their own, and
+// long one-line blocks are split; blocks of several lines (an address, a
+// sign-off the model laid out) are kept as they are.
+func messageBlocks(blocks []string) []string {
+	orig := blocks
+	if first := blocks[0]; !strings.Contains(first, "\n") {
+		if greeting, rest := splitGreeting(sentences(first)); greeting != "" && wordCount(rest) > 0 {
+			blocks = append([]string{greeting, strings.Join(rest, " ")}, blocks[1:]...)
+		}
+	}
+	var signOff string
+	if last := blocks[len(blocks)-1]; !strings.Contains(last, "\n") {
+		var rest []string
+		if signOff, rest = splitSignOff(sentences(last)); signOff != "" {
+			blocks = append(blocks[:len(blocks)-1:len(blocks)-1], strings.Join(rest, " "))
+		}
+	}
+	greeting := len(blocks) > 1 && isGreeting(blocks[0])
+	body := blocks
+	if greeting {
+		body = blocks[1:]
+	}
 	if wordCount(body) < minMessage {
-		greeting, signOff, body = "", "", sentences(t)
-	}
-	paras := group(body, letter)
-	if greeting == "" && signOff == "" && len(paras) < 2 {
-		return text
+		return orig // too short to need a greeting and sign-off of their own
 	}
 	var out []string
-	if greeting != "" {
-		out = append(out, greeting)
+	if greeting {
+		out = append(out, blocks[0])
 	}
-	for _, p := range paras {
-		out = append(out, strings.Join(p, " "))
+	for _, b := range body {
+		switch {
+		case strings.TrimSpace(b) == "":
+		case strings.Contains(b, "\n"):
+			out = append(out, b)
+		default:
+			out = append(out, join(group(sentences(b), letter)))
+		}
 	}
 	if signOff != "" {
 		out = append(out, signOff)
 	}
-	return strings.Join(out, "\n\n")
+	return out
 }
 
 // PostParagraphs lays out a social post: paragraphs of a sentence or two,
@@ -170,6 +205,62 @@ var greetingWords = regexp.MustCompile(`(?i)^(hi|hello|hey|dear|greetings|good (
 // splitGreeting takes a greeting off the first sentence: up to its first
 // comma within a few words ("Hi Sam, thanks..."), or the whole sentence
 // when it is short ("Hi Sam."). The rest of the sentence is capitalized.
+func isGreeting(b string) bool {
+	return greetingWords.MatchString(b) && strings.HasSuffix(b, ",") && len(strings.Fields(b)) <= 5
+}
+
+// listSentence is a sentence that ends in an inline list after a colon:
+// "Bring three things: the laptop, the charger and the slides."
+var (
+	listSentence = regexp.MustCompile(`^(.+?:)\s+(.+?)\.?$`)
+	itemSep      = regexp.MustCompile(`\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+`)
+)
+
+// Items in a list are short: a list of clauses is prose.
+const (
+	minItems    = 2
+	maxItems    = 8
+	maxItemWord = 6
+)
+
+// bullets turns an inline list after a colon at the end of one of a
+// block's sentences into bullet points, splitting the block around it.
+// The 2B model does this for a short Dictation, but not reliably in a
+// long one.
+func bullets(block string) string {
+	if strings.Contains(block, "\n") {
+		return block
+	}
+	sents := sentences(block)
+	for i, s := range sents {
+		m := listSentence.FindStringSubmatch(s)
+		if m == nil {
+			continue
+		}
+		items := itemSep.Split(m[2], -1)
+		if len(items) < minItems || len(items) > maxItems {
+			continue
+		}
+		ok := true
+		for _, it := range items {
+			if n := len(strings.Fields(it)); n == 0 || n > maxItemWord || strings.ContainsAny(it, "?!;:") {
+				ok = false
+			}
+		}
+		if !ok {
+			continue
+		}
+		var out []string
+		out = append(out, strings.Join(append(append([]string(nil), sents[:i]...), m[1]), " "))
+		out = append(out, "- "+strings.Join(items, "\n- "))
+		if rest := sents[i+1:]; len(rest) > 0 {
+			out = append(out, bullets(strings.Join(rest, " ")))
+		}
+		return strings.Join(out, "\n\n")
+	}
+	return block
+}
+
 func splitGreeting(sents []string) (string, []string) {
 	if len(sents) == 0 || !greetingWords.MatchString(sents[0]) {
 		return "", sents
