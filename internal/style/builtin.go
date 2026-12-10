@@ -1,5 +1,8 @@
 package style
 
+// zen is the Zen browser's App ID.
+const zen = "app.zen_browser.zen"
+
 // builtins are the shipped Styles, in their default list order. Reset
 // restores one of these.
 var builtins = []Style{
@@ -9,6 +12,7 @@ var builtins = []Style{
 			{App: "org.gnome.Evolution"}, {App: "thunderbird"}, {App: "org.mozilla.Thunderbird"}, {App: "geary"},
 			{App: "firefox", Title: "Gmail"}, {App: "firefox", Title: "Outlook"},
 			{App: "google-chrome", Title: "Gmail"}, {App: "google-chrome", Title: "Outlook"},
+			{App: zen, Title: "Gmail"}, {App: zen, Title: "Outlook"},
 		},
 		Instructions: "The text is an email. Use complete sentences and a clear, polite tone. Split a long message into paragraphs with a blank line between them. If the speaker dictates a greeting or sign-off, put it on its own line.",
 		Examples: []Example{
@@ -22,6 +26,7 @@ var builtins = []Style{
 			{App: "slack"}, {App: "com.slack.Slack"}, {App: "discord"}, {App: "com.discordapp.Discord"},
 			{App: "firefox", Title: "Slack"}, {App: "firefox", Title: "Discord"},
 			{App: "google-chrome", Title: "Slack"}, {App: "google-chrome", Title: "Discord"},
+			{App: zen, Title: "Slack"}, {App: zen, Title: "Discord"},
 		},
 		Instructions: "The text is a chat message. Keep it casual and short, as the speaker said it. Do not end the last sentence with a period; keep question and exclamation marks.",
 		Examples: []Example{
@@ -41,10 +46,15 @@ var builtins = []Style{
 		Matches: []Match{
 			{App: "firefox", Title: "LinkedIn"}, {App: "firefox", Title: " / X"},
 			{App: "google-chrome", Title: "LinkedIn"}, {App: "google-chrome", Title: " / X"},
+			{App: zen, Title: "LinkedIn"}, {App: zen, Title: " / X"},
 		},
 		Instructions: "The text is a social media post, such as on LinkedIn or X. Use short paragraphs separated by a blank line. Never add hooks, hashtags, emoji or calls to action the speaker did not say.",
-		Formatting:   true,
-		MayRewrite:   true,
+		Examples: []Example{
+			{Spoken: "So I finally shipped the app I've been building it lets you dictate on Linux completely offline. Now it also picks a style for each app. Would love your feedback.", Expected: "I finally shipped the app I've been building. It lets you dictate on Linux, completely offline.\n\nNow it also picks a style for each app.\n\nWould love your feedback."},
+		},
+		Formatting:      true,
+		MayRewrite:      true,
+		ShortParagraphs: true,
 	},
 	{
 		ID: DefaultID, Name: "Default",

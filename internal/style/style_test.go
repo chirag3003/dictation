@@ -2,6 +2,7 @@ package style
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -124,5 +125,34 @@ func TestResetDefaultKeepsMigratedSwitchesOff(t *testing.T) {
 	got, _ := Reset(ss, DefaultID)
 	if got[0].Instructions != "" || got[0].Name != "Default" {
 		t.Errorf("got %+v", got[0])
+	}
+}
+
+func TestBuiltinsMatchWebAppsInZen(t *testing.T) {
+	for title, want := range map[string]string{
+		"Inbox (3) - Gmail — Zen Browser": "email",
+		"Feed | LinkedIn — Zen Browser":   "social",
+		"general - Slack — Zen Browser":   "chat",
+	} {
+		if got := Pick(Builtins(), App{ID: "app.zen_browser.zen", Title: title}).ID; got != want {
+			t.Errorf("Pick(Zen, %q) = %s, want %s", title, got, want)
+		}
+	}
+}
+
+func TestLayoutGivesPostsShortParagraphsAndMessagesLongOnes(t *testing.T) {
+	text := "Wispr Flow doesn't work on Linux, so I built my own dictation app. It runs fully offline on your own machine. " +
+		"Now it picks a style for each app, so email reads like email and posts read like posts."
+	social, _ := Builtin("social")
+	if got := social.Layout(text); !strings.Contains(got, "\n\nNow it picks") {
+		t.Errorf("social layout = %q, want a paragraph at \"Now\"", got)
+	}
+	email, _ := Builtin("email")
+	if got := email.Layout(text); got != text {
+		t.Errorf("email layout = %q, want 46 words left as one paragraph", got)
+	}
+	plain := Style{ShortParagraphs: true}
+	if got := plain.Layout(text); got != text {
+		t.Errorf("layout without Formatting = %q, want it unchanged", got)
 	}
 }

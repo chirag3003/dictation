@@ -7,22 +7,23 @@ import (
 	"unicode/utf8"
 )
 
-// Paragraph sizes, in words: a body shorter than minBody stays one
-// paragraph; a paragraph closes at a topic shift once it has shiftAt
+// sizes are paragraph sizes, in words: a body shorter than minBody stays
+// one paragraph; a paragraph closes at a topic shift once it has shiftAt
 // words, before a sentence that would take it past maxPara once it has
-// fullAt, and in any case at closeAt.
-const (
-	minBody = 60
-	shiftAt = 30
-	fullAt  = 40
-	maxPara = 90
-	closeAt = 70
-	// Text after a greeting or before a sign-off must have this many
-	// words for them to get lines of their own.
-	minMessage = 12
-	// A last paragraph shorter than this joins the one before.
-	minLast = 15
+// fullAt, and in any case at closeAt. A last paragraph shorter than
+// minLast joins the one before.
+type sizes struct{ minBody, shiftAt, fullAt, maxPara, closeAt, minLast int }
+
+var (
+	// letter is for messages: paragraphs of about 30 to 70 words.
+	letter = sizes{minBody: 60, shiftAt: 30, fullAt: 40, maxPara: 90, closeAt: 70, minLast: 15}
+	// post is for social posts, read on a phone: a sentence or two each.
+	post = sizes{minBody: 20, shiftAt: 8, fullAt: 15, maxPara: 35, closeAt: 25, minLast: 6}
 )
+
+// Text after a greeting or before a sign-off must have this many words
+// for them to get lines of their own.
+const minMessage = 12
 
 // Paragraphs lays out a long message: a greeting ("Hi Sam,") and a named
 // sign-off ("Best, Priya") on lines of their own, and the body in
@@ -38,7 +39,7 @@ func Paragraphs(text string) string {
 		return text
 	}
 	if strings.Contains(t, "\n") {
-		return splitBlocks(text, t)
+		return splitBlocks(text, t, letter)
 	}
 	sents := sentences(t)
 	greeting, sents := splitGreeting(sents)
@@ -46,7 +47,7 @@ func Paragraphs(text string) string {
 	if wordCount(body) < minMessage {
 		greeting, signOff, body = "", "", sentences(t)
 	}
-	paras := group(body)
+	paras := group(body, letter)
 	if greeting == "" && signOff == "" && len(paras) < 2 {
 		return text
 	}
@@ -63,6 +64,33 @@ func Paragraphs(text string) string {
 	return strings.Join(out, "\n\n")
 }
 
+// PostParagraphs lays out a social post: paragraphs of a sentence or two,
+// breaking where a sentence opens with a topic shift, as posts are read on
+// a phone. Like Paragraphs it only moves whitespace, and returns a list, a
+// one-liner or text that needs nothing unchanged.
+func PostParagraphs(text string) string {
+	t := strings.TrimSpace(text)
+	if t == "" || hasList(t) {
+		return text
+	}
+	if strings.Contains(t, "\n") {
+		return splitBlocks(text, t, post)
+	}
+	paras := group(sentences(t), post)
+	if len(paras) < 2 {
+		return text
+	}
+	return join(paras)
+}
+
+func join(paras [][]string) string {
+	out := make([]string, len(paras))
+	for i, p := range paras {
+		out[i] = strings.Join(p, " ")
+	}
+	return strings.Join(out, "\n\n")
+}
+
 func hasList(t string) bool {
 	for _, l := range strings.Split(t, "\n") {
 		if kind, _ := item(l); kind != "" {
@@ -74,22 +102,18 @@ func hasList(t string) bool {
 
 // splitBlocks splits each long one-line block of t into paragraphs, and
 // returns text unchanged when none needs it.
-func splitBlocks(text, t string) string {
+func splitBlocks(text, t string, sz sizes) string {
 	blocks := regexp.MustCompile(`\n\s*\n`).Split(t, -1)
 	changed := false
 	for i, b := range blocks {
 		if strings.Contains(b, "\n") {
 			continue // a sign-off, an address: lines the model chose
 		}
-		paras := group(sentences(b))
+		paras := group(sentences(b), sz)
 		if len(paras) < 2 {
 			continue
 		}
-		joined := make([]string, len(paras))
-		for j, p := range paras {
-			joined[j] = strings.Join(p, " ")
-		}
-		blocks[i], changed = strings.Join(joined, "\n\n"), true
+		blocks[i], changed = join(paras), true
 	}
 	if !changed {
 		return text
@@ -193,9 +217,9 @@ func splitSignOff(sents []string) (string, []string) {
 
 var shiftWords = regexp.MustCompile(`(?i)^(so|now|also|anyway|anyways|however|next|then|finally|first|firstly|second|secondly|third|thirdly|lastly|additionally|besides|meanwhile|overall|regarding|separately|otherwise|plus|another|on the other hand|in addition|that said|by the way|moving on|one more thing|on another note|as for|in short|to summarize|to sum up|apart from that|other than that)\b`)
 
-// group packs sentences into paragraphs (see the size constants).
-func group(sents []string) [][]string {
-	if wordCount(sents) < minBody {
+// group packs sentences into paragraphs of sizes sz.
+func group(sents []string, sz sizes) [][]string {
+	if wordCount(sents) < sz.minBody {
 		return [][]string{sents}
 	}
 	var paras [][]string
@@ -203,7 +227,7 @@ func group(sents []string) [][]string {
 	n := 0
 	for _, s := range sents {
 		w := len(strings.Fields(s))
-		if len(cur) > 0 && (n >= closeAt || n >= shiftAt && shiftWords.MatchString(s) || n >= fullAt && n+w > maxPara) {
+		if len(cur) > 0 && (n >= sz.closeAt || n >= sz.shiftAt && shiftWords.MatchString(s) || n >= sz.fullAt && n+w > sz.maxPara) {
 			paras = append(paras, cur)
 			cur, n = nil, 0
 		}
@@ -211,7 +235,7 @@ func group(sents []string) [][]string {
 		n += w
 	}
 	if len(cur) > 0 {
-		if len(paras) > 0 && n < minLast {
+		if len(paras) > 0 && n < sz.minLast {
 			paras[len(paras)-1] = append(paras[len(paras)-1], cur...)
 		} else {
 			paras = append(paras, cur)

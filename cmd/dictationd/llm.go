@@ -17,7 +17,6 @@ import (
 	"github.com/chirag3003/dictation/internal/cleanup/guard"
 	"github.com/chirag3003/dictation/internal/config"
 	"github.com/chirag3003/dictation/internal/dictation"
-	"github.com/chirag3003/dictation/internal/format"
 	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/style"
@@ -181,6 +180,18 @@ func (l *llmCleanup) prepare() dictation.LLMCleanup {
 			}
 			l.chosen(name)
 		}
+		if !sup.Running() {
+			// Unloaded after idling on battery: load now, while the
+			// speaker talks, not at release, which would miss the
+			// deadline. Wakes do nothing until the child is up.
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				defer cancel()
+				if _, err := sup.Ensure(ctx); err != nil {
+					log.Printf("LLM cleanup: %v", err)
+				}
+			}()
+		}
 		prefix := eval.PromptFor("", st.PromptOptions())
 		tick := time.NewTicker(keepAwakeEvery)
 		defer tick.Stop()
@@ -205,18 +216,8 @@ func (l *llmCleanup) prepare() dictation.LLMCleanup {
 		case <-ctx.Done():
 			return rules, ""
 		}
-		return layout(l.clean(ctx, g, rules, st), st), st.Name
+		return st.Layout(l.clean(ctx, g, rules, st)), st.Name
 	}
-}
-
-// layout gives a Style with Formatting its paragraphs: done after the
-// guard and without the LLM, so a long Dictation keeps them even when the
-// LLM pass falls back to the rules-only text.
-func layout(text string, st style.Style) string {
-	if !st.Formatting {
-		return text
-	}
-	return format.Paragraphs(text)
 }
 
 // clean runs the LLM pass with st and logs the guard's verdict.
@@ -258,7 +259,7 @@ func (l *llmCleanup) try(styleJSON, transcript string) (string, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	out, v, err := g.CleanWith(ctx, rules, st.PromptOptions())
-	out = layout(out, st)
+	out = st.Layout(out)
 	if err != nil {
 		return out, v.String() + ": " + err.Error(), nil
 	}

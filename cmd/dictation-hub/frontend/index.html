@@ -441,7 +441,7 @@ async function saveStyles(msg) {
 
 function plainStyle(s) {
   return { id: s.id, name: s.name, matches: s.matches, instructions: s.instructions,
-    examples: s.examples, formatting: s.formatting, mayRewrite: s.mayRewrite };
+    examples: s.examples, formatting: s.formatting, mayRewrite: s.mayRewrite, shortParagraphs: s.shortParagraphs };
 }
 
 function move(i, d) {
@@ -507,6 +507,8 @@ function styleEditor(s) {
     el("button", { textContent: "Add example", onclick: () => { s.examples.push({ spoken: "", expected: "" }); renderStyles(); } }),
     row("Formatting", "Lets Cleanup give structure, such as a list or paragraphs. Never in terminals.",
       el("input", { type: "checkbox", checked: s.formatting, onchange: e => { s.formatting = e.target.checked; } })),
+    row("Short paragraphs", "A sentence or two each, as in a social post, instead of a message's longer paragraphs. Needs Formatting.",
+      el("input", { type: "checkbox", checked: s.shortParagraphs, onchange: e => { s.shortParagraphs = e.target.checked; } })),
     row("May rewrite", "Lets Cleanup rephrase for grammar and clarity; it never adds content.",
       el("input", { type: "checkbox", checked: s.mayRewrite, onchange: e => { s.mayRewrite = e.target.checked; } })),
     el("div", { className: "row" },

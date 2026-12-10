@@ -93,3 +93,25 @@ func TestParagraphsLeaveListsAlone(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestPostParagraphsGiveAShortPostShortParagraphs(t *testing.T) {
+	in := "Wispr Flow doesn't work on Linux, so I built my own dictation app. It runs fully offline on your own machine. " +
+		"Now it picks a style for each app, so email reads like email and posts read like posts. Also, it's open source and free to try."
+	want := "Wispr Flow doesn't work on Linux, so I built my own dictation app. It runs fully offline on your own machine.\n\n" +
+		"Now it picks a style for each app, so email reads like email and posts read like posts.\n\n" +
+		"Also, it's open source and free to try."
+	if got := format.PostParagraphs(in); got != want {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestPostParagraphsLeaveAOneLinerAlone(t *testing.T) {
+	for _, s := range []string{
+		"Excited to share that I joined Acme today.",
+		"Big news. We shipped it.",
+	} {
+		if got := format.PostParagraphs(s); got != s {
+			t.Errorf("format.PostParagraphs(%q) = %q, want it unchanged", s, got)
+		}
+	}
+}

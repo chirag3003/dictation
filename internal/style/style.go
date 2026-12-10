@@ -5,6 +5,7 @@ package style
 
 import (
 	"fmt"
+	"github.com/chirag3003/dictation/internal/format"
 	"strings"
 
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
@@ -39,6 +40,9 @@ type Style struct {
 	// MayRewrite allows rewording, never new content: it relaxes the
 	// divergence guard to a length bound.
 	MayRewrite bool `toml:"may_rewrite" json:"mayRewrite"`
+	// ShortParagraphs lays out paragraphs of a sentence or two, as for a
+	// social post, instead of a message's longer ones. Needs Formatting.
+	ShortParagraphs bool `toml:"short_paragraphs,omitempty" json:"shortParagraphs"`
 }
 
 // App is the focused App a Dictation starts in.
@@ -88,6 +92,20 @@ func Default(styles []Style) Style {
 	}
 	d, _ := Builtin(DefaultID)
 	return d
+}
+
+// Layout lays out a Dictation's cleaned text in paragraphs when s has
+// Formatting. It runs after the LLM pass, so it also applies when that
+// pass fell back to rules-only text.
+func (s Style) Layout(text string) string {
+	switch {
+	case !s.Formatting:
+		return text
+	case s.ShortParagraphs:
+		return format.PostParagraphs(text)
+	default:
+		return format.Paragraphs(text)
+	}
 }
 
 // PromptOptions are the Cleanup prompt options for s.
