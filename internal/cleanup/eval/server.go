@@ -13,7 +13,7 @@ import (
 // chat endpoint, greedily (temperature 0) so runs are repeatable.
 type ServerCompleter struct {
 	URL       func(context.Context) (string, error) // e.g. Supervisor.Ensure
-	MaxTokens int                                   // default 512
+	MaxTokens int                                   // default 2048
 	Client    *http.Client                          // nil means http.DefaultClient
 }
 
@@ -25,7 +25,7 @@ func (s ServerCompleter) Complete(ctx context.Context, msgs []Message) (string, 
 	}
 	maxTok := s.MaxTokens
 	if maxTok == 0 {
-		maxTok = 512
+		maxTok = 2048
 	}
 	body, _ := json.Marshal(map[string]any{
 		"messages":    msgs,
@@ -54,7 +54,8 @@ func (s ServerCompleter) Complete(ctx context.Context, msgs []Message) (string, 
 	}
 	var out struct {
 		Choices []struct {
-			Message struct{ Content string } `json:"message"`
+			Message      struct{ Content string } `json:"message"`
+			FinishReason string                   `json:"finish_reason"`
 		} `json:"choices"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
@@ -62,6 +63,11 @@ func (s ServerCompleter) Complete(ctx context.Context, msgs []Message) (string, 
 	}
 	if len(out.Choices) == 0 {
 		return "", fmt.Errorf("eval: llama-server returned no choices")
+	}
+	if out.Choices[0].FinishReason == "length" {
+		// A cut-off answer drops the end of what was said; a length-only
+		// guard (with Rewrites) would not notice.
+		return "", fmt.Errorf("eval: answer cut off at %d tokens", maxTok)
 	}
 	return strings.TrimSpace(out.Choices[0].Message.Content), nil
 }
