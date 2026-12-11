@@ -3,6 +3,7 @@ package dictation_test
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -102,17 +103,39 @@ func TestSwitchingToCloudFreesLocalAndBackReloadsIt(t *testing.T) {
 	}
 }
 
-func TestSwitchingBackToAMissingLocalModelAsksForADownload(t *testing.T) {
+func TestSwitchingBackToAMissingLocalModelStopsCloudAndRefusesDictations(t *testing.T) {
 	m := moonshine(t)
 	sw, svc, _, _ := newSwitcher(t)
 	c := &cloudEngine{fakeEngine: fakeEngine{name: "cloud:p:m"}}
 	sw.UseCloud(c)
 	err := sw.UseLocal(m.ID)
-	if err == nil || !strings.Contains(err.Error(), "download") {
+	if !errors.Is(err, dictation.ErrNeedsDownload) || !strings.Contains(err.Error(), "download it") {
 		t.Fatalf("err = %v", err)
 	}
-	if svc.Engine() != c {
-		t.Fatal("Cloud engine dropped")
+	if svc.Engine() == stt.Engine(c) || !c.closed {
+		t.Fatal("Cloud engine kept while config says Local")
+	}
+	if _, ok := svc.Engine().(stt.Remote); ok {
+		t.Fatal("speech still in the Cloud")
+	}
+	if err := svc.Start(true); err == nil || !strings.Contains(err.Error(), "not downloaded") {
+		t.Fatalf("Start = %v", err)
+	}
+	// Once downloaded, applying Local again loads it.
+	for _, x := range []models.Model{m, models.SileroVAD} {
+		os.MkdirAll(sw.Store.Path(x), 0o755)
+		if x.File != "" {
+			os.WriteFile(sw.Store.FilePath(x), nil, 0o644)
+		}
+	}
+	if err := sw.UseLocal(m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if svc.Model() != m.ID {
+		t.Fatalf("Model = %s", svc.Model())
+	}
+	if err := svc.Start(true); err != nil {
+		t.Fatal(err)
 	}
 }
 

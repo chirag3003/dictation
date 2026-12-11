@@ -95,6 +95,13 @@ func (s speechStage) apply(c config.Config, sw *dictation.Switcher) error {
 			s.report("switching to " + c.Model + " after the current Dictation")
 			return nil
 		}
+		if errors.Is(err, dictation.ErrNeedsDownload) {
+			if wasCloud {
+				log.Printf("Cloud speech stopped; Dictations wait for the %s download", c.Model)
+			}
+			s.report("needs download: " + err.Error())
+			return err
+		}
 		if err != nil {
 			s.report("error: " + err.Error())
 			return err

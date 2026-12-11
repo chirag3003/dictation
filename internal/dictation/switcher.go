@@ -118,7 +118,7 @@ func (w *Switcher) Use(id string) error {
 	}
 	if w.cloud() {
 		// Speech runs in the Cloud: only remember the Local choice.
-	} else if w.Service.Model() != id {
+	} else if w.Service.Model() != id || w.missing() {
 		if err := w.swap(m); err != nil {
 			return err
 		}
@@ -130,6 +130,34 @@ func (w *Switcher) Use(id string) error {
 	}
 	return nil
 }
+
+// missing reports whether the Service waits for a Local model download.
+func (w *Switcher) missing() bool {
+	_, ok := w.Service.Engine().(*missingEngine)
+	return ok
+}
+
+// missingEngine stands in for a Local speech model that is not
+// downloaded: it refuses every Dictation, asking for the download.
+type missingEngine struct{ m models.Model }
+
+func (e *missingEngine) Name() string { return e.m.ID }
+func (e *missingEngine) Close()       {}
+func (e *missingEngine) CheckStart() error {
+	return fmt.Errorf("the speech model %s is %w; download it on the Models page, or run: dictation models pull %s", e.m.Name, ErrNeedsDownload, e.m.ID)
+}
+
+// ErrNeedsDownload marks UseLocal's error, and every refused Dictation's,
+// while the Local speech model is not downloaded.
+var ErrNeedsDownload = errors.New("not downloaded")
+func (e *missingEngine) NewStream() stt.Stream { return missingStream{e.CheckStart()} }
+
+type missingStream struct{ err error }
+
+func (missingStream) Accept([]float32)                  {}
+func (missingStream) LiveText() string                  { return "" }
+func (s missingStream) Finish() (stt.Transcript, error) { return "", s.err }
+func (missingStream) Close()                            {}
 
 // cloud reports whether the Service runs Cloud speech.
 func (w *Switcher) cloud() bool {
@@ -165,7 +193,8 @@ func (w *Switcher) useCloud(e stt.Engine) error {
 
 // UseLocal switches the Service back from Cloud speech to the Local model
 // id, loading it again. A model that is not downloaded is an error asking
-// for the download, and Cloud speech stays. Nothing happens when the
+// for the download; Cloud speech stops anyway and Dictations are refused
+// until UseLocal (or Use) runs again with the model downloaded. Nothing happens when the
 // Service already runs Local speech. During a Dictation it returns
 // ErrSwitchPending and switches once the Dictation ends.
 func (w *Switcher) UseLocal(id string) error {
@@ -176,17 +205,30 @@ func (w *Switcher) UseLocal(id string) error {
 }
 
 func (w *Switcher) useLocal(id string) error {
-	if !w.cloud() {
+	if !w.cloud() && !w.missing() {
 		return nil
 	}
 	m, ok := models.Lookup(id)
 	if !ok || m.Kind == models.KindVAD {
 		return fmt.Errorf("unknown speech model %q", id)
 	}
+	var err error
 	if !Ready(w.Store, m) {
-		return fmt.Errorf("the speech model %s is not downloaded; download it on the Models page, or run: dictation models pull %s", m.Name, id)
+		// Never keep sending audio to the Cloud while config says Local:
+		// Dictations are refused until the model is downloaded.
+		missing := &missingEngine{m: m}
+		old, serr := w.Service.SetEngine(missing)
+		if errors.Is(serr, ErrBusy) {
+			w.setPending(&pendingSwitch{local: id})
+			return ErrSwitchPending
+		}
+		if serr == nil {
+			old.Close()
+			procstat.TrimHeap()
+		}
+		return errors.Join(missing.CheckStart(), serr)
 	}
-	err := w.swap(m)
+	err = w.swap(m)
 	if errors.Is(err, ErrBusy) {
 		w.setPending(&pendingSwitch{local: id})
 		return ErrSwitchPending
