@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/chirag3003/dictation/internal/provider"
 	"github.com/chirag3003/dictation/internal/stt"
@@ -159,6 +160,9 @@ func (s *stream) Finish() (stt.Transcript, error) {
 			"Too long for cloud speech: %d min of audio, the limit is about %d min",
 			int(audio.Minutes()), int(MaxAudio.Minutes()))}
 	}
+	if !hasSpeech(s.samples) {
+		return "", nil
+	}
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	w.WriteField("model", s.e.model)
@@ -181,7 +185,61 @@ func (s *stream) Finish() (stt.Transcript, error) {
 	if jerr := json.Unmarshal(b, &out); jerr != nil {
 		return "", &Error{Code: CodeProvider, Message: s.e.p.Name + " sent an answer that is not a transcript", Err: jerr}
 	}
-	return strings.TrimSpace(out.Text), nil
+	text := strings.TrimSpace(out.Text)
+	if echoesPrompt(text, s.prompt) {
+		return "", nil
+	}
+	return text, nil
+}
+
+// speechLevel is the loudest 30 ms window's RMS that counts as speech;
+// a quiet room stays well under it. Below it nothing is uploaded:
+// Whisper-style models make text up from silence.
+const speechLevel = 0.01
+
+// hasSpeech says whether any 30 ms window of samples is loud enough to
+// hold speech.
+func hasSpeech(samples []float32) bool {
+	const win = stt.SampleRate * 30 / 1000
+	for i := 0; i < len(samples); i += win {
+		var sum float64
+		w := samples[i:min(i+win, len(samples))]
+		for _, v := range w {
+			sum += float64(v) * float64(v)
+		}
+		if math.Sqrt(sum/float64(len(w))) >= speechLevel {
+			return true
+		}
+	}
+	return false
+}
+
+// echoesPrompt says whether text is only the prompt hint read back, as a
+// model does when it hears no words: every word of it is a word of the
+// Personal dictionary, and it holds at least two of them.
+func echoesPrompt(text, prompt string) bool {
+	if prompt == "" {
+		return false
+	}
+	words := func(s string) []string {
+		return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+		})
+	}
+	dict := map[string]bool{}
+	for _, w := range words(prompt) {
+		dict[w] = true
+	}
+	ws := words(text)
+	if len(ws) < 2 {
+		return false
+	}
+	for _, w := range ws {
+		if !dict[w] {
+			return false
+		}
+	}
+	return true
 }
 
 // post sends a speech request for audio to p's SpeechURL within its time

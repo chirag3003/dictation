@@ -193,7 +193,7 @@ func TestSarvamFailedPieceFailsTheDictation(t *testing.T) {
 func TestSarvamSilenceSendsNothing(t *testing.T) {
 	s := providertest.New(t)
 	st := sarvamEngine(t, s, cloud.Options{}).NewStream()
-	feed(st, time.Second)
+	st.Accept(make([]float32, stt.SampleRate))
 	if text, err := st.Finish(); text != "" || err != nil || len(s.Requests()) != 0 {
 		t.Fatalf("Finish = %q, %v", text, err)
 	}

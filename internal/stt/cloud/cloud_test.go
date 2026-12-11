@@ -2,6 +2,7 @@ package cloud_test
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -30,8 +31,48 @@ func feed(st stt.Stream, d time.Duration) {
 	n := int(d.Seconds() * stt.SampleRate)
 	for n > 0 {
 		c := min(n, 1600)
-		st.Accept(make([]float32, c))
+		st.Accept(tone(c))
 		n -= c
+	}
+}
+
+// tone is c samples loud enough to count as speech.
+func tone(c int) []float32 {
+	b := make([]float32, c)
+	for i := range b {
+		b[i] = float32(0.1 * math.Sin(float64(i)*0.2))
+	}
+	return b
+}
+
+func TestSilenceIsNotUploaded(t *testing.T) {
+	s := providertest.New(t)
+	s.SetKey("sk-good")
+	s.SetTranscript("Kubernetes, sherpa onnx", "")
+	st := engine(t, s, cloud.Options{}).NewStream()
+	st.Accept(make([]float32, 2*stt.SampleRate))
+	text, err := st.Finish()
+	if err != nil || text != "" || len(s.Requests()) != 0 {
+		t.Fatalf("Finish = %q, %v; %d requests, want none", text, err, len(s.Requests()))
+	}
+}
+
+func TestDictionaryEchoedBackIsDropped(t *testing.T) {
+	s := providertest.New(t)
+	s.SetKey("sk-good")
+	e := engine(t, s, cloud.Options{})
+	e.(stt.HotwordSetter).SetHotwords([]stt.Hotword{{Phrase: "Kubernetes"}, {Phrase: "sherpa onnx"}})
+	for answer, want := range map[string]string{
+		"Kubernetes, sherpa onnx.":         "",
+		"Kubernetes":                       "Kubernetes",
+		"deploy sherpa onnx on Kubernetes": "deploy sherpa onnx on Kubernetes",
+	} {
+		s.SetTranscript(answer, "")
+		st := e.NewStream()
+		feed(st, time.Second)
+		if text, err := st.Finish(); err != nil || text != want {
+			t.Errorf("answer %q: Finish = %q, %v; want %q", answer, text, err, want)
+		}
 	}
 }
 
