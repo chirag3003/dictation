@@ -77,9 +77,25 @@ func Load(cfg LoadConfig) (Engine, error) {
 		return nil, fmt.Errorf("stt: unknown model kind %q", cfg.Kind)
 	}
 
+	newVAD, err := NewSileroVAD(cfg.VADModel)
+	if err != nil {
+		return nil, err
+	}
+
+	rec := sherpa.NewOfflineRecognizer(&c)
+	if rec == nil {
+		return nil, fmt.Errorf("stt: failed to load model from %s", cfg.Dir)
+	}
+	return NewSegmented(cfg.Name, &sherpaOffline{rec: rec}, newVAD), nil
+}
+
+// NewSileroVAD checks that the Silero VAD at path loads and returns a
+// maker of detectors that cut speech at pauses into segments of at most
+// 20 s.
+func NewSileroVAD(path string) (func() VAD, error) {
 	vadCfg := sherpa.VadModelConfig{
 		SileroVad: sherpa.SileroVadModelConfig{
-			Model:              cfg.VADModel,
+			Model:              path,
 			Threshold:          0.5,
 			MinSilenceDuration: 0.4,
 			MinSpeechDuration:  0.1,
@@ -90,22 +106,17 @@ func Load(cfg LoadConfig) (Engine, error) {
 		NumThreads: 1,
 		Provider:   "cpu",
 	}
-	if _, err := os.Stat(cfg.VADModel); err != nil {
+	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("stt: VAD model: %w", err)
 	}
 	probe := sherpa.NewVoiceActivityDetector(&vadCfg, vadBufferSeconds)
 	if probe == nil {
-		return nil, fmt.Errorf("stt: failed to load VAD model %s", cfg.VADModel)
+		return nil, fmt.Errorf("stt: failed to load VAD model %s", path)
 	}
 	sherpa.DeleteVoiceActivityDetector(probe)
-
-	rec := sherpa.NewOfflineRecognizer(&c)
-	if rec == nil {
-		return nil, fmt.Errorf("stt: failed to load model from %s", cfg.Dir)
-	}
-	return NewSegmented(cfg.Name, &sherpaOffline{rec: rec}, func() VAD {
+	return func() VAD {
 		return &sherpaVAD{v: sherpa.NewVoiceActivityDetector(&vadCfg, vadBufferSeconds)}
-	}), nil
+	}, nil
 }
 
 // vadBufferSeconds bounds the audio the VAD holds; segments are popped as

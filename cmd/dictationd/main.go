@@ -115,7 +115,7 @@ func run() error {
 		defer sysBus.Close()
 	}
 	speech := speechStage{keys: keys, network: netstate.NetworkManager{Conn: sysBus},
-		hotwords: hotwords, status: srv.SetStageStatus}
+		hotwords: hotwords, status: srv.SetStageStatus, store: store}
 	// Claim the name before loading, so a second instance exits at once and
 	// clients get NotReady instead of auto-starting another one.
 	if err := srv.RequestName(); err != nil {
