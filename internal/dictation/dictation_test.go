@@ -24,7 +24,7 @@ func TestDictationShowsLiveTextThenTranscript(t *testing.T) {
 		d.Feed(chunk())
 	}
 	d.Feed(make([]float32, 800)) // half a word still being spoken
-	res := d.Stop()
+	res, _ := d.Stop()
 
 	if res.Transcript != "word word word word" {
 		t.Fatalf("Transcript = %q", res.Transcript)
@@ -49,7 +49,7 @@ func TestStopKeepsTrailingAudioAndReportsTimings(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		d.Feed(chunk()) // a word that arrives just after release
 	}()
-	res := d.Stop()
+	res, _ := d.Stop()
 
 	if res.Transcript != "word word" {
 		t.Fatalf("Transcript = %q, want trailing word included", res.Transcript)
@@ -71,7 +71,7 @@ func TestStopKeepsTrailingAudioAndReportsTimings(t *testing.T) {
 func TestAudioAfterStopIsDropped(t *testing.T) {
 	d := dictation.Begin(&fakeEngine{}, dictation.Options{})
 	d.Feed(chunk())
-	res := d.Stop()
+	res, _ := d.Stop()
 	d.Feed(chunk()) // must not panic or change anything
 	if res.Transcript != "word" {
 		t.Fatalf("Transcript = %q", res.Transcript)
@@ -94,7 +94,7 @@ func TestStopRunsLLMCleanupOnRulesTextWithinDeadline(t *testing.T) {
 	})
 	d.Feed(chunk())
 	d.Feed(chunk())
-	res := d.Stop()
+	res, _ := d.Stop()
 	if gotRules != "Word word." {
 		t.Fatalf("LLM got %q, want the rules-only text", gotRules)
 	}

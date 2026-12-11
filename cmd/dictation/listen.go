@@ -83,7 +83,10 @@ func listenLocal(wav string) error {
 		defer mic.Close()
 	}
 
-	res := d.Stop()
+	res, err := d.Stop()
+	if err != nil {
+		return fmt.Errorf("recognition failed: %w", err)
+	}
 	fmt.Printf("\r\033[K")
 	printResult(res)
 	fmt.Printf("  resident memory:   %s\n", mb(procstat.RSS()))

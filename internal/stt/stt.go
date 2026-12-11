@@ -6,6 +6,9 @@ import "errors"
 // SampleRate is the audio rate every Engine expects: 16 kHz mono float32.
 const SampleRate = 16000
 
+// Transcript is the text a Stream recognized for one Dictation.
+type Transcript = string
+
 // Engine is a loaded speech model that can recognize several Dictations,
 // one Stream each.
 type Engine interface {
@@ -25,8 +28,9 @@ type Stream interface {
 	// LiveText is the Live text so far.
 	LiveText() string
 	// Finish marks the end of input, decodes what remains and returns the
-	// Transcript.
-	Finish() string
+	// Transcript, or an error when recognition failed (Local engines never
+	// fail).
+	Finish() (Transcript, error)
 	// Close releases the stream.
 	Close()
 }

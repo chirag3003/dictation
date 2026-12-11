@@ -1,6 +1,7 @@
 package dictation_test
 
 import (
+	"errors"
 	"strings"
 	"sync"
 
@@ -37,7 +38,9 @@ type fakeStream struct {
 
 func (s *fakeStream) Accept(samples []float32) { s.samples += len(samples) }
 func (s *fakeStream) LiveText() string         { return words(s.samples / 1600) }
-func (s *fakeStream) Finish() string           { return words((s.samples + 1599) / 1600) }
+func (s *fakeStream) Finish() (stt.Transcript, error) {
+	return words((s.samples + 1599) / 1600), nil
+}
 func (s *fakeStream) Close()                   { s.closed = true }
 
 func words(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)) }
@@ -121,3 +124,13 @@ func (r *recorder) stateLog() []dictation.State {
 	defer r.mu.Unlock()
 	return append([]dictation.State(nil), r.states...)
 }
+
+// failingEngine is a fakeEngine whose streams fail to finish, as a Cloud
+// speech model does when it gets no Transcript.
+type failingEngine struct{ fakeEngine }
+
+func (e *failingEngine) NewStream() stt.Stream { return &failingStream{} }
+
+type failingStream struct{ fakeStream }
+
+func (s *failingStream) Finish() (stt.Transcript, error) { return "", errors.New("no transcript") }

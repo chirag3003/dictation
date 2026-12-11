@@ -65,6 +65,8 @@ const DefaultTapThreshold = 350 * time.Millisecond
 // Error codes passed to Events.Error.
 const (
 	ErrMic = "mic"
+	// ErrRecognition: the speech model failed to produce a Transcript.
+	ErrRecognition = "recognition"
 )
 
 // ErrPaused is returned by Start while the service is paused.
@@ -281,9 +283,17 @@ func (s *Service) stop() error {
 func (s *Service) finish(d *Dictation, prev, done chan struct{}) {
 	defer s.wg.Done()
 	defer close(done)
-	res := d.Stop()
+	res, err := d.Stop()
 	if prev != nil {
 		<-prev
+	}
+	if err != nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.finishing, d)
+		s.emitError(ErrRecognition, err.Error())
+		s.settle()
+		return
 	}
 
 	s.mu.Lock()

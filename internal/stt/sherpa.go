@@ -151,14 +151,14 @@ func (s *sherpaStream) LiveText() string {
 	return strings.TrimSpace(s.rec.GetResult(s.s).Text)
 }
 
-func (s *sherpaStream) Finish() string {
+func (s *sherpaStream) Finish() (Transcript, error) {
 	// Pad with silence so the last real chunk fills the model's window.
 	s.s.AcceptWaveform(SampleRate, make([]float32, SampleRate*3/10))
 	s.s.InputFinished()
 	for s.rec.IsReady(s.s) {
 		s.rec.Decode(s.s)
 	}
-	return s.LiveText()
+	return s.LiveText(), nil
 }
 
 func (s *sherpaStream) Close() { sherpa.DeleteOnlineStream(s.s) }

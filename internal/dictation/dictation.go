@@ -178,7 +178,7 @@ func (d *Dictation) close(cancel bool) {
 
 // Stop ends the Dictation: it keeps accepting audio for TrailingAudio, then
 // decodes what remains and returns the Transcript.
-func (d *Dictation) Stop() Result {
+func (d *Dictation) Stop() (Result, error) {
 	release := time.Now()
 	if d.opts.TrailingAudio > 0 {
 		time.Sleep(d.opts.TrailingAudio)
@@ -187,9 +187,12 @@ func (d *Dictation) Stop() Result {
 	<-d.done
 
 	t0 := time.Now()
-	text := d.stream.Finish()
+	text, err := d.stream.Finish()
 	final := time.Since(t0)
 	d.stream.Close()
+	if err != nil {
+		return Result{}, err
+	}
 
 	t0 = time.Now()
 	clean, style := cleanup.Rules(text), ""
@@ -212,7 +215,7 @@ func (d *Dictation) Stop() Result {
 			Cleanup:       cleanTime,
 			ChunkDecodes:  d.chunks,
 		},
-	}
+	}, nil
 }
 
 // Cancel ends the Dictation and discards its audio and text.
