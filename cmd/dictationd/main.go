@@ -24,6 +24,7 @@ import (
 	"github.com/chirag3003/dictation/internal/dictionary"
 	"github.com/chirag3003/dictation/internal/format"
 	"github.com/chirag3003/dictation/internal/history"
+	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/paths"
 	"github.com/chirag3003/dictation/internal/procstat"
@@ -43,6 +44,7 @@ func main() {
 }
 
 func run() error {
+	started := time.Now()
 	testWAV := flag.String("test-wav", "", "for end-to-end tests: play this 16 kHz mono WAV instead of the mic")
 	flag.Parse()
 	cfg, err := config.Load(paths.ConfigFile())
@@ -89,12 +91,54 @@ func run() error {
 		return err
 	}
 
-	t0 := time.Now()
-	engine, err := load(m)
-	if err != nil {
-		return err
+	// Load speech in the background while the Cleanup LLM starts below:
+	// one is CPU work, the other mostly disk and GPU, so they overlap.
+	type loaded struct {
+		engine stt.Engine
+		err    error
 	}
-	log.Printf("loaded %s in %v, RSS %.0f MB", m.ID, time.Since(t0).Round(time.Millisecond), float64(procstat.RSS())/(1<<20))
+	sttDone := make(chan loaded, 1)
+	go func() {
+		t0 := time.Now()
+		e, err := load(m)
+		if err == nil {
+			logLoaded(m.ID, time.Since(t0))
+		}
+		sttDone <- loaded{e, err}
+	}()
+
+	shell := dbusapi.NewShell(conn)
+	llm := &llmCleanup{
+		store: store, status: srv.SetCleanupStatus, chosen: srv.StyleChosen,
+		prober: &llmserver.Prober{File: paths.LlamaProbeFile()},
+		focused: func() (style.App, error) {
+			if !shell.Running() {
+				return style.App{}, errors.New("extension not running")
+			}
+			a, err := shell.FocusedApp()
+			return style.App{ID: a.ID, WMClass: a.WMClass, Title: a.Title}, err
+		},
+	}
+	loadStyles := func(c config.Config) error {
+		ss, err := style.Load(paths.StylesFile(), style.Legacy{Formatting: c.Formatting, Rewrites: c.CleanupRewrites})
+		if err != nil {
+			return err
+		}
+		llm.setStyles(ss)
+		return nil
+	}
+	if err := loadStyles(cfg); err != nil {
+		log.Printf("Styles not applied: %v", err)
+	}
+	llm.set(cfg)
+	defer llm.stop()
+	srv.SetStyleTrier(llm.try)
+
+	ld := <-sttDone
+	if ld.err != nil {
+		return ld.err
+	}
+	engine := ld.engine
 
 	// hist is nil while History is off; the config reloader may swap it.
 	var histMu sync.Mutex
@@ -194,31 +238,6 @@ func run() error {
 		log.Printf("test mode: playing %s instead of the mic", *testWAV)
 	}
 
-	shell := dbusapi.NewShell(conn)
-	llm := &llmCleanup{
-		store: store, status: srv.SetCleanupStatus, chosen: srv.StyleChosen,
-		focused: func() (style.App, error) {
-			if !shell.Running() {
-				return style.App{}, errors.New("extension not running")
-			}
-			a, err := shell.FocusedApp()
-			return style.App{ID: a.ID, WMClass: a.WMClass, Title: a.Title}, err
-		},
-	}
-	loadStyles := func(c config.Config) error {
-		ss, err := style.Load(paths.StylesFile(), style.Legacy{Formatting: c.Formatting, Rewrites: c.CleanupRewrites})
-		if err != nil {
-			return err
-		}
-		llm.setStyles(ss)
-		return nil
-	}
-	if err := loadStyles(cfg); err != nil {
-		log.Printf("Styles not applied: %v", err)
-	}
-	llm.set(cfg)
-	defer llm.stop()
-	srv.SetStyleTrier(llm.try)
 	emitState := events.StateChanged
 	events.StateChanged = func(st dictation.State) {
 		llm.setListening(st == dictation.Listening)
@@ -291,7 +310,7 @@ func run() error {
 			t0 := time.Now()
 			e, err := load(m)
 			if err == nil {
-				log.Printf("loaded %s in %v, RSS %.0f MB", m.ID, time.Since(t0).Round(time.Millisecond), float64(procstat.RSS())/(1<<20))
+				logLoaded(m.ID, time.Since(t0))
 			}
 			return e, err
 		},
@@ -328,7 +347,7 @@ func run() error {
 		}
 		return nil
 	})
-	log.Printf("serving %s on the session bus", dbusapi.BusName)
+	log.Printf("serving %s on the session bus, %v after start", dbusapi.BusName, time.Since(started).Round(time.Millisecond))
 
 	// Without the extension the hotkey comes from the GlobalShortcuts portal.
 	if !shell.Running() {
@@ -349,6 +368,11 @@ func run() error {
 	<-sig
 	log.Print("shutting down")
 	return nil
+}
+
+// logLoaded reports a speech model load and the memory left resident.
+func logLoaded(id string, took time.Duration) {
+	log.Printf("loaded %s in %v, RSS %.0f MB", id, took.Round(time.Millisecond), float64(procstat.RSS())/(1<<20))
 }
 
 // rightCtrlMode reads Right Ctrl from input devices while it is on, and

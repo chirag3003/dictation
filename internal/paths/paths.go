@@ -51,3 +51,9 @@ func RemoteDesktopTokenFile() string {
 func SetupDoneFile() string {
 	return filepath.Join(xdg("XDG_STATE_HOME", ".local/state"), "dictation", "setup-done")
 }
+
+// LlamaProbeFile is ~/.cache/dictation/llama-probe.json, what each
+// llama-server build reported about its flags and devices.
+func LlamaProbeFile() string {
+	return filepath.Join(xdg("XDG_CACHE_HOME", ".cache"), "dictation", "llama-probe.json")
+}

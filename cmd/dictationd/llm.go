@@ -30,6 +30,7 @@ type llmCleanup struct {
 	status  func(string)              // reports the state for the Hub; may be nil
 	focused func() (style.App, error) // the focused App; may be nil
 	chosen  func(name string)         // tells the Overlay the Style; may be nil
+	prober  *llmserver.Prober         // caches what each llama-server build offers
 
 	mu     sync.Mutex
 	key    string // model path, binary and idle policy of the running supervisor
@@ -111,9 +112,11 @@ func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, string)
 		log.Printf("LLM cleanup: %v", err)
 		return "", llmserver.Config{}, "llama-server not installed"
 	}
+	pr := l.prober.Probe(b)
 	// 4096 holds a Style's prefix, a few minutes of speech and its answer.
-	args := append([]string{"-ngl", "99", "-c", "4096"}, llmserver.DeviceArgs(b)...)
-	args = append(args, llmserver.SpecArgs(b)...)
+	args := append([]string{"-ngl", "99", "-c", "4096"}, llmserver.DeviceArgs(b, pr)...)
+	args = append(args, llmserver.SpecArgs(pr)...)
+	args = append(args, llmserver.ResidentArgs(pr.Help)...)
 	log.Printf("LLM cleanup: %s build %s %v", b.Name, b.Path, args)
 	path := l.store.FilePath(m)
 	return path + "\x00" + b.Path + "\x00" + fmt.Sprint(c.IdlePolicy()), llmserver.Config{

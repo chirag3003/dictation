@@ -1,12 +1,6 @@
 package llmserver
 
-import (
-	"context"
-	"os/exec"
-	"regexp"
-	"strings"
-	"time"
-)
+import "regexp"
 
 // Cleanup output mostly copies its input, so n-gram speculative decoding
 // drafts the next tokens from the prompt itself: about 1.45x faster on
@@ -24,17 +18,12 @@ func SpeculativeArgs(help string) []string {
 		return nil
 	}
 	for _, f := range []string{"--spec-ngram-simple-size-n", "--spec-ngram-simple-size-m"} {
-		if !regexp.MustCompile(`(?m)^\s*` + f + `\b`).MatchString(help) {
+		if !HelpOffers(help, f) {
 			return nil
 		}
 	}
 	return append([]string(nil), speculativeArgs...)
 }
 
-// SpecArgs returns the speculative decoding flags b supports.
-func SpecArgs(b Backend) []string {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	out, _ := exec.CommandContext(ctx, b.Path, "--help").CombinedOutput()
-	return SpeculativeArgs(strings.TrimSpace(string(out)))
-}
+// SpecArgs returns the speculative decoding flags the probed build supports.
+func SpecArgs(p Probe) []string { return SpeculativeArgs(p.Help) }

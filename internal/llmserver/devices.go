@@ -1,12 +1,9 @@
 package llmserver
 
 import (
-	"context"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
 
 var deviceLine = regexp.MustCompile(`^\s*(Vulkan\d+):\s*(.*?)\s*\((\d+) MiB,`)
@@ -67,14 +64,11 @@ func isIntegrated(name string) bool {
 
 // DeviceArgs returns the flags that put a Vulkan build on the discrete GPU,
 // or nil when llama-server's default is kept.
-func DeviceArgs(b Backend) []string {
+func DeviceArgs(b Backend, p Probe) []string {
 	if b.Name != "vulkan" {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	out, _ := exec.CommandContext(ctx, b.Path, "--list-devices").CombinedOutput()
-	if d := DiscreteVulkanDevice(string(out)); d != "" {
+	if d := DiscreteVulkanDevice(p.Devices); d != "" {
 		return []string{"--device", d}
 	}
 	return nil
