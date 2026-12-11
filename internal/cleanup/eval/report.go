@@ -2,6 +2,7 @@ package eval
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -23,12 +24,12 @@ func Report(results []Result, threshold, minAccuracy float64) string {
 	})
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Cleanup evaluation\n\nDivergence guard threshold: %.2f\n\n", threshold)
-	b.WriteString("| Model | Correct | Mean divergence | Max divergence | Over threshold | p50 latency |\n")
-	b.WriteString("|---|---|---|---|---|---|\n")
+	b.WriteString("| Model | Correct | Mean divergence | Max divergence | Fallbacks | p50 latency | p95 latency |\n")
+	b.WriteString("|---|---|---|---|---|---|---|\n")
 	var pick *Result
 	for i, r := range rs {
-		fmt.Fprintf(&b, "| %s | %d/%d (%.0f%%) | %.2f | %.2f | %d | %s |\n",
-			r.Model, r.Correct, r.Cases, r.Accuracy*100, r.MeanDivergence, r.MaxDivergence, r.FellBack, r.P50.Round(time.Millisecond))
+		fmt.Fprintf(&b, "| %s | %d/%d (%.1f%%) | %.2f | %.2f | %d | %s | %s |\n",
+			r.Model, r.Correct, r.Cases, r.Accuracy*100, r.MeanDivergence, r.MaxDivergence, r.FellBack, r.P50.Round(time.Millisecond), r.P95.Round(time.Millisecond))
 		if r.Accuracy >= minAccuracy && (pick == nil || r.P50 < pick.P50) {
 			pick = &rs[i]
 		}
@@ -41,6 +42,13 @@ func Report(results []Result, threshold, minAccuracy float64) string {
 	}
 	var fails []string
 	for _, r := range rs {
+		for _, id := range slices.Sorted(maps.Keys(r.ByStyle)) {
+			s := r.ByStyle[id]
+			fmt.Fprintf(&b, "\n- %s / %s: %d/%d", r.Model, id, s.Correct, s.Cases)
+		}
+		if len(r.Fallbacks) > 0 {
+			fmt.Fprintf(&b, "\n- %s fallbacks: %s\n", r.Model, strings.Join(r.Fallbacks, ", "))
+		}
 		if len(r.Failures) > 0 {
 			fails = append(fails, fmt.Sprintf("- %s: %s", r.Model, strings.Join(r.Failures, ", ")))
 		}

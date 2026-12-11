@@ -91,3 +91,19 @@ func TestRunScoresAccuracyDivergenceAndLatency(t *testing.T) {
 		t.Errorf("P50 = %v, want 100ms", got.P50)
 	}
 }
+
+func TestRunScoresActualFallbackAndLanguage(t *testing.T) {
+	r := eval.Runner{
+		Style: func(id string) (eval.PromptOptions, bool) { return eval.PromptOptions{}, id == "default" },
+		Guarded: func(_ context.Context, _ eval.Completer, rules, id string, o eval.PromptOptions) (string, string, error) {
+			if !o.Formatting || id != "default" || rules != "um livro" {
+				t.Fatalf("unexpected input: %q %s %+v", rules, id, o)
+			}
+			return rules, "translated", nil
+		},
+	}
+	got := r.Run(context.Background(), "test", nil, []eval.Case{{Name: "portuguese", Language: "pt", Transcript: "um livro", Formatting: "um livro"}})
+	if got.Correct != 1 || got.FellBack != 1 || got.ByStyle["default"].Correct != 1 || got.Fallbacks[0] != "portuguese (translated)" {
+		t.Fatal(got)
+	}
+}

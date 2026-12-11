@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -13,11 +14,13 @@ import (
 // set, is the expected text with Formatting on; otherwise Cleanup is.
 // Style, when set, names the built-in Style the case runs through.
 type Case struct {
-	Name       string `json:"name"`
-	Transcript string `json:"transcript"`
-	Cleanup    string `json:"cleanup"`
-	Formatting string `json:"formatting,omitempty"`
-	Style      string `json:"style,omitempty"`
+	Name         string   `json:"name"`
+	Transcript   string   `json:"transcript"`
+	Cleanup      string   `json:"cleanup"`
+	Formatting   string   `json:"formatting,omitempty"`
+	Style        string   `json:"style,omitempty"`
+	Language     string   `json:"language,omitempty"`
+	Alternatives []string `json:"alternatives,omitempty"`
 }
 
 // Want is the output the model should produce for c.
@@ -39,13 +42,16 @@ type Result struct {
 	Cases, Correct int
 	Errors         int // failed completions; counted as wrong
 	Accuracy       float64
-	// Divergence of the model output from the rules-only text; FellBack
-	// counts outputs the divergence guard would reject at Threshold.
+	// Divergence of final text from rules. With Guarded, count real fallbacks.
 	MeanDivergence, MaxDivergence float64
 	FellBack                      int
-	P50, Max                      time.Duration
+	P50, P95, Max                 time.Duration
+	Fallbacks                     []string
+	ByStyle                       map[string]Score
 	Failures                      []string // names of wrong cases
 }
+
+type Score struct{ Correct, Cases int }
 
 // Runner runs the test set against one model at a time.
 type Runner struct {
@@ -54,9 +60,8 @@ type Runner struct {
 	// Style returns the prompt options of a Case's Style; nil, or false,
 	// skips Style cases.
 	Style func(name string) (PromptOptions, bool)
-	// Guarded runs a Style case through the divergence guard, returning
-	// what would be inserted; nil scores the raw model output.
-	Guarded func(ctx context.Context, c Completer, rules string, o PromptOptions) (string, error)
+	// Guarded returns final text and a nonempty reason on fallback.
+	Guarded func(ctx context.Context, c Completer, rules, id string, o PromptOptions) (string, string, error)
 }
 
 func normalize(s string) string {
@@ -73,32 +78,45 @@ func (r Runner) Run(ctx context.Context, model string, c Completer, cases []Case
 	if now == nil {
 		now = time.Now
 	}
-	res := Result{Model: model, Cases: len(cases)}
+	res := Result{Model: model, Cases: len(cases), ByStyle: make(map[string]Score)}
 	var lat []time.Duration
 	var divSum float64
 	scored := 0
 	for _, tc := range cases {
-		rules := cleanup.Rules(tc.Transcript)
-		msgs := Prompt(rules)
-		var opts PromptOptions
-		if tc.Style != "" {
+		rules := cleanup.RulesFor(tc.Transcript, tc.Language)
+		id := tc.Style
+		opts := PromptOptions{Formatting: true}
+		if id == "" {
+			id = "default"
+		}
+		if r.Style != nil || tc.Style != "" {
 			ok := false
 			if r.Style != nil {
-				opts, ok = r.Style(tc.Style)
+				opts, ok = r.Style(id)
 			}
 			if !ok {
 				res.Cases--
 				continue
 			}
-			msgs = PromptFor(rules, opts)
+			if tc.Formatting != "" {
+				opts.Formatting = true
+			}
 		}
+		score := res.ByStyle[id]
+		score.Cases++
+		res.ByStyle[id] = score
 		start := now()
 		var out string
 		var err error
-		if tc.Style != "" && r.Guarded != nil {
-			out, err = r.Guarded(ctx, c, rules, opts)
+		if r.Guarded != nil {
+			var reason string
+			out, reason, err = r.Guarded(ctx, c, rules, id, opts)
+			if reason != "" {
+				res.FellBack++
+				res.Fallbacks = append(res.Fallbacks, tc.Name+" ("+reason+")")
+			}
 		} else {
-			out, err = c.Complete(ctx, msgs)
+			out, err = c.Complete(ctx, PromptFor(rules, opts))
 		}
 		d := now().Sub(start)
 		lat = append(lat, d)
@@ -112,13 +130,16 @@ func (r Runner) Run(ctx context.Context, model string, c Completer, cases []Case
 		divSum += div
 		scored++
 		res.MaxDivergence = max(res.MaxDivergence, div)
-		if div > r.Threshold {
+		if r.Guarded == nil && div > r.Threshold {
 			res.FellBack++
 		}
-		if normalize(out) == normalize(tc.Want()) {
+		got := normalize(out)
+		if got == normalize(tc.Want()) || slices.ContainsFunc(tc.Alternatives, func(s string) bool { return normalize(s) == got }) {
 			res.Correct++
+			score.Correct++
+			res.ByStyle[id] = score
 		} else {
-			res.Failures = append(res.Failures, tc.Name)
+			res.Failures = append(res.Failures, fmt.Sprintf("%s: got %q, want %q", tc.Name, out, tc.Want()))
 		}
 	}
 	if res.Cases > 0 {
@@ -130,6 +151,7 @@ func (r Runner) Run(ctx context.Context, model string, c Completer, cases []Case
 	if len(lat) > 0 {
 		slices.Sort(lat)
 		res.P50 = lat[(len(lat)-1)/2]
+		res.P95 = lat[(95*len(lat)-1)/100]
 	}
 	return res
 }

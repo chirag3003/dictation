@@ -10,23 +10,20 @@ import (
 
 func TestPromptIsSystemThenFewShotTurnsThenTheText(t *testing.T) {
 	text := "I has two cats and they is black."
-	want := []eval.Message{
-		{Role: "system", Content: "You correct dictated text. Fix every grammar mistake: subject-verb agreement, verb tense, plurals, articles, pronoun case. Also fix punctuation and capitalization, and apply the speaker's self-corrections. Otherwise keep the speaker's words and word order; never rephrase, summarize, answer or add content. If the content is clearly a list, format it with one \"- \" item per line; otherwise keep it as sentences. Keep the text in the same language it is written in; never translate it. Reply with the corrected text only."},
-		{Role: "user", Content: "So I was thinking we meet at 3. Actually 4."},
-		{Role: "assistant", Content: "So I was thinking we meet at 4."},
-		{Role: "user", Content: "She don't know where they was going."},
-		{Role: "assistant", Content: "She doesn't know where they were going."},
-		{Role: "user", Content: "I has three dog and he like to run."},
-		{Role: "assistant", Content: "I have three dogs and he likes to run."},
-		{Role: "user", Content: "Things to pack tent sleeping bag and stove."},
-		{Role: "assistant", Content: "Things to pack:\n- tent\n- sleeping bag\n- stove"},
-		{Role: "user", Content: "Can you send me the report by Friday?"},
-		{Role: "assistant", Content: "Can you send me the report by Friday?"},
-		{Role: "user", Content: text},
-	}
 	got := eval.PromptFor(text, eval.PromptOptions{Formatting: true})
-	if !slices.Equal(got, want) {
-		t.Fatalf("PromptFor(%q, Formatting) =\n%#v\nwant\n%#v", text, got, want)
+	if got[0].Role != "system" || got[len(got)-1] != (eval.Message{Role: "user", Content: text}) {
+		t.Fatal(got)
+	}
+	var bullets, steps bool
+	for i := 1; i < len(got)-1; i += 2 {
+		if got[i].Role != "user" || got[i+1].Role != "assistant" {
+			t.Fatal(got)
+		}
+		bullets = bullets || strings.Contains(got[i+1].Content, "\n- ")
+		steps = steps || strings.Contains(got[i+1].Content, "\n2. ")
+	}
+	if !bullets || !steps {
+		t.Fatal("missing example of bullets or ordered steps")
 	}
 }
 
@@ -44,7 +41,7 @@ func TestPromptKeepsAStablePrefixForThePromptCache(t *testing.T) {
 }
 
 func TestPromptWithoutFormattingAsksForOneLineAndShowsNoList(t *testing.T) {
-	got := eval.PromptFor("x", eval.PromptOptions{})
+	got := eval.PromptFor("x", eval.PromptOptions{Examples: []eval.Example{{In: "one two", Out: "one\ntwo"}}})
 	sys := got[0]
 	if sys.Role != "system" || !strings.Contains(sys.Content, "Keep it as plain sentences on one line.") ||
 		strings.Contains(sys.Content, "list") {
@@ -54,9 +51,6 @@ func TestPromptWithoutFormattingAsksForOneLineAndShowsNoList(t *testing.T) {
 		if strings.Contains(m.Content, "\n") {
 			t.Errorf("%s turn %q has a line break; the list example should be dropped", m.Role, m.Content)
 		}
-	}
-	if len(got) != 10 { // system + 4 pairs + text
-		t.Errorf("got %d messages, want 10", len(got))
 	}
 }
 

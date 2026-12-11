@@ -13,9 +13,29 @@ func TestParagraphsLeaveShortTextAlone(t *testing.T) {
 		"Hey Chirag, how are you?",
 		"Thanks for your help with the release, it went well. Let me know if you need anything. Thanks.",
 		"Things to pack:\n- tent\n- stove",
+		"Pick a color: red, white or blue.",
+		"First class is full. Second class is available.",
 	} {
 		if got := format.Paragraphs(s); got != s {
 			t.Errorf("format.Paragraphs(%q) = %q, want it unchanged", s, got)
+		}
+	}
+}
+
+func TestStyleFormatting(t *testing.T) {
+	for _, tc := range []struct {
+		layout   func(string) string
+		in, want string
+	}{
+		{format.Email, "See attached. Regards,\nLee", "See attached.\n\nRegards,\nLee"},
+		{format.Chat, "See you at 3 p.m.", "See you at 3 p.m."},
+		{format.Chat, "I'm ready.", "I'm ready"},
+		{format.Chat, "Ready?", "Ready?"},
+		{format.Tasks, "Get milk\nCall Sam", "- Get milk\n- Call Sam"},
+		{format.Paragraphs, "First open the box second remove the lid third check the seal.", "1. Open the box.\n2. Remove the lid.\n3. Check the seal."},
+	} {
+		if got := tc.layout(tc.in); got != tc.want || tc.layout(got) != got {
+			t.Errorf("%q -> %q; want stable %q", tc.in, got, tc.want)
 		}
 	}
 }

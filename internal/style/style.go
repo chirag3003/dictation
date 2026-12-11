@@ -5,10 +5,10 @@ package style
 
 import (
 	"fmt"
-	"github.com/chirag3003/dictation/internal/format"
 	"strings"
 
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
+	"github.com/chirag3003/dictation/internal/format"
 )
 
 // DefaultID is the ID of the Default Style, used when no other matches.
@@ -99,10 +99,16 @@ func Default(styles []Style) Style {
 // pass fell back to rules-only text.
 func (s Style) Layout(text string) string {
 	switch {
+	case s.ID == "chat" && s.Instructions == chatInstructions:
+		return format.Chat(text)
 	case !s.Formatting:
 		return text
 	case s.ShortParagraphs:
 		return format.PostParagraphs(text)
+	case s.ID == "tasks" && s.Instructions == taskInstructions:
+		return format.Tasks(text)
+	case s.ID == "email" && s.Instructions == emailInstructions:
+		return format.Email(text)
 	default:
 		return format.Paragraphs(text)
 	}
@@ -111,6 +117,7 @@ func (s Style) Layout(text string) string {
 // PromptOptions are the Cleanup prompt options for s.
 func (s Style) PromptOptions() eval.PromptOptions {
 	o := eval.PromptOptions{Formatting: s.Formatting, Rewrites: s.MayRewrite, Instructions: strings.TrimSpace(s.Instructions)}
+	o.Technical = s.ID == "coding-agent"
 	for _, e := range s.Examples {
 		if strings.TrimSpace(e.Spoken) == "" || strings.TrimSpace(e.Expected) == "" {
 			continue

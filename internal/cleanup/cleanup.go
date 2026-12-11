@@ -23,6 +23,7 @@ var spoken = []struct {
 	{[]string{"exclamation", "mark"}, "!"},
 	{[]string{"exclamation", "point"}, "!"},
 	{[]string{"full", "stop"}, "."},
+	{[]string{"new", "paragraph"}, "\n\n"},
 	{[]string{"new", "line"}, "\n"},
 	{[]string{"newline"}, "\n"},
 	{[]string{"comma"}, ","},
@@ -88,7 +89,7 @@ func tokenize(s string) []token {
 					break
 				}
 			}
-			if ok {
+			if ok && !literalMark(words, i, sp.words[0]) {
 				out = append(out, token{sp.mark, true})
 				i += n
 				matched = true
@@ -101,6 +102,20 @@ func tokenize(s string) []token {
 		}
 	}
 	return out
+}
+
+// Articles and common modifiers distinguish mentions of marks from commands.
+func literalMark(words []string, i int, w string) bool {
+	if i == 0 {
+		return true
+	}
+	switch bare(words[i-1]) {
+	case "a", "an", "the", "this", "that", "another", "each", "every", "missing", "trailing", "serial", "oxford":
+		return true
+	case "trial", "grace", "notice", "waiting", "time", "billing", "probation", "cooling", "recovery":
+		return w == "period"
+	}
+	return false
 }
 
 func isNumber(w string) bool {
@@ -138,6 +153,8 @@ func correct(toks []token) []token {
 		prev := out[len(out)-1].text
 		n := 0
 		switch b := bare(t.text); {
+		case b == "no" && i+2 < len(toks) && bare(toks[i+1].text) == "wait":
+			n = 2
 		case (b == "actually" || b == "no" || b == "sorry") && i+1 < len(toks):
 			n = 1
 		case b == "i" && i+2 < len(toks) && bare(toks[i+1].text) == "mean":
@@ -164,9 +181,7 @@ func join(toks []token) string {
 			if b.Len() == 0 {
 				continue
 			}
-			s := strings.TrimRight(b.String(), " ")
-			b.Reset()
-			b.WriteString(s)
+			// Spaces are written before words, never after them.
 			b.WriteString(t.text)
 			capNext = t.text != ","
 			continue

@@ -1,6 +1,7 @@
 package format
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
@@ -28,21 +29,68 @@ const minMessage = 12
 // Paragraphs lays out a long message: a greeting ("Hi Sam,") and a named
 // sign-off ("Best, Priya") on lines of their own, and the body in
 // paragraphs of about 30 to 70 words, starting a new one where a sentence
-// opens with a topic shift ("Now,", "Also,"). It only moves whitespace and
-// the greeting's and sign-off's punctuation, never words, so it needs no
-// guard and still applies when the LLM pass falls back to rules-only text.
+// opens with a topic shift ("Now,", "Also,"). Explicit enumerations can
+// become lists, including when the model falls back to rules-only text.
 // Text with a list, or too short to need it, is returned unchanged; text
 // the model already gave lines only has its long blocks split.
 func Paragraphs(text string) string {
+	return paragraphs(text, minMessage)
+}
+
+// Email keeps a dictated greeting and closing separate even in a short reply.
+func Email(text string) string {
+	// A model may put only the name on a new line, leaving the
+	// closing attached to the last body sentence.
+	if i := strings.LastIndexByte(text, '\n'); i > 0 && text[i-1] == ',' {
+		prefix := text[:i]
+		if j := strings.LastIndexAny(prefix, ".!?"); j >= 0 && !strings.Contains(prefix[j:], "\n") {
+			end := strings.TrimSpace(prefix[j+1:]) + " " + text[i+1:]
+			if namedSignOff.MatchString(end) {
+				text = prefix[:j+1] + "\n\n" + strings.TrimSpace(prefix[j+1:]) + text[i:]
+			}
+		}
+	}
+	return paragraphs(text, 1)
+}
+
+// Tasks only supplies missing markers when the model has already separated
+// the tasks. Do not turn multi-paragraph text or existing lists into bullets.
+func Tasks(text string) string {
+	t := strings.TrimSpace(text)
+	if !strings.Contains(t, "\n") {
+		return Chat(t)
+	}
+	if hasList(t) || strings.Contains(t, "\n\n") || strings.Contains(t, ":\n") {
+		return text
+	}
+	return "- " + strings.ReplaceAll(t, "\n", "\n- ")
+}
+
+// Chat drops a sentence-ending period but preserves ellipses and abbreviations.
+func Chat(text string) string {
+	if !strings.HasSuffix(text, ".") || strings.HasSuffix(text, "..") {
+		return text
+	}
+	last := text[strings.LastIndex(text, " ")+1:]
+	if !endsSentence(last) || strings.Count(last, ".") > 1 {
+		return text
+	}
+	return strings.TrimSuffix(text, ".")
+}
+
+func paragraphs(text string, minWords int) string {
 	t := strings.TrimSpace(text)
 	if t == "" || hasList(t) {
 		return text
 	}
+	if steps := numberedSteps(t); steps != "" {
+		return steps
+	}
 	var blocks []string
 	if strings.Contains(t, "\n") {
-		blocks = messageBlocks(regexp.MustCompile(`\n\s*\n`).Split(t, -1))
+		blocks = messageBlocks(regexp.MustCompile(`\n\s*\n`).Split(t, -1), minWords)
 	} else {
-		blocks = messageBlocks([]string{t})
+		blocks = messageBlocks([]string{t}, minWords)
 	}
 	for i, b := range blocks {
 		blocks[i] = bullets(b)
@@ -53,12 +101,44 @@ func Paragraphs(text string) string {
 	return text
 }
 
+// Recover explicit, consecutive step markers when the model leaves a
+// procedure inline. Require three multi-word steps to avoid "first class",
+// "second chance", and other ordinary uses of ordinals.
+var ordinal = regexp.MustCompile(`(?i)\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b`)
+
+func numberedSteps(text string) string {
+	if len(text) < 6 || !strings.EqualFold(text[:5], "first") || (text[5] != ' ' && text[5] != ',') {
+		return ""
+	}
+	matches := ordinal.FindAllStringIndex(text, -1)
+	order := []string{"first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"}
+	if len(matches) < 3 || len(matches) > len(order) {
+		return ""
+	}
+	var lines []string
+	for i, m := range matches {
+		if !strings.EqualFold(text[m[0]:m[1]], order[i]) {
+			return ""
+		}
+		end := len(text)
+		if i+1 < len(matches) {
+			end = matches[i+1][0]
+		}
+		step := strings.Trim(strings.TrimSpace(text[m[1]:end]), " ,;.")
+		if len(strings.Fields(step)) < 2 || strings.ContainsAny(step, "?!:\n") {
+			return ""
+		}
+		lines = append(lines, fmt.Sprintf("%d. %s.", i+1, capitalize(step)))
+	}
+	return strings.Join(lines, "\n")
+}
+
 // messageBlocks lays out a message given as blocks: one for text the
 // model left on one line, or the blocks it chose. A greeting opening the
 // first block and a sign-off ending the last get blocks of their own, and
 // long one-line blocks are split; blocks of several lines (an address, a
 // sign-off the model laid out) are kept as they are.
-func messageBlocks(blocks []string) []string {
+func messageBlocks(blocks []string, minWords int) []string {
 	orig := blocks
 	if first := blocks[0]; !strings.Contains(first, "\n") {
 		if greeting, rest := splitGreeting(sentences(first)); greeting != "" && wordCount(rest) > 0 {
@@ -77,7 +157,7 @@ func messageBlocks(blocks []string) []string {
 	if greeting {
 		body = blocks[1:]
 	}
-	if wordCount(body) < minMessage {
+	if wordCount(body) < minWords {
 		return orig // too short to need a greeting and sign-off of their own
 	}
 	var out []string
@@ -213,7 +293,8 @@ func isGreeting(b string) bool {
 // "Bring three things: the laptop, the charger and the slides."
 var (
 	listSentence = regexp.MustCompile(`^(.+?:)\s+(.+?)\.?$`)
-	itemSep      = regexp.MustCompile(`\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+`)
+	itemSep      = regexp.MustCompile(`\s*,\s*(?:and\s+)?|\s+and\s+`)
+	alternative  = regexp.MustCompile(`(?i)\bor\b`)
 )
 
 // Items in a list are short: a list of clauses is prose.
@@ -234,7 +315,7 @@ func bullets(block string) string {
 	sents := sentences(block)
 	for i, s := range sents {
 		m := listSentence.FindStringSubmatch(s)
-		if m == nil {
+		if m == nil || alternative.MatchString(m[2]) {
 			continue
 		}
 		items := itemSep.Split(m[2], -1)

@@ -2,12 +2,13 @@
 // guard (issue #24): the model's output replaces the rules-only text only
 // when it keeps the speaker's wording, adds no unspoken words beyond
 // grammar fixes, and arrives before the context's deadline. With Rewrites
-// the wording checks give way to a length bound.
+// the wording checks give way to a length bound. Both paths check facts.
 package guard
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -28,16 +29,17 @@ type Model interface {
 type Verdict int
 
 const (
-	Accepted   Verdict = iota // the LLM output is used
-	Diverged                  // too many words changed
-	AddedWords                // words that were not spoken
-	Failed                    // error, empty output or deadline missed
-	TooLong                   // with Rewrites: far longer than what was said
-	Translated                // the output is in another script than the input
+	Accepted     Verdict = iota // the LLM output is used
+	Diverged                    // too many words changed
+	AddedWords                  // words that were not spoken
+	Failed                      // error, empty output or deadline missed
+	TooLong                     // with Rewrites: far longer than what was said
+	Translated                  // the output is in another script than the input
+	ChangedFacts                // changed a number, negation or constraint
 )
 
 func (v Verdict) String() string {
-	return [...]string{"accepted", "diverged", "added words", "failed", "too long", "translated"}[v]
+	return [...]string{"accepted", "diverged", "added words", "failed", "too long", "translated", "changed facts"}[v]
 }
 
 // Guard asks Model to clean up rules-only text and guards the answer.
@@ -66,13 +68,18 @@ func (g Guard) Clean(ctx context.Context, rules string) (string, Verdict, error)
 // Rewrites switches stand in for the Guard's own.
 func (g Guard) CleanWith(ctx context.Context, rules string, o eval.PromptOptions) (string, Verdict, error) {
 	g.Formatting, g.Rewrites = o.Formatting, o.Rewrites
+	input := rules
+	if o.Technical {
+		input = technical(input)
+	}
 	type answer struct {
 		out string
 		err error
 	}
 	ch := make(chan answer, 1)
+	msgs := eval.PromptFor(input, o)
 	go func() {
-		out, err := g.Model.Complete(ctx, eval.PromptFor(rules, o))
+		out, err := g.Model.Complete(ctx, msgs)
 		ch <- answer{out, err}
 	}()
 	var a answer
@@ -95,9 +102,30 @@ func (g Guard) CleanWith(ctx context.Context, rules string, o eval.PromptOptions
 		return rules, Translated, nil
 	}
 	words := format.StripMarkers(out) // list markers are structure, not words
+	// An explicit restart is not a negation of the corrected clause.
+	if !strings.Contains(strings.ToLower(words), "wait") && !strings.Contains(input, " no wait time") {
+		input = strings.ReplaceAll(input, " no wait ", " ")
+	}
+	if o.Technical && !slices.Equal(identifiers(input), identifiers(words)) {
+		return rules, ChangedFacts, nil
+	}
+	if repeatedBlock(input, words) || copiedExample(input, out, msgs) {
+		return rules, AddedWords, nil
+	}
+	if !o.Technical {
+		// Accept exact symbolic conversions outside Coding agent without
+		// proactively converting prose that mentions a symbol.
+		if joined := technical(input); joined != input && strings.EqualFold(joined, words) {
+			input = joined
+		}
+		input, words = numeric(input), numeric(words)
+	}
 	if g.Rewrites {
 		if len(strings.Fields(words)) > maxWords(rules) {
 			return rules, TooLong, nil
+		}
+		if changedFacts(input, words) {
+			return rules, ChangedFacts, nil
 		}
 		return out, Accepted, nil
 	}
@@ -105,11 +133,14 @@ func (g Guard) CleanWith(ctx context.Context, rules string, o eval.PromptOptions
 	if max == 0 {
 		max = DefaultMaxDivergence
 	}
-	if eval.Divergence(rules, words) > max {
+	if eval.Divergence(input, words) > max {
 		return rules, Diverged, nil
 	}
-	if eval.AddsWords(rules, words) {
+	if eval.AddsWords(input, words) {
 		return rules, AddedWords, nil
+	}
+	if changedFacts(input, words) {
+		return rules, ChangedFacts, nil
 	}
 	return out, Accepted, nil
 }

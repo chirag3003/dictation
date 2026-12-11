@@ -3,7 +3,7 @@ import { svc, el, icon, ICONS, toast, seg, note, empty, ask, errText } from "./u
 import { structureOf, structureFlags } from "./logic.js";
 
 const STRUCTURE = [["none", "None"], ["paras", "Paragraphs & lists"], ["short", "Short paragraphs"]];
-const STRUCT_HINT = { none: "Text stays as one block, the way you said it.", paras: "Spoken lists become bullets; long messages get paragraphs. Never in terminals.", short: "A sentence or two per paragraph, as in a social post." };
+const STRUCT_HINT = { none: "Text stays as one block, the way you said it.", paras: "Use paragraphs, bullets and numbered steps. Terminals get one line.", short: "A sentence or two per paragraph, as in a social post." };
 const WORDING = [["keep", "Keep my words"], ["rephrase", "May rephrase"]];
 const WORD_HINT = { keep: "Fixes grammar and punctuation, but keeps your phrasing.", rephrase: "May reword for clarity. Never adds anything you didn't say." };
 

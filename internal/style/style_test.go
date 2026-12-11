@@ -29,6 +29,36 @@ func TestPickPrefersAppAndTitleOverAppOnlyOverDefault(t *testing.T) {
 	}
 }
 
+func TestLegacyPromptUpgrade(t *testing.T) {
+	ss := upgrade([]Style{
+		{ID: "chat", Name: "Team", Matches: []Match{{App: "custom"}}, Instructions: "The text is a chat message. Keep it casual and short, as the speaker said it. Do not end the last sentence with a period; keep question and exclamation marks.", Examples: []Example{{"Sounds good I'll be there in 5 minutes.", "Sounds good, I'll be there in 5 minutes"}}},
+		{ID: "email", Instructions: "My tone."},
+		{ID: "notes", Name: "My notes"},
+		{ID: DefaultID, Formatting: true},
+	})
+	if len(ss) != 6 || ss[0].Instructions != chatInstructions || ss[0].Name != "Team" || ss[0].Matches[0].App != "custom" || ss[1].Instructions != "My tone." || ss[2].Name != "My notes" || !Default(ss).Formatting || Default(ss).Instructions == "" {
+		t.Fatal(ss)
+	}
+}
+
+func TestAppStylesAndOverrides(t *testing.T) {
+	for app, id := range map[App]string{
+		{ID: "md.obsidian.Obsidian"}:              "notes",
+		{WMClass: "Todoist"}:                      "tasks",
+		{ID: "firefox", Title: "ChatGPT"}:         "ai-assistant",
+		{ID: "firefox", Title: "ChatGPT - Gmail"}: "email",
+	} {
+		if got := Pick(Builtins(), app).ID; got != id {
+			t.Errorf("%v: %s", app, got)
+		}
+	}
+	chat, _ := Builtin("chat")
+	chat.Instructions = "Always use a period."
+	if chat.Layout("Done.") != "Done." {
+		t.Fatal("custom instructions overridden")
+	}
+}
+
 func TestPickBreaksTiesByListOrder(t *testing.T) {
 	styles := []Style{
 		{ID: "a", Matches: []Match{{App: "slack"}}},
@@ -52,8 +82,8 @@ func TestLoadWithoutFileSeedsBuiltinsAndMigratesDefaultSwitches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ss) != 5 {
-		t.Fatalf("got %d styles, want the 5 built-ins", len(ss))
+	if len(ss) != len(Builtins()) {
+		t.Fatalf("got %d styles, want all built-ins", len(ss))
 	}
 	d := Default(ss)
 	if !d.Formatting || !d.MayRewrite {
@@ -123,7 +153,7 @@ func TestResetRestoresShippedVersionInPlace(t *testing.T) {
 func TestResetDefaultKeepsMigratedSwitchesOff(t *testing.T) {
 	ss := []Style{{ID: DefaultID, Name: "D", Instructions: "x", Formatting: true}}
 	got, _ := Reset(ss, DefaultID)
-	if got[0].Instructions != "" || got[0].Name != "Default" {
+	if got[0].Instructions != Default(nil).Instructions || got[0].Name != "Default" || got[0].Formatting {
 		t.Errorf("got %+v", got[0])
 	}
 }

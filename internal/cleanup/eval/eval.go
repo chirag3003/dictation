@@ -4,6 +4,7 @@
 package eval
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -85,6 +86,9 @@ func indel(w string) float64 {
 // grammarEdit; any other changed word costs 1. 0 means the same wording.
 func Divergence(a, b string) float64 {
 	x, y := words(a), words(b)
+	if slices.Equal(x, y) {
+		return 0
+	}
 	if len(x) == 0 {
 		if len(y) == 0 {
 			return 0
@@ -95,14 +99,14 @@ func Divergence(a, b string) float64 {
 	for j := 1; j <= len(y); j++ {
 		prev[j] = prev[j-1] + indel(y[j-1])
 	}
+	cur := make([]float64, len(y)+1)
 	for i := 1; i <= len(x); i++ {
-		cur := make([]float64, len(y)+1)
 		cur[0] = prev[0] + indel(x[i-1])
 		for j := 1; j <= len(y); j++ {
 			cur[j] = min(prev[j-1]+substitution(x[i-1], y[j-1]),
 				prev[j]+indel(x[i-1]), cur[j-1]+indel(y[j-1]))
 		}
-		prev = cur
+		prev, cur = cur, prev
 	}
 	return prev[len(y)] / float64(len(x))
 }

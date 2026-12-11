@@ -26,7 +26,7 @@ func main() {
 	only := flag.String("model", "", "evaluate only this model ID")
 	pull := flag.Bool("pull", false, "download catalogue models that are not installed")
 	optIn := flag.Bool("opt-in", false, "include over-budget opt-in models")
-	threshold := flag.Float64("threshold", 0.3, "divergence guard threshold to evaluate")
+	threshold := flag.Float64("threshold", guard.DefaultMaxDivergence, "divergence guard threshold to evaluate")
 	minAcc := flag.Float64("min-accuracy", 0.8, "accuracy a default model must reach")
 	ngl := flag.String("ngl", "99", "llama-server -ngl (GPU layers)")
 	flag.Parse()
@@ -56,9 +56,15 @@ func run(llamaDir, modelsDir, only string, pull, optIn bool, threshold, minAcc f
 			s, ok := style.Builtin(name)
 			return s.PromptOptions(), ok
 		},
-		Guarded: func(ctx context.Context, c eval.Completer, rules string, o eval.PromptOptions) (string, error) {
-			out, _, err := guard.Guard{Model: c, MaxDivergence: threshold}.CleanWith(ctx, rules, o)
-			return out, err
+		Guarded: func(ctx context.Context, c eval.Completer, rules, id string, o eval.PromptOptions) (string, string, error) {
+			st, _ := style.Builtin(id)
+			st.Formatting = o.Formatting
+			out, v, err := guard.Guard{Model: c, MaxDivergence: threshold}.CleanWith(ctx, rules, o)
+			reason := ""
+			if v != guard.Accepted {
+				reason = v.String()
+			}
+			return st.Layout(out), reason, err
 		},
 	}
 	var results []eval.Result

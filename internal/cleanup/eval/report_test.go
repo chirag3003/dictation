@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
+	"github.com/chirag3003/dictation/internal/style"
 )
 
 func TestReportRanksModelsAndFlagsThePick(t *testing.T) {
@@ -19,8 +20,8 @@ func TestReportRanksModelsAndFlagsThePick(t *testing.T) {
 		{Model: "big", Cases: 10, Correct: 9, Accuracy: 0.9, MeanDivergence: 0.05, MaxDivergence: 0.2, FellBack: 1, P50: 300 * time.Millisecond, Failures: []string{"list"}},
 	}, 0.3, 0.8)
 	for _, want := range []string{
-		"| big | 9/10 (90%) | 0.05 | 0.20 | 1 | 300ms |",
-		"| small | 6/10 (60%) |",
+		"| big | 9/10 (90.0%) | 0.05 | 0.20 | 1 | 300ms |",
+		"| small | 6/10 (60.0%) |",
 		"Default pick: big",
 		"big: list",
 	} {
@@ -42,10 +43,18 @@ func TestReportSaysFineTuneWhenNoModelPasses(t *testing.T) {
 
 func TestBundledCasesLoad(t *testing.T) {
 	cases, err := eval.Cases()
-	if err != nil || len(cases) < 10 {
+	if err != nil || len(cases) < 240 {
 		t.Fatalf("Cases() = %d cases, %v", len(cases), err)
 	}
+	seen := make(map[string]bool)
 	for _, c := range cases {
+		if seen[c.Name] {
+			t.Errorf("duplicate case %q", c.Name)
+		}
+		seen[c.Name] = true
+		if _, ok := style.Builtin(c.Style); c.Style != "" && !ok {
+			t.Errorf("unknown Style %q", c.Style)
+		}
 		if c.Name == "" || c.Transcript == "" || c.Cleanup == "" {
 			t.Errorf("incomplete case %+v", c)
 		}

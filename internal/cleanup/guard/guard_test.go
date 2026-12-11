@@ -9,7 +9,69 @@ import (
 
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
 	"github.com/chirag3003/dictation/internal/cleanup/guard"
+	"github.com/chirag3003/dictation/internal/style"
 )
+
+func TestShippedExamplesSurviveCleanup(t *testing.T) {
+	for _, st := range style.Builtins() {
+		for _, e := range st.Examples {
+			g := guard.Guard{Model: fixedModel(e.Expected)}
+			out, v, err := g.CleanWith(context.Background(), e.Spoken, st.PromptOptions())
+			if err != nil || v != guard.Accepted || st.Layout(out) != e.Expected {
+				t.Errorf("%s: %q -> %q (%v, %v); want %q", st.ID, e.Spoken, st.Layout(out), v, err, e.Expected)
+			}
+		}
+	}
+}
+
+func TestProtectMeaning(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"I don't want to release today.", "I want to release today."},
+		{"We have 12345 requests.", "We have 12346 requests."},
+		{"We might finish early.", "We finish early."},
+		{"Change only the first file.", "Change the first file."},
+		{"Choose tea or coffee.", "Choose tea and coffee."},
+		{"Run git status --short.", "Run git status short."},
+		{"Call getUser before returning.", "Call getuser before returning."},
+	} {
+		for _, rewrite := range []bool{false, true} {
+			g := guard.Guard{Model: fixedModel(pair[1])}
+			out, v, _ := g.CleanWith(context.Background(), pair[0], eval.PromptOptions{Technical: true, Rewrites: rewrite})
+			if out != pair[0] || v == guard.Accepted {
+				t.Errorf("%q accepted as %q", pair[0], out)
+			}
+		}
+	}
+}
+
+func TestComparisonKeepsMeaningfulDetails(t *testing.T) {
+	for _, tc := range []struct {
+		in, out string
+		accept  bool
+	}{
+		{"Read two pages.", "Read 2 pages.", true},
+		{"Read two pages.", "Read 3 pages.", false},
+		{"Say \"thank you\" in French.", "Thank you.\n\nSay \"thank you\" in French.", false},
+		{"Do not change it.", "Don't change it.", true},
+	} {
+		g := guard.Guard{Model: fixedModel(tc.out), Formatting: true}
+		_, v, _ := g.Clean(context.Background(), tc.in)
+		if (v == guard.Accepted) != tc.accept {
+			t.Errorf("%q -> %q: %v", tc.in, tc.out, v)
+		}
+	}
+}
+
+func TestRewriteRejectsCopiedExample(t *testing.T) {
+	o := eval.PromptOptions{Rewrites: true, Formatting: true, Examples: []eval.Example{{In: "This is new.", Out: "This is new."}}}
+	const in = "Non ho ancora deciso."
+	for _, answer := range []string{"This is new.\n\n" + in, "This is new."} {
+		g := guard.Guard{Model: fixedModel(answer)}
+		if out, v, _ := g.CleanWith(context.Background(), in, o); out != in || v != guard.AddedWords {
+			t.Fatalf("%s: %s", v, out)
+		}
+	}
+}
 
 type stub struct {
 	out   string
