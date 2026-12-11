@@ -51,6 +51,18 @@ func Rules(transcript string) string {
 	return join(toks)
 }
 
+// RulesFor is Rules for a Transcript in the given language (an ISO 639-1
+// code, possibly with a region). The rules are English-only, so for any
+// other language the text is only whitespace-normalized. An empty language
+// (unknown, e.g. from a Local model) is treated as English.
+func RulesFor(transcript, language string) string {
+	l := strings.ToLower(language)
+	if l == "" || l == "en" || strings.HasPrefix(l, "en-") || strings.HasPrefix(l, "en_") {
+		return Rules(transcript)
+	}
+	return strings.Join(strings.Fields(transcript), " ")
+}
+
 func bare(w string) string {
 	return strings.ToLower(strings.TrimRightFunc(w, unicode.IsPunct))
 }

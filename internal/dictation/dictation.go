@@ -71,6 +71,9 @@ type Timings struct {
 type Result struct {
 	ID         uint64 // assigned by Service, counting from 1
 	Transcript string
+	// Language is the Transcript's language (ISO 639-1); empty means
+	// unknown, which Cleanup treats as English.
+	Language string
 	// Text is the final text after Cleanup; it is what gets inserted.
 	Text string
 	// Style names the Style the LLM pass of Cleanup used; empty without it.
@@ -189,10 +192,14 @@ func (d *Dictation) Stop() Result {
 	t0 := time.Now()
 	text := d.stream.Finish()
 	final := time.Since(t0)
+	var lang string
+	if lr, ok := d.stream.(stt.LanguageReporter); ok {
+		lang = lr.Language()
+	}
 	d.stream.Close()
 
 	t0 = time.Now()
-	clean, style := cleanup.Rules(text), ""
+	clean, style := cleanup.RulesFor(text, lang), ""
 	if d.opts.LLMCleanup != nil && clean != "" {
 		ctx, cancel := context.WithDeadline(context.Background(), release.Add(CleanupDeadlineFor(clean)))
 		clean, style = d.opts.LLMCleanup(ctx, clean)
@@ -202,6 +209,7 @@ func (d *Dictation) Stop() Result {
 
 	return Result{
 		Transcript: text,
+		Language:   lang,
 		Text:       clean,
 		Style:      style,
 		Audio:      time.Duration(d.samples) * time.Second / stt.SampleRate,

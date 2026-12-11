@@ -237,3 +237,21 @@ func TestCleanWithFollowsTheStylesRewriteSwitchAndInstructions(t *testing.T) {
 		t.Errorf("with may rewrite: %q, %v; want the rephrasing accepted", out, v)
 	}
 }
+
+type fixedModel string
+
+func (m fixedModel) Complete(context.Context, []eval.Message) (string, error) { return string(m), nil }
+
+func TestTranslationIsRejectedWhateverTheStyle(t *testing.T) {
+	for _, rewrites := range []bool{false, true} {
+		g := guard.Guard{Model: fixedModel("Hello, how are you?"), Rewrites: rewrites}
+		out, v, _ := g.Clean(context.Background(), "नमस्ते आप कैसे हैं")
+		if v != guard.Translated || out != "नमस्ते आप कैसे हैं" {
+			t.Errorf("rewrites=%v: %q %v", rewrites, out, v)
+		}
+	}
+	g := guard.Guard{Model: fixedModel("Hola, ¿cómo estás?")}
+	if _, v, _ := g.Clean(context.Background(), "Hola cómo estás"); v != guard.Accepted {
+		t.Errorf("same-script output: %v", v)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode"
 
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
 	"github.com/chirag3003/dictation/internal/format"
@@ -32,10 +33,11 @@ const (
 	AddedWords                // words that were not spoken
 	Failed                    // error, empty output or deadline missed
 	TooLong                   // with Rewrites: far longer than what was said
+	Translated                // the output is in another script than the input
 )
 
 func (v Verdict) String() string {
-	return [...]string{"accepted", "diverged", "added words", "failed", "too long"}[v]
+	return [...]string{"accepted", "diverged", "added words", "failed", "too long", "translated"}[v]
 }
 
 // Guard asks Model to clean up rules-only text and guards the answer.
@@ -89,6 +91,9 @@ func (g Guard) CleanWith(ctx context.Context, rules string, o eval.PromptOptions
 	if out == "" {
 		return rules, Failed, errors.New("empty answer")
 	}
+	if translated(rules, out) {
+		return rules, Translated, nil
+	}
 	words := format.StripMarkers(out) // list markers are structure, not words
 	if g.Rewrites {
 		if len(strings.Fields(words)) > maxWords(rules) {
@@ -113,3 +118,37 @@ func (g Guard) CleanWith(ctx context.Context, rules string, o eval.PromptOptions
 // plus some slack for short Dictations. A restructured sentence stays near
 // its length; an answer or a ramble does not.
 func maxWords(rules string) int { return 2*len(strings.Fields(rules)) + 10 }
+
+// translated reports whether out is mostly in another script than in, the
+// cheap signal that the model translated the Dictation (e.g. Hindi to
+// English). Translation between languages of one script is not caught here;
+// the wording checks and the prompt cover that.
+func translated(in, out string) bool {
+	a, b := dominantScript(in), dominantScript(out)
+	return a != nil && b != nil && a != b
+}
+
+func dominantScript(s string) *unicode.RangeTable {
+	scripts := []*unicode.RangeTable{unicode.Latin, unicode.Cyrillic, unicode.Greek, unicode.Arabic,
+		unicode.Hebrew, unicode.Devanagari, unicode.Bengali, unicode.Tamil, unicode.Thai,
+		unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul}
+	counts := make([]int, len(scripts))
+	for _, r := range s {
+		for i, t := range scripts {
+			if unicode.Is(t, r) {
+				counts[i]++
+				break
+			}
+		}
+	}
+	best := -1
+	for i, c := range counts {
+		if c > 0 && (best < 0 || c > counts[best]) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return nil
+	}
+	return scripts[best]
+}

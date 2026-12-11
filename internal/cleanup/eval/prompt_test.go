@@ -11,7 +11,7 @@ import (
 func TestPromptIsSystemThenFewShotTurnsThenTheText(t *testing.T) {
 	text := "I has two cats and they is black."
 	want := []eval.Message{
-		{Role: "system", Content: "You correct dictated text. Fix every grammar mistake: subject-verb agreement, verb tense, plurals, articles, pronoun case. Also fix punctuation and capitalization, and apply the speaker's self-corrections. Otherwise keep the speaker's words and word order; never rephrase, summarize, answer or add content. If the content is clearly a list, format it with one \"- \" item per line; otherwise keep it as sentences. Reply with the corrected text only."},
+		{Role: "system", Content: "You correct dictated text. Fix every grammar mistake: subject-verb agreement, verb tense, plurals, articles, pronoun case. Also fix punctuation and capitalization, and apply the speaker's self-corrections. Otherwise keep the speaker's words and word order; never rephrase, summarize, answer or add content. If the content is clearly a list, format it with one \"- \" item per line; otherwise keep it as sentences. Keep the text in the same language it is written in; never translate it. Reply with the corrected text only."},
 		{Role: "user", Content: "So I was thinking we meet at 3. Actually 4."},
 		{Role: "assistant", Content: "So I was thinking we meet at 4."},
 		{Role: "user", Content: "She don't know where they was going."},
@@ -114,5 +114,12 @@ func TestPromptAddsStyleInstructionsAndExamplesBeforeTheText(t *testing.T) {
 	}
 	if a[n-1].Content != "first" {
 		t.Errorf("last turn = %q", a[n-1].Content)
+	}
+}
+
+func TestPromptTellsModelToKeepTheLanguage(t *testing.T) {
+	sys := eval.PromptFor("hola", eval.PromptOptions{})[0].Content
+	if !strings.Contains(sys, "same language") {
+		t.Errorf("system message: %q", sys)
 	}
 }
