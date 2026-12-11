@@ -88,3 +88,11 @@ export const needsConsent = (page, providerId) =>
 export const modelFor = (page, providerId) =>
   providerId === page.provider && page.model ? page.model
     : ((page.providers.find(p => p.id === providerId) || {}).recommended || "");
+
+// First-run setup's model step: downloads are shown while the Speech
+// stage is Local, and it may continue once Speech has a model, either
+// installed or in the Cloud. A Cleanup stage in the Cloud changes nothing here.
+export const setupModelStep = (plan, speechInstalled) => ({
+  showDownloads: plan.speechDownload,
+  canNext: !plan.speechDownload || speechInstalled,
+});

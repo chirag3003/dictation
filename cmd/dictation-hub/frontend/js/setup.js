@@ -1,9 +1,12 @@
 // First-run setup: a welcome, then microphone, speech model, desktop integration and a practice Dictation.
 import { svc, el, toast, row, errText, mb } from "./ui.js";
 import { show } from "./app.js";
+import { addProviderCard } from "./providers.js";
+import { stageSwitch } from "./stage.js";
+import { setupModelStep } from "./logic.js";
 
 const STEPS = ["Microphone", "Speech model", "Desktop integration", "Try it"];
-let step = -1, main, meterTimer, poll;
+let step = -1, main, meterTimer, poll, cloudOpen = false;
 
 export function renderSetup(m) { main = m; step = -1; draw(); }
 export function stopSetup() { clearTimeout(meterTimer); clearTimeout(poll); svc("StopMicTest").catch(() => {}); }
@@ -71,7 +74,8 @@ async function mic() {
 
 async function model() {
   const ms = await svc("Models");
-  const ready = ms.some(m => m.installed && m.selected);
+  const plan = await svc("SetupPlan").catch(() => ({ speechCloud: false, cleanupCloud: false, speechDownload: true }));
+  const { showDownloads, canNext } = setupModelStep(plan, ms.some(m => m.installed && m.selected));
   if (ms.some(m => m.downloading)) poll = setTimeout(() => step === 1 && draw(), 600);
   const act = (label, method, m) => el("button", { class: "btn sm", textContent: label, onclick: async () => { try { await svc(method, m.id); } catch (e) { toast(errText(e)); } draw(); } });
   const rows = ms.map(m => {
@@ -83,9 +87,35 @@ async function model() {
     return row(m.name, mb(m.size) + (m.streaming ? " · shows live text · uses your Dictionary" : " · transcribes after you stop") +
       (m.error ? " · download failed: " + m.error : ""), right);
   });
-  return [el("h1", { textContent: "Download a speech model" }),
-    el("p", { class: "lede", textContent: "Speech recognition runs on this computer. The first model is the recommended one." }),
-    el("div", { class: "card" }, rows), nav(ready)];
+  const parts = [el("h1", { textContent: showDownloads ? "Download a speech model" : "Your speech model runs in the Cloud" }),
+    el("p", { class: "lede", textContent: showDownloads
+      ? "Speech recognition runs on this computer. The first model is the recommended one."
+      : "Speech goes to your Provider, so there is nothing to download for it." })];
+  if (showDownloads) parts.push(el("div", { class: "card" }, rows));
+  else if (plan.cleanupCloud === false) parts.push(el("p", { class: "hint", textContent: "Cleanup stays on this computer; you can download its model later in Settings." }));
+  parts.push(await cloudOption(plan));
+  parts.push(nav(canNext));
+  return parts;
+}
+
+// cloudOption is "Use a cloud Provider", beside the downloads: add a
+// Provider, pick where each stage runs, and agree to what is sent.
+async function cloudOption(plan) {
+  const open = cloudOpen || plan.speechCloud || plan.cleanupCloud;
+  const toggle = el("button", { class: "btn", textContent: open ? "Hide cloud options" : "Use a cloud Provider",
+    onclick: () => { cloudOpen = !open; draw(); } });
+  const head = el("div", { class: "card", style: "padding:16px 20px;margin-top:16px" },
+    el("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:12px" },
+      el("div", {}, el("b", { textContent: "Use a cloud Provider instead" }),
+        el("div", { class: "hint", textContent: "Skip the download on a slower computer. Uses your own key; your speech or text is sent to the Provider." })), toggle));
+  if (!open) return head;
+  const providers = (await svc("ProvidersPage")).providers;
+  const parts = [head];
+  if (!providers.length) parts.push(el("h2", { class: "group", textContent: "Add a Provider" }), await addProviderCard(() => draw()));
+  else parts.push(el("h2", { class: "group", textContent: "Choose where each stage runs" }),
+    await stageSwitch("speech", () => draw()), await stageSwitch("cleanup", () => draw()),
+    el("p", { class: "hint", textContent: "Need another Provider? Add it later on the Providers page." }));
+  return el("div", {}, parts);
 }
 
 async function integration() {

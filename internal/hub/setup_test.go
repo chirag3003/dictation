@@ -2,6 +2,8 @@ package hub
 
 import (
 	"errors"
+	"github.com/chirag3003/dictation/internal/config"
+	"github.com/chirag3003/dictation/internal/provider"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -131,5 +133,54 @@ func TestMicTestReportsLevel(t *testing.T) {
 func TestMicTestUnavailable(t *testing.T) {
 	if err := newSetup(t, nil, true).StartMicTest(""); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func cloudStage(f *fakeStageService, st provider.Stage, consent bool) {
+	f.stages[st] = config.Stage{Mode: config.Cloud, Provider: "openai-1", Model: "m"}
+	f.consented["openai-1/"+string(st)] = consent
+}
+
+func TestSetupPlanDefaultNeedsSpeechDownload(t *testing.T) {
+	plan, err := NewStages(newFakeStages()).SetupPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !plan.SpeechDownload || plan.SpeechCloud || plan.CleanupCloud {
+		t.Fatalf("default plan = %+v", plan)
+	}
+}
+
+func TestSetupPlanSpeechCloudNeedsNoDownload(t *testing.T) {
+	f := newFakeStages()
+	cloudStage(f, provider.Speech, true)
+	plan, _ := NewStages(f).SetupPlan()
+	if plan.SpeechDownload || !plan.SpeechCloud {
+		t.Fatalf("plan = %+v", plan)
+	}
+}
+
+func TestSetupPlanCloudWithoutConsentStillDownloads(t *testing.T) {
+	f := newFakeStages()
+	cloudStage(f, provider.Speech, false)
+	plan, _ := NewStages(f).SetupPlan()
+	if !plan.SpeechDownload || plan.SpeechCloud {
+		t.Fatalf("plan = %+v", plan)
+	}
+}
+
+func TestSetupPlanOneStageCloudKeepsOtherDownload(t *testing.T) {
+	f := newFakeStages()
+	cloudStage(f, provider.Cleanup, true)
+	plan, _ := NewStages(f).SetupPlan()
+	if !plan.SpeechDownload || !plan.CleanupCloud {
+		t.Fatalf("plan = %+v", plan)
+	}
+}
+
+func TestSetupPlanNoServiceFallsBackToDownload(t *testing.T) {
+	plan, err := NewStages(nil).SetupPlan()
+	if err == nil || !plan.SpeechDownload {
+		t.Fatalf("plan = %+v, err = %v", plan, err)
 	}
 }

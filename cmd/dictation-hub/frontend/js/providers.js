@@ -51,7 +51,13 @@ function providerRow(p, main, show) {
     el("div", { style: "flex-basis:100%" }, replaceBox));
 }
 
-function addForm(page, main) {
+// addProviderCard is the add-a-Provider form on its own, for first-run setup;
+// onAdded runs after a Provider is saved.
+export async function addProviderCard(onAdded) {
+  return addForm(await svc("ProvidersPage"), null, onAdded);
+}
+
+function addForm(page, main, onAdded = () => renderProviders(main)) {
   let preset = page.presets[0];
   const name = el("input", { placeholder: "Name", "aria-label": "Provider name" });
   const url = el("input", { placeholder: "Base URL, e.g. http://localhost:11434/v1", "aria-label": "Base URL" });
@@ -80,7 +86,7 @@ function addForm(page, main) {
       const r = await svc("AddProvider", preset.id, form.name.trim(), preset.needsUrl ? form.url.trim() : "", form.key);
       key.value = "";
       toast("Added " + form.name.trim());
-      await renderProviders(main, { result: r });
+      await onAdded(r);
     } catch (e) { toast(errText(e)); }
     finally { add.disabled = false; }
   };

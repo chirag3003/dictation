@@ -78,3 +78,22 @@ test("Consent is asked once per Provider and stage", () => {
   assert.equal(modelFor(page, "a"), "saved");
   assert.equal(modelFor(page, "b"), "");
 });
+
+test("setupModelStep: default path needs a downloaded speech model", async () => {
+  const { setupModelStep } = await import("./logic.js");
+  const plan = { speechCloud: false, cleanupCloud: false, speechDownload: true };
+  assert.deepEqual(setupModelStep(plan, false), { showDownloads: true, canNext: false });
+  assert.deepEqual(setupModelStep(plan, true), { showDownloads: true, canNext: true });
+});
+
+test("setupModelStep: Speech in the Cloud finishes without a download", async () => {
+  const { setupModelStep } = await import("./logic.js");
+  const plan = { speechCloud: true, cleanupCloud: true, speechDownload: false };
+  assert.deepEqual(setupModelStep(plan, false), { showDownloads: false, canNext: true });
+});
+
+test("setupModelStep: only Cleanup in the Cloud still offers the speech download", async () => {
+  const { setupModelStep } = await import("./logic.js");
+  const plan = { speechCloud: false, cleanupCloud: true, speechDownload: true };
+  assert.deepEqual(setupModelStep(plan, false), { showDownloads: true, canNext: false });
+});

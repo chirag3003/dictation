@@ -310,3 +310,6 @@ func extensionSchemas() string {
 	}
 	return ""
 }
+
+// SetupPlan says which models first-run setup still has to download.
+func (s *HubService) SetupPlan() (hub.SetupPlan, error) { return s.stages.SetupPlan() }

@@ -141,3 +141,39 @@ func (s *Stages) Consent(stage, providerID string) error {
 	}
 	return explain(svc.GiveConsent(st, providerID))
 }
+
+// SetupPlan is what first-run setup still has to download, given where
+// each stage runs. A stage counts as Cloud only when it can run there: a
+// Provider, a model and the user's consent.
+type SetupPlan struct {
+	SpeechCloud    bool `json:"speechCloud"`
+	CleanupCloud   bool `json:"cleanupCloud"`
+	SpeechDownload bool `json:"speechDownload"` // the speech model is still needed
+}
+
+// SetupPlan reads the stages. Without the service it assumes the default
+// offline path, which needs the speech download.
+func (s *Stages) SetupPlan() (SetupPlan, error) {
+	plan := SetupPlan{SpeechDownload: true}
+	svc, err := s.service()
+	if err != nil {
+		return plan, err
+	}
+	cloud := func(st provider.Stage) (bool, error) {
+		info, err := svc.Stage(st)
+		if err != nil {
+			return false, explain(err)
+		}
+		c := info.Stage
+		return c.Mode == config.Cloud && c.Provider != "" && strings.TrimSpace(c.Model) != "" &&
+			slices.Contains(info.Consented, c.Provider), nil
+	}
+	if plan.SpeechCloud, err = cloud(provider.Speech); err != nil {
+		return plan, err
+	}
+	if plan.CleanupCloud, err = cloud(provider.Cleanup); err != nil {
+		return plan, err
+	}
+	plan.SpeechDownload = !plan.SpeechCloud
+	return plan, nil
+}
