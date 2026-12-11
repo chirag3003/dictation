@@ -24,10 +24,12 @@ import (
 	"github.com/chirag3003/dictation/internal/dictionary"
 	"github.com/chirag3003/dictation/internal/format"
 	"github.com/chirag3003/dictation/internal/history"
+	"github.com/chirag3003/dictation/internal/keystore"
 	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/paths"
 	"github.com/chirag3003/dictation/internal/procstat"
+	"github.com/chirag3003/dictation/internal/provider"
 	"github.com/chirag3003/dictation/internal/stt"
 	"github.com/chirag3003/dictation/internal/style"
 )
@@ -86,6 +88,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// Providers (ADR 0007): settings in the config file, keys only in the
+	// keyring. Nothing reaches the network until the user adds one.
+	srv.SetProviders(&provider.Registry{
+		Config: config.ProviderFile(paths.ConfigFile()),
+		Keys:   keystore.SecretService{Conn: conn},
+	})
 	// Claim the name before loading, so a second instance exits at once and
 	// clients get NotReady instead of auto-starting another one.
 	if err := srv.RequestName(); err != nil {

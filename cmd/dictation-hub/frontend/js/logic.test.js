@@ -1,7 +1,7 @@
 // Run with: node --test cmd/dictation-hub/frontend/js/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { strengthOf, boostOf, structureOf, structureFlags, accelerator, keepOf, keepSettings, dayLabel } from "./logic.js";
+import { strengthOf, boostOf, structureOf, structureFlags, accelerator, keepOf, keepSettings, dayLabel, defaultProviderName, providerFormError } from "./logic.js";
 
 test("Recognition strength maps to boost and back", () => {
   assert.equal(boostOf("normal"), 0);
@@ -45,4 +45,22 @@ test("dayLabel groups by calendar day", () => {
   assert.equal(dayLabel(new Date(2026, 11, 11, 1, 0), now), "Today");
   assert.equal(dayLabel(new Date(2026, 11, 10, 23, 0), now), "Yesterday");
   assert.match(dayLabel(new Date(2026, 11, 1, 9, 0), now), /1/);
+});
+
+test("a new Provider's name defaults to its preset, numbered when taken", () => {
+  const groq = { id: "groq", name: "Groq" };
+  assert.equal(defaultProviderName(groq, []), "Groq");
+  assert.equal(defaultProviderName(groq, [{ name: "Groq" }]), "Groq 2");
+  assert.equal(defaultProviderName(groq, [{ name: "Groq" }, { name: "Groq 2" }]), "Groq 3");
+  assert.equal(defaultProviderName({ id: "custom", name: "Custom" }, []), "");
+});
+
+test("the add-Provider form needs a name, a key and, for Custom, an http(s) URL", () => {
+  const openai = { id: "openai", needsUrl: false }, custom = { id: "custom", needsUrl: true };
+  assert.equal(providerFormError(openai, { name: "Work", key: "sk-1" }), null);
+  assert.match(providerFormError(openai, { name: " ", key: "sk-1" }), /name/);
+  assert.match(providerFormError(openai, { name: "Work", key: "  " }), /key/);
+  assert.equal(providerFormError(custom, { name: "Ollama", key: "x", url: "http://localhost:11434/v1" }), null);
+  assert.match(providerFormError(custom, { name: "Ollama", key: "x", url: "localhost:11434" }), /http/);
+  assert.match(providerFormError(custom, { name: "Ollama", key: "x", url: "" }), /URL/);
 });
