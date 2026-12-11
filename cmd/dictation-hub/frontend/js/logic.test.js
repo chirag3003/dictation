@@ -82,20 +82,26 @@ test("Consent is asked once per Provider and stage", () => {
 test("setupModelStep: default path needs a downloaded speech model", async () => {
   const { setupModelStep } = await import("./logic.js");
   const plan = { speechCloud: false, cleanupCloud: false, speechDownload: true };
-  assert.deepEqual(setupModelStep(plan, false), { showDownloads: true, canNext: false });
-  assert.deepEqual(setupModelStep(plan, true), { showDownloads: true, canNext: true });
+  assert.deepEqual(setupModelStep(plan, false), { showDownloads: true, canNext: false, cleanupDownload: false });
+  assert.deepEqual(setupModelStep(plan, true), { showDownloads: true, canNext: true, cleanupDownload: false });
 });
 
 test("setupModelStep: Speech in the Cloud finishes without a download", async () => {
   const { setupModelStep } = await import("./logic.js");
   const plan = { speechCloud: true, cleanupCloud: true, speechDownload: false };
-  assert.deepEqual(setupModelStep(plan, false), { showDownloads: false, canNext: true });
+  assert.deepEqual(setupModelStep(plan, false), { showDownloads: false, canNext: true, cleanupDownload: false });
 });
 
 test("setupModelStep: only Cleanup in the Cloud still offers the speech download", async () => {
   const { setupModelStep } = await import("./logic.js");
   const plan = { speechCloud: false, cleanupCloud: true, speechDownload: true };
-  assert.deepEqual(setupModelStep(plan, false), { showDownloads: true, canNext: false });
+  assert.deepEqual(setupModelStep(plan, false), { showDownloads: true, canNext: false, cleanupDownload: false });
+});
+
+test("setupModelStep: Speech in the Cloud with Cleanup Local offers the Cleanup download", async () => {
+  const { setupModelStep } = await import("./logic.js");
+  const plan = { speechCloud: true, cleanupCloud: false, speechDownload: false };
+  assert.deepEqual(setupModelStep(plan, false), { showDownloads: false, canNext: true, cleanupDownload: true });
 });
 
 test("stagesLine names each stage's Provider and model, Local when empty", () => {

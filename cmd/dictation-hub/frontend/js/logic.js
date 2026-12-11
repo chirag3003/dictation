@@ -91,10 +91,12 @@ export const modelFor = (page, providerId) =>
 
 // First-run setup's model step: downloads are shown while the Speech
 // stage is Local, and it may continue once Speech has a model, either
-// installed or in the Cloud. A Cleanup stage in the Cloud changes nothing here.
+// installed or in the Cloud. With Speech in the Cloud and Cleanup Local,
+// the Cleanup model's download is offered instead (optional).
 export const setupModelStep = (plan, speechInstalled) => ({
   showDownloads: plan.speechDownload,
   canNext: !plan.speechDownload || speechInstalled,
+  cleanupDownload: !plan.speechDownload && plan.cleanupCloud === false,
 });
 
 // stagesLine says which Provider and model handled an entry's speech and

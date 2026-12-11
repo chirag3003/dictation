@@ -75,8 +75,9 @@ async function mic() {
 async function model() {
   const ms = await svc("Models");
   const plan = await svc("SetupPlan").catch(() => ({ speechCloud: false, cleanupCloud: false, speechDownload: true }));
-  const { showDownloads, canNext } = setupModelStep(plan, ms.some(m => m.installed && m.selected));
-  if (ms.some(m => m.downloading)) poll = setTimeout(() => step === 1 && draw(), 600);
+  const { showDownloads, canNext, cleanupDownload } = setupModelStep(plan, ms.some(m => m.installed && m.selected));
+  const cms = cleanupDownload ? await svc("CleanupModels").catch(() => []) : [];
+  if ([...ms, ...cms].some(m => m.downloading)) poll = setTimeout(() => step === 1 && draw(), 600);
   const act = (label, method, m) => el("button", { class: "btn sm", textContent: label, onclick: async () => { try { await svc(method, m.id); } catch (e) { toast(errText(e)); } draw(); } });
   const rows = ms.map(m => {
     let right;
@@ -92,7 +93,17 @@ async function model() {
       ? "Speech recognition runs on this computer. The first model is the recommended one."
       : "Speech goes to your Provider, so there is nothing to download for it." })];
   if (showDownloads) parts.push(el("div", { class: "card" }, rows));
-  else if (plan.cleanupCloud === false) parts.push(el("p", { class: "hint", textContent: "Cleanup stays on this computer; you can download its model later in Settings." }));
+  else if (cleanupDownload) {
+    parts.push(el("p", { class: "hint", textContent: "Cleanup stays on this computer. Download its model now for Smart Cleanup, or later in Settings." }));
+    const cm = cms.find(m => m.selected) || cms[0];
+    if (cm) {
+      let right;
+      if (cm.downloading) right = el("span", { class: "cell-acts hint" }, el("progress", { max: cm.total || 1, value: cm.done }), mb(cm.done) + " / " + mb(cm.total));
+      else if (!cm.installed) right = act("Download", "DownloadCleanupModel", cm);
+      else right = el("span", { class: "chip sage", textContent: "Ready" });
+      parts.push(el("div", { class: "card" }, row(cm.name, mb(cm.size) + " · Cleanup model" + (cm.error ? " · download failed: " + cm.error : ""), right)));
+    }
+  }
   parts.push(await cloudOption(plan));
   parts.push(nav(canNext));
   return parts;
