@@ -68,15 +68,17 @@ type Supervisor struct {
 	lastUse  time.Time
 	closed   bool
 	quit     chan struct{}
-	starting *attempt // load in progress, or nil
-	waking   bool     // a Wake request is in flight
+	starting *attempt      // load in progress, or nil
+	waking   bool          // a Wake request is in flight
+	lastLoad time.Duration // how long the last successful load took
 }
 
 // attempt is one load of the child.
 type attempt struct {
-	done  chan struct{} // closed when the load ends
-	abort chan struct{} // closed by Unload to give up the load
-	err   error         // set before done is closed
+	started time.Time
+	done    chan struct{} // closed when the load ends
+	abort   chan struct{} // closed by Unload to give up the load
+	err     error         // set before done is closed
 }
 
 // New returns a Supervisor. Nothing is started until Ensure is called.
@@ -133,6 +135,42 @@ func (s *Supervisor) Ensure(ctx context.Context) (string, error) {
 		return "", errors.New("llmserver: llama-server went away")
 	}
 	return s.url, nil
+}
+
+// defaultLoadTime is LoadETA's guess before any load has finished.
+const defaultLoadTime = 3 * time.Second
+
+// LoadETA reports whether a load is in progress and, if so, when it should
+// be ready: its start plus the time the last load took.
+func (s *Supervisor) LoadETA() (time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.starting == nil {
+		return time.Time{}, false
+	}
+	took := s.lastLoad
+	if took == 0 {
+		took = defaultLoadTime
+	}
+	return s.starting.started.Add(took), true
+}
+
+// ExtendForLoad returns ctx with its deadline pushed back to when a load in
+// progress should be ready, by at most max, so a request made while the
+// model loads can wait for it. Without a load or a deadline it returns
+// ctx as it is.
+func (s *Supervisor) ExtendForLoad(ctx context.Context, max time.Duration) (context.Context, context.CancelFunc) {
+	eta, loading := s.LoadETA()
+	deadline, ok := ctx.Deadline()
+	if !loading || !ok {
+		return ctx, func() {}
+	}
+	extra := min(time.Until(eta), max)
+	if extra <= 0 {
+		return ctx, func() {}
+	}
+	log.Printf("llmserver: model still loading; waiting up to %v more", extra.Round(time.Millisecond))
+	return context.WithDeadline(context.WithoutCancel(ctx), deadline.Add(extra))
 }
 
 // Running reports whether a child process is currently up.
@@ -211,7 +249,7 @@ func (s *Supervisor) startLocked() *attempt {
 	if s.starting != nil {
 		return s.starting
 	}
-	a := &attempt{done: make(chan struct{}), abort: make(chan struct{})}
+	a := &attempt{started: time.Now(), done: make(chan struct{}), abort: make(chan struct{})}
 	s.starting = a
 	go s.load(a)
 	return a
@@ -245,6 +283,7 @@ func (s *Supervisor) load(a *attempt) {
 			err = errors.New("llmserver: llama-server exited during warm-up")
 		default:
 			s.cmd, s.url = cmd, url
+			s.lastLoad = time.Since(a.started)
 		}
 		if err != nil {
 			_ = cmd.Process.Kill()

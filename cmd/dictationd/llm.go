@@ -219,9 +219,18 @@ func (l *llmCleanup) prepare() dictation.LLMCleanup {
 		case <-ctx.Done():
 			return rules, ""
 		}
+		ctx, cancel := sup.ExtendForLoad(ctx, maxLoadWait)
+		defer cancel()
 		return st.Layout(l.clean(ctx, g, rules, st)), st.Name
 	}
 }
+
+// maxLoadWait bounds how much later than its deadline a Dictation's text
+// may come while the Cleanup model is still loading. After an unload on
+// battery the load starts when the Dictation does and takes about 2 s on
+// an RTX 4060 Laptop, so a short Dictation would otherwise always get
+// rules-only Cleanup.
+const maxLoadWait = 2 * time.Second
 
 // clean runs the LLM pass with st and logs the guard's verdict.
 func (l *llmCleanup) clean(ctx context.Context, g *guard.Guard, rules string, st style.Style) string {

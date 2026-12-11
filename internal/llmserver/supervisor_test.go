@@ -374,3 +374,34 @@ func TestWakePokesARunningChildOnceAtATimeWithoutBlocking(t *testing.T) {
 	s.Wake() // the first has finished: the next press wakes again
 	waitFor(t, "a second wake", func() bool { return len(chats()) == warmups+2 })
 }
+
+func TestExtendForLoadWaitsForALoadInProgressUpToMax(t *testing.T) {
+	s := slowSup(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	orig, _ := ctx.Deadline()
+
+	same, done := s.ExtendForLoad(ctx, time.Second)
+	done()
+	if d, _ := same.Deadline(); !d.Equal(orig) {
+		t.Fatalf("no load: deadline moved by %v", d.Sub(orig))
+	}
+
+	go s.Ensure(context.Background()) // a load that takes 30 s
+	for {
+		if _, loading := s.LoadETA(); loading {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	ext, done := s.ExtendForLoad(ctx, time.Second)
+	defer done()
+	d, _ := ext.Deadline()
+	if got := d.Sub(orig); got != time.Second {
+		t.Fatalf("deadline moved by %v, want the 1 s cap", got)
+	}
+	cancel() // the caller's cancel no longer ends the extended wait early
+	if ext.Err() != nil {
+		t.Fatalf("extended ctx ended with its parent: %v", ext.Err())
+	}
+}
