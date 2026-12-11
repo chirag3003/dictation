@@ -1,7 +1,7 @@
 // Run with: node --test cmd/dictation-hub/frontend/js/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { strengthOf, boostOf, structureOf, structureFlags, accelerator, keepOf, keepSettings, dayLabel, defaultProviderName, providerFormError, cloudStageError, needsConsent, modelFor } from "./logic.js";
+import { strengthOf, boostOf, structureOf, structureFlags, accelerator, keepOf, keepSettings, dayLabel, defaultProviderName, providerFormError, cloudStageError, needsConsent, modelFor, stagesLine } from "./logic.js";
 
 test("Recognition strength maps to boost and back", () => {
   assert.equal(boostOf("normal"), 0);
@@ -96,4 +96,9 @@ test("setupModelStep: only Cleanup in the Cloud still offers the speech download
   const { setupModelStep } = await import("./logic.js");
   const plan = { speechCloud: false, cleanupCloud: true, speechDownload: true };
   assert.deepEqual(setupModelStep(plan, false), { showDownloads: true, canNext: false });
+});
+
+test("stagesLine names each stage's Provider and model, Local when empty", () => {
+  assert.equal(stagesLine({ speechCloud: "P · m", cleanupCloud: "" }), "Speech: P · m · Cleanup: Local");
+  assert.equal(stagesLine({}), "Speech: Local · Cleanup: Local");
 });

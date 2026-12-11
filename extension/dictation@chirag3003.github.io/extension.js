@@ -333,6 +333,9 @@ export default class DictationExtension extends Extension {
         case 'StyleChosen':
             this._overlay.setStyle(args[0]);
             break;
+        case 'CloudChosen':
+            this._overlay.setCloud(args[0], args[1]);
+            break;
         case 'ModelChanged':
             this._refreshModels();
             break;

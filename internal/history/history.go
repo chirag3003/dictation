@@ -24,6 +24,10 @@ type Entry struct {
 	InsertionMethod string        // commit, paste, clipboard-only, or empty
 	TargetApp       string        // focused app at Insertion, or empty
 	Style           string        // name of the Style Cleanup used, or empty
+	// SpeechCloud and CleanupCloud are "Provider · model" for a stage that ran
+	// in the Cloud; empty means Local (also for entries saved before this).
+	SpeechCloud  string
+	CleanupCloud string
 }
 
 // ErrNotFound is returned for an ID that is not in the history.
@@ -44,7 +48,9 @@ const schema = `CREATE TABLE IF NOT EXISTS entries (
 	insertion_method TEXT NOT NULL,
 	target_app TEXT NOT NULL,
 	transcript TEXT NOT NULL DEFAULT '',
-	style TEXT NOT NULL DEFAULT ''
+	style TEXT NOT NULL DEFAULT '',
+	speech_cloud TEXT NOT NULL DEFAULT '',
+	cleanup_cloud TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS entries_time ON entries(time_ms);`
 
@@ -79,7 +85,7 @@ func Open(path string, retention time.Duration) (*Store, error) {
 // before Transcripts were kept get an empty Transcript: the raw text is gone.
 // Entries saved before Styles get no Style.
 func migrate(db *sql.DB) error {
-	for _, col := range []string{"transcript", "style"} {
+	for _, col := range []string{"transcript", "style", "speech_cloud", "cleanup_cloud"} {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = ?`, col).Scan(&n); err != nil {
 			return err
@@ -107,9 +113,9 @@ func (s *Store) prune() error {
 
 // Add stores e and returns its ID. e.ID is ignored.
 func (s *Store) Add(e Entry) (int64, error) {
-	res, err := s.db.Exec(`INSERT INTO entries (time_ms, text, model, latency_ms, insertion_method, target_app, transcript, style)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.Time.UnixMilli(), e.Text, e.Model, e.Latency.Milliseconds(), e.InsertionMethod, e.TargetApp, e.Transcript, e.Style)
+	res, err := s.db.Exec(`INSERT INTO entries (time_ms, text, model, latency_ms, insertion_method, target_app, transcript, style, speech_cloud, cleanup_cloud)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.Time.UnixMilli(), e.Text, e.Model, e.Latency.Milliseconds(), e.InsertionMethod, e.TargetApp, e.Transcript, e.Style, e.SpeechCloud, e.CleanupCloud)
 	if err != nil {
 		return 0, err
 	}
@@ -119,12 +125,12 @@ func (s *Store) Add(e Entry) (int64, error) {
 	return res.LastInsertId()
 }
 
-const columns = `id, time_ms, text, model, latency_ms, insertion_method, target_app, transcript, style`
+const columns = `id, time_ms, text, model, latency_ms, insertion_method, target_app, transcript, style, speech_cloud, cleanup_cloud`
 
 func scan(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var t, l int64
-	err := row.Scan(&e.ID, &t, &e.Text, &e.Model, &l, &e.InsertionMethod, &e.TargetApp, &e.Transcript, &e.Style)
+	err := row.Scan(&e.ID, &t, &e.Text, &e.Model, &l, &e.InsertionMethod, &e.TargetApp, &e.Transcript, &e.Style, &e.SpeechCloud, &e.CleanupCloud)
 	e.Time = time.UnixMilli(t)
 	e.Latency = time.Duration(l) * time.Millisecond
 	return e, err

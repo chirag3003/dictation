@@ -96,3 +96,9 @@ export const setupModelStep = (plan, speechInstalled) => ({
   showDownloads: plan.speechDownload,
   canNext: !plan.speechDownload || speechInstalled,
 });
+
+// stagesLine says which Provider and model handled an entry's speech and
+// Cleanup; a stage with no Cloud name ran Local, which also covers entries
+// saved before this was recorded.
+export const stagesLine = e =>
+  `Speech: ${e.speechCloud || "Local"} · Cleanup: ${e.cleanupCloud || "Local"}`;

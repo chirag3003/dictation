@@ -49,6 +49,7 @@ func (f *fakeService) Insert(text string) (string, error) {
 var entry = history.Entry{
 	ID: 7, Time: time.UnixMilli(1700000000000), Text: "hello world", Model: "nemotron",
 	Latency: 180 * time.Millisecond, InsertionMethod: "commit", TargetApp: "org.gnome.TextEditor", Transcript: "hello world um",
+	SpeechCloud: "P · m", CleanupCloud: "Q · big",
 }
 
 func TestListMapsEntries(t *testing.T) {
@@ -62,7 +63,7 @@ func TestListMapsEntries(t *testing.T) {
 		t.Fatalf("got %+v", page)
 	}
 	got := page.Entries[0]
-	want := Entry{ID: 7, TimeMs: 1700000000000, Text: "hello world", Model: "nemotron", LatencyMs: 180, InsertionMethod: "commit", TargetApp: "org.gnome.TextEditor", Transcript: "hello world um"}
+	want := Entry{ID: 7, TimeMs: 1700000000000, Text: "hello world", Model: "nemotron", LatencyMs: 180, InsertionMethod: "commit", TargetApp: "org.gnome.TextEditor", Transcript: "hello world um", SpeechCloud: "P · m", CleanupCloud: "Q · big"}
 	if got != want {
 		t.Fatalf("got %+v want %+v", got, want)
 	}
