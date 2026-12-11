@@ -45,7 +45,7 @@ export async function stageSwitch(stage, onChange = () => {}) {
   cloudBox.hidden = page.mode !== "cloud";
 
   if (!page.providers.length) {
-    cloudBox.append(el("p", { class: "hint", textContent: "Add a Provider with your key on the Providers page first." }));
+    cloudBox.append(el("p", { class: "hint", textContent: "Add a Provider with your key on Settings → Providers first." }));
   } else {
     const pick = el("select", { "aria-label": page.label + " Provider", style: "width:auto;height:36px" },
       page.providers.map(p => el("option", { value: p.id, textContent: p.name + (p.name === p.presetName ? "" : " (" + p.presetName + ")") })));

@@ -74,7 +74,7 @@ export function providerFormError(preset, { name = "", key = "", url = "" }) {
 // What is missing before a stage can go to the Cloud, or null: a Provider
 // and a model (picked from the list or typed).
 export function cloudStageError({ provider = "", model = "" }) {
-  if (!provider) return "Choose a Provider first. Add one on the Providers page.";
+  if (!provider) return "Choose a Provider first. Add one on Settings → Providers.";
   if (!model.trim()) return "Choose or type a model first.";
   return null;
 }

@@ -213,7 +213,7 @@ func post(ctx context.Context, p provider.Provider, opts Options, audio time.Dur
 func classify(p provider.Provider, err *provider.Error) *Error {
 	switch {
 	case errors.Is(err, provider.ErrRejectedKey):
-		return &Error{Code: CodeRejectedKey, Message: p.Name + " rejected the key; replace it on the Providers page", Err: err}
+		return &Error{Code: CodeRejectedKey, Message: p.Name + " rejected the key; replace it on Settings → Providers", Err: err}
 	case errors.Is(err, provider.ErrRateLimited):
 		return &Error{Code: CodeRateLimited, Message: p.Name + " is rate limiting requests; try again shortly", Err: err}
 	case err.Status == http.StatusRequestEntityTooLarge:

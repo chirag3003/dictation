@@ -4,13 +4,12 @@ import { svc, flushPending } from "./ui.js";
 import { renderHome, refreshHome } from "./home.js";
 import { renderDictionary } from "./dictionary.js";
 import { renderStyles } from "./styles.js";
-import { renderProviders } from "./providers.js";
 import { renderSettings, stopTimers } from "./settings.js";
 import { renderSetup, stopSetup } from "./setup.js";
 
 const main = document.getElementById("main");
 const side = document.getElementById("side");
-const screens = { home: renderHome, dictionary: renderDictionary, styles: renderStyles, providers: renderProviders, settings: renderSettings, setup: renderSetup };
+const screens = { home: renderHome, dictionary: renderDictionary, styles: renderStyles, settings: renderSettings, setup: renderSetup };
 let current = "home";
 
 // Theme: "system" follows the desktop; the choice is kept in localStorage.

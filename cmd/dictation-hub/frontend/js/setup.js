@@ -125,7 +125,7 @@ async function cloudOption(plan) {
   if (!providers.length) parts.push(el("h2", { class: "group", textContent: "Add a Provider" }), await addProviderCard(() => draw()));
   else parts.push(el("h2", { class: "group", textContent: "Choose where each stage runs" }),
     await stageSwitch("speech", () => draw()), await stageSwitch("cleanup", () => draw()),
-    el("p", { class: "hint", textContent: "Need another Provider? Add it later on the Providers page." }));
+    el("p", { class: "hint", textContent: "Need another Provider? Add it later on Settings → Providers." }));
   return el("div", {}, parts);
 }
 

@@ -76,7 +76,7 @@ func (s speechStage) cloudEngine(c config.Config) (stt.Engine, error) {
 	}
 	key, err := s.keys.Read(p.ID)
 	if err != nil {
-		return nil, fmt.Errorf("no key for %s; replace it on the Providers page: %w", p.Name, err)
+		return nil, fmt.Errorf("no key for %s; replace it on Settings → Providers: %w", p.Name, err)
 	}
 	e, err := cloud.New(p, key, st.Model, opts)
 	if err != nil {

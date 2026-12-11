@@ -15,7 +15,6 @@ export async function renderProviders(main, opts = {}) {
   const show = (r) => status.replaceChildren(r.warning ? note("apr", r.warning, "info") : note("sage", r.note || "Saved", "check"));
   if (opts.result) show(opts.result);
   main.replaceChildren(
-    el("h1", { textContent: "Providers" }),
     el("p", { class: "lede", textContent: "Services that can run the speech or cleanup model in the cloud, with your own key. Keys are kept in your desktop keyring, never in the settings file. Nothing is sent anywhere until you choose a Provider for a model." }),
     status,
     page.providers.length

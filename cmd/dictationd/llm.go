@@ -124,7 +124,7 @@ func (l *llmCleanup) setCloud(c config.Config) {
 	l.stopLocked()
 	if err != nil {
 		log.Printf("Cloud cleanup: no key for %s: %v", p.Name, err)
-		l.report("error: no key for " + p.Name + "; replace it on the Providers page")
+		l.report("error: no key for " + p.Name + "; replace it on Settings → Providers")
 		return
 	}
 	l.guard = &guard.Guard{Model: cloud.Completer{Provider: p, Key: key, Model: s.Model}}

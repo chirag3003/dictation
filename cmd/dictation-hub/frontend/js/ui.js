@@ -8,7 +8,7 @@ export function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k === "class") e.className = v;
-    else if (k === "style" || k.startsWith("aria-") || k.startsWith("data-") || k === "role" || k === "for") e.setAttribute(k, v);
+    else if (k === "style" || k.startsWith("aria-") || k.startsWith("data-") || k === "role" || k === "for" || k === "list") e.setAttribute(k, v);
     else e[k] = v;
   }
   e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false && k !== ""));

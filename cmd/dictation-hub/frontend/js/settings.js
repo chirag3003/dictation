@@ -1,10 +1,11 @@
-// Settings: General, Writing, Models, History & privacy, Advanced.
+// Settings: General, Writing, Models, Providers, History & privacy, Advanced.
 import { svc, el, toast, seg, toggle, row, ask, empty, mb, gib, errText } from "./ui.js";
 import { accelerator, keepOf, keepSettings } from "./logic.js";
 import { show, theme, setTheme } from "./app.js";
 import { stageSwitch } from "./stage.js";
+import { renderProviders } from "./providers.js";
 
-const PAGES = [["general", "General"], ["writing", "Writing"], ["models", "Models"], ["history", "History & privacy"], ["advanced", "Advanced"]];
+const PAGES = [["general", "General"], ["writing", "Writing"], ["models", "Models"], ["providers", "Providers"], ["history", "History & privacy"], ["advanced", "Advanced"]];
 let page = "general", main, poll, meterTimer;
 
 const RIGHT_CTRL_RISK = "Right Ctrl mode reads your keyboards directly. That needs your account in the \"input\" group (see the udev rule shipped with Dictation), and then any program you run can read every keystroke, including passwords.";
@@ -19,7 +20,8 @@ export async function renderSettings(m, opts = {}) {
     el("button", { role: "tab", textContent: l, "aria-selected": String(id === page), onclick: () => { page = id; renderSettings(main); } })));
   const body = el("div");
   main.replaceChildren(el("h1", { textContent: "Settings" }), tabs, body);
-  await ({ general, writing, models, history, advanced })[page](body, v);
+  try { await ({ general, writing, models, providers: b => renderProviders(b, opts), history, advanced })[page](body, v); }
+  catch (e) { body.replaceChildren(empty("Couldn't show this page", errText(e))); }
 }
 
 export function stopTimers() {
