@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/chirag3003/dictation/internal/models"
+	"github.com/chirag3003/dictation/internal/procstat"
 	"github.com/chirag3003/dictation/internal/stt"
 )
 
@@ -106,6 +107,7 @@ func (w *Switcher) swap(m models.Model) error {
 		return err
 	}
 	old.Close()
+	procstat.TrimHeap()
 	return nil
 }
 
@@ -122,10 +124,14 @@ func Loader(store models.Store, numThreads int, hotwords func() []stt.Hotword) f
 		if hotwords != nil {
 			hws = hotwords()
 		}
-		return stt.Load(stt.LoadConfig{
+		e, err := stt.Load(stt.LoadConfig{
 			Hotwords: hws,
 			Kind:     m.Kind, Name: m.ID, Dir: store.Path(m),
 			VADModel: store.FilePath(models.SileroVAD), NumThreads: numThreads,
 		})
+		// onnxruntime frees its load-time copies into glibc's arenas,
+		// where they stay resident: about 200 MB for Nemotron.
+		procstat.TrimHeap()
+		return e, err
 	}
 }
