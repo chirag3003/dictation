@@ -298,7 +298,7 @@ func TestCleanupIsPreparedWhenTheDictationStartsAndItsStyleRecorded(t *testing.T
 		Events: rec.events(),
 		PrepareCleanup: func() (dictation.LLMCleanup, dictation.Deadline) {
 			prepared++
-			return func(_ context.Context, rules string) (string, string) { return rules + " (chat)", "Chat" }, nil
+			return func(_ context.Context, rules string) (string, string, bool) { return rules + " (chat)", "Chat", true }, nil
 		},
 	})
 	defer svc.Close()

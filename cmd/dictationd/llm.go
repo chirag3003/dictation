@@ -256,17 +256,17 @@ func (l *llmCleanup) prepare() (dictation.LLMCleanup, dictation.Deadline) {
 			}
 		}
 	}()
-	return func(ctx context.Context, rules string) (string, string) {
+	return func(ctx context.Context, rules string) (string, string, bool) {
 		var st style.Style
 		select {
 		case st = <-ch:
 		case <-ctx.Done():
-			return rules, ""
+			return rules, "", false
 		}
 		ctx, cancel := sup.ExtendForLoad(ctx, maxLoadWait)
 		defer cancel()
-		out, _ := l.clean(ctx, g, rules, st)
-		return st.Layout(out), st.Name
+		out, used, _ := l.clean(ctx, g, rules, st)
+		return st.Layout(out), st.Name, used
 	}, nil
 }
 
@@ -295,14 +295,14 @@ func (l *llmCleanup) pickStyle(styles []style.Style) style.Style {
 func (l *llmCleanup) prepareCloud(g *guard.Guard, styles []style.Style, name string) dictation.LLMCleanup {
 	ch := make(chan style.Style, 1)
 	go func() { ch <- l.pickStyle(styles) }()
-	return func(ctx context.Context, rules string) (string, string) {
+	return func(ctx context.Context, rules string) (string, string, bool) {
 		var st style.Style
 		select {
 		case st = <-ch:
 		case <-ctx.Done():
-			return rules, ""
+			return rules, "", false
 		}
-		out, err := l.clean(ctx, g, rules, st)
+		out, used, err := l.clean(ctx, g, rules, st)
 		l.mu.Lock()
 		current := l.guard == g
 		l.mu.Unlock()
@@ -315,7 +315,7 @@ func (l *llmCleanup) prepareCloud(g *guard.Guard, styles []style.Style, name str
 				l.report("ready (" + name + ")")
 			}
 		}
-		return st.Layout(out), st.Name
+		return st.Layout(out), st.Name, used
 	}
 }
 
@@ -327,8 +327,9 @@ func (l *llmCleanup) prepareCloud(g *guard.Guard, styles []style.Style, name str
 const maxLoadWait = 2 * time.Second
 
 // clean runs the LLM pass with st and logs the guard's verdict. err is
-// why it failed (Verdict Failed), nil when the model answered.
-func (l *llmCleanup) clean(ctx context.Context, g *guard.Guard, rules string, st style.Style) (string, error) {
+// why it failed (Verdict Failed), nil when the model answered; used is
+// whether out is the model's text (Accepted) rather than rules.
+func (l *llmCleanup) clean(ctx context.Context, g *guard.Guard, rules string, st style.Style) (out string, used bool, err error) {
 	l.cleaning.Add(1)
 	defer l.cleaning.Add(-1)
 	t0 := time.Now()
@@ -342,7 +343,7 @@ func (l *llmCleanup) clean(ctx context.Context, g *guard.Guard, rules string, st
 	default:
 		log.Printf("LLM cleanup (%s) fell back to rules in %v: %v", st.Name, took, v)
 	}
-	return out, err
+	return out, v == guard.Accepted, err
 }
 
 // try is the Hub's "Try it": it runs a typed Transcript through a Style,

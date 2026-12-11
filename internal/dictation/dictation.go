@@ -35,10 +35,11 @@ type Options struct {
 type Deadline func(rules string) time.Duration
 
 // LLMCleanup runs the optional LLM pass of Cleanup on the rules-only text
-// and returns the final text and the name of the Style it used. Its context
+// and returns the final text, the name of the Style it used and whether
+// the text is the model's (false when it fell back to rules). Its context
 // expires Options.CleanupDeadline(rules) after release; it must return the rules-only text
 // when it cannot do better in time.
-type LLMCleanup func(ctx context.Context, rules string) (text, style string)
+type LLMCleanup func(ctx context.Context, rules string) (text, style string, llm bool)
 
 // CleanupDeadline bounds release to text when the LLM pass runs, for a
 // Dictation of up to CleanupDeadlineWords words (about 6 s of speech).
@@ -231,17 +232,21 @@ func (d *Dictation) Stop() (Result, error) {
 	}
 
 	t0 = time.Now()
-	clean, style := cleanup.RulesFor(text, lang), ""
+	clean, style, llm := cleanup.RulesFor(text, lang), "", false
 	if d.opts.LLMCleanup != nil && clean != "" {
 		deadline := d.opts.CleanupDeadline
 		if deadline == nil {
 			deadline = CleanupDeadlineFor
 		}
 		ctx, cancel := context.WithDeadline(context.Background(), release.Add(deadline(clean)))
-		clean, style = d.opts.LLMCleanup(ctx, clean)
+		clean, style, llm = d.opts.LLMCleanup(ctx, clean)
 		cancel()
 	}
 	cleanTime := time.Since(t0)
+	cleanupCloud := d.opts.CleanupCloud
+	if !llm {
+		cleanupCloud = "" // rules-only: the Cloud did not produce the text
+	}
 
 	return Result{
 		Transcript:  text,
@@ -250,7 +255,7 @@ func (d *Dictation) Stop() (Result, error) {
 		Style:       style,
 		Audio:       time.Duration(d.samples) * time.Second / stt.SampleRate,
 		Model:       d.model,
-		SpeechCloud: d.opts.SpeechCloud, CleanupCloud: d.opts.CleanupCloud,
+		SpeechCloud: d.opts.SpeechCloud, CleanupCloud: cleanupCloud,
 		Timings: Timings{
 			ReleaseToText: time.Since(release),
 			FinalDecode:   final,

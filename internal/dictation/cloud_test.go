@@ -148,7 +148,7 @@ func TestResultAndStartedSignalNameTheCloudStages(t *testing.T) {
 		Events:       ev,
 		CleanupCloud: func() string { return "Q · big" },
 		PrepareCleanup: func() (dictation.LLMCleanup, dictation.Deadline) {
-			return func(_ context.Context, rules string) (string, string) { return rules, "Chat" }, nil
+			return func(_ context.Context, rules string) (string, string, bool) { return rules + "!", "Chat", true }, nil
 		},
 	})
 	defer svc.Close()
@@ -243,5 +243,23 @@ func TestUseLocalCancelsAPendingCloudSwitch(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if svc.Engine() != stt.Engine(first) || !c.closed {
 		t.Fatalf("engine %v, pending Cloud freed %v", svc.Engine(), c.closed)
+	}
+}
+
+func TestCloudCleanupThatFellBackIsNotRecorded(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{
+		Events:       rec.events(),
+		CleanupCloud: func() string { return "Q · big" },
+		PrepareCleanup: func() (dictation.LLMCleanup, dictation.Deadline) {
+			return func(_ context.Context, rules string) (string, string, bool) { return rules, "Chat", false }, nil
+		},
+	})
+	defer svc.Close()
+	svc.Start(true)
+	mic.speak(chunk())
+	svc.Stop()
+	if res := waitFinished(t, rec); res.CleanupCloud != "" {
+		t.Fatalf("CleanupCloud = %q after a rules-only fallback", res.CleanupCloud)
 	}
 }

@@ -150,6 +150,7 @@ func (e *missingEngine) CheckStart() error {
 // ErrNeedsDownload marks UseLocal's error, and every refused Dictation's,
 // while the Local speech model is not downloaded.
 var ErrNeedsDownload = errors.New("not downloaded")
+
 func (e *missingEngine) NewStream() stt.Stream { return missingStream{e.CheckStart()} }
 
 type missingStream struct{ err error }

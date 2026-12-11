@@ -82,14 +82,14 @@ func TestStopRunsLLMCleanupOnRulesTextWithinDeadline(t *testing.T) {
 	var gotRules string
 	var left time.Duration
 	d := dictation.Begin(&fakeEngine{}, dictation.Options{
-		LLMCleanup: func(ctx context.Context, rules string) (string, string) {
+		LLMCleanup: func(ctx context.Context, rules string) (string, string, bool) {
 			gotRules = rules
 			dl, ok := ctx.Deadline()
 			if !ok {
 				t.Error("LLM Cleanup has no deadline")
 			}
 			left = time.Until(dl)
-			return "Words, words.", "Default"
+			return "Words, words.", "Default", true
 		},
 	})
 	d.Feed(chunk())
@@ -161,10 +161,10 @@ func TestLLMCleanupUsesTheGivenDeadline(t *testing.T) {
 	var left time.Duration
 	d := dictation.Begin(&fakeEngine{}, dictation.Options{
 		CleanupDeadline: dictation.CloudCleanupDeadlineFor,
-		LLMCleanup: func(ctx context.Context, rules string) (string, string) {
+		LLMCleanup: func(ctx context.Context, rules string) (string, string, bool) {
 			dl, _ := ctx.Deadline()
 			left = time.Until(dl)
-			return rules, ""
+			return rules, "", false
 		},
 	})
 	d.Feed(chunk())

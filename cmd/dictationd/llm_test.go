@@ -63,8 +63,8 @@ func TestCloudCleanupRunsNoChildAndNoKeepAwake(t *testing.T) {
 	fake.SetChatReply("Hello there, world.")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if out, _ := run(ctx, "hello there world"); out != "Hello there, world." {
-		t.Fatalf("text = %q", out)
+	if out, _, used := run(ctx, "hello there world"); out != "Hello there, world." || !used {
+		t.Fatalf("text = %q, used %v", out, used)
 	}
 	reqs := fake.Requests()
 	if len(reqs) != 1 || !strings.HasSuffix(reqs[0].Path, "/chat/completions") || reqs[0].Key != "good" {
@@ -80,8 +80,8 @@ func TestCloudCleanupFailureGivesRulesAndShowsTheError(t *testing.T) {
 	run, _ := l.prepare()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if out, _ := run(ctx, "hello world"); out != "hello world" {
-		t.Fatalf("text = %q", out)
+	if out, _, used := run(ctx, "hello world"); out != "hello world" || used {
+		t.Fatalf("text = %q, used %v", out, used)
 	}
 	if !strings.Contains(st.get(), "Incorrect API key") {
 		t.Fatalf("status = %q", st.get())
