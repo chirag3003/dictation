@@ -1,6 +1,8 @@
 // Package cloud runs the Speech model on a Provider (ADR 0007). A Cloud
 // Dictation buffers its audio, with no Live text, and uploads it at
-// release. New picks the engine for the Provider's SpeechFormat.
+// release; on Sarvam, audio is split at pauses and each piece uploaded
+// while the user speaks. New picks the engine for the Provider's
+// SpeechFormat.
 package cloud
 
 import (
@@ -71,19 +73,27 @@ type Options struct {
 	Network Network
 	// TimeLimit overrides the package TimeLimit, for tests.
 	TimeLimit func(audio time.Duration) time.Duration
+	// VAD makes the voice-activity detector that splits Sarvam audio at
+	// pauses; required for the Sarvam format.
+	VAD func() stt.VAD
 }
 
 // New returns the Cloud speech engine for p's SpeechFormat.
 func New(p provider.Provider, key, model string, opts Options) (stt.Engine, error) {
+	if opts.HTTP == nil {
+		opts.HTTP = http.DefaultClient
+	}
+	if opts.TimeLimit == nil {
+		opts.TimeLimit = TimeLimit
+	}
 	switch p.SpeechFormat {
 	case provider.FormatOpenAI, "":
-		if opts.HTTP == nil {
-			opts.HTTP = http.DefaultClient
-		}
-		if opts.TimeLimit == nil {
-			opts.TimeLimit = TimeLimit
-		}
 		return &openAIEngine{p: p, key: key, model: model, opts: opts}, nil
+	case provider.FormatSarvam:
+		if opts.VAD == nil {
+			return nil, fmt.Errorf("Cloud speech on %s needs the voice-activity model", p.Name)
+		}
+		return &sarvamEngine{p: p, key: key, model: model, opts: opts}, nil
 	}
 	return nil, fmt.Errorf("Cloud speech on %s (%s format) is not supported yet", p.Name, p.SpeechFormat)
 }
@@ -117,8 +127,10 @@ func (e *openAIEngine) SetHotwords(hws []stt.Hotword) error {
 }
 
 // CheckStart refuses a Dictation while the system reports no network.
-func (e *openAIEngine) CheckStart() error {
-	if e.opts.Network != nil && !e.opts.Network.Online() {
+func (e *openAIEngine) CheckStart() error { return checkStart(e.opts) }
+
+func checkStart(opts Options) error {
+	if opts.Network != nil && !opts.Network.Online() {
 		return &Error{Code: CodeOffline, Message: "Offline: cloud speech unavailable"}
 	}
 	return nil
@@ -158,37 +170,48 @@ func (s *stream) Finish() (stt.Transcript, error) {
 	f.Write(encodeWAV(s.samples))
 	w.Close()
 
-	limit := s.e.opts.TimeLimit(audio)
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "POST", s.e.p.SpeechURL(), &body)
+	b, err := post(context.Background(), s.e.p, s.e.opts, audio, &body, w.FormDataContentType(),
+		"Authorization", "Bearer "+s.e.key)
 	if err != nil {
-		return "", &Error{Code: CodeProvider, Message: "Cloud speech failed: " + err.Error(), Err: err}
+		return "", err
 	}
-	req.Header.Set("Authorization", "Bearer "+s.e.key)
-	req.Header.Set("Content-Type", w.FormDataContentType())
-	resp, err := s.e.opts.HTTP.Do(req)
+	var out struct {
+		Text string `json:"text"`
+	}
+	if jerr := json.Unmarshal(b, &out); jerr != nil {
+		return "", &Error{Code: CodeProvider, Message: s.e.p.Name + " sent an answer that is not a transcript", Err: jerr}
+	}
+	return strings.TrimSpace(out.Text), nil
+}
+
+// post sends a speech request for audio to p's SpeechURL within its time
+// limit and returns the successful answer's body, or an *Error.
+func post(ctx context.Context, p provider.Provider, opts Options, audio time.Duration, body io.Reader, contentType, authHeader, auth string) ([]byte, error) {
+	limit := opts.TimeLimit(audio)
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", p.SpeechURL(), body)
+	if err != nil {
+		return nil, &Error{Code: CodeProvider, Message: "Cloud speech failed: " + err.Error(), Err: err}
+	}
+	req.Header.Set(authHeader, auth)
+	req.Header.Set("Content-Type", contentType)
+	resp, err := opts.HTTP.Do(req)
 	if err == nil {
 		defer resp.Body.Close()
 		var b []byte
 		b, err = io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		if err == nil {
 			if resp.StatusCode/100 != 2 {
-				return "", classify(s.e.p, provider.ErrorFrom(resp.StatusCode, b))
+				return nil, classify(p, provider.ErrorFrom(resp.StatusCode, b))
 			}
-			var out struct {
-				Text string `json:"text"`
-			}
-			if jerr := json.Unmarshal(b, &out); jerr != nil {
-				return "", &Error{Code: CodeProvider, Message: s.e.p.Name + " sent an answer that is not a transcript", Err: jerr}
-			}
-			return strings.TrimSpace(out.Text), nil
+			return b, nil
 		}
 	}
 	if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
-		return "", &Error{Code: CodeTimeout, Message: fmt.Sprintf("%s took longer than %v", s.e.p.Name, limit), Err: err}
+		return nil, &Error{Code: CodeTimeout, Message: fmt.Sprintf("%s took longer than %v", p.Name, limit), Err: err}
 	}
-	return "", &Error{Code: CodeNetwork, Message: "Couldn't reach " + s.e.p.Name + ": check your network", Err: err}
+	return nil, &Error{Code: CodeNetwork, Message: "Couldn't reach " + p.Name + ": check your network", Err: err}
 }
 
 // classify turns a Provider's error answer into an Error.

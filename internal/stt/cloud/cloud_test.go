@@ -165,7 +165,7 @@ func TestCheckStartRefusesOffline(t *testing.T) {
 	}
 }
 
-func TestSarvamNotYet(t *testing.T) {
+func TestSarvamNeedsTheVAD(t *testing.T) {
 	_, err := cloud.New(provider.Provider{SpeechFormat: provider.FormatSarvam}, "k", "m", cloud.Options{})
 	if err == nil {
 		t.Fatal("want an error")
