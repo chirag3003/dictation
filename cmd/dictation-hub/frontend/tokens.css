@@ -1,0 +1,39 @@
+/* Design tokens (ADR 0006). Neutral zinc surfaces, one periwinkle accent,
+   pastel status colours. Dark matches the Overlay. */
+@font-face { font-family: "Inter"; src: url(fonts/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url(fonts/instrument-serif.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  --font-ui: "Inter", system-ui, sans-serif;
+  --font-display: "Instrument Serif", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --r-card: 14px; --r-control: 9px; --r-pill: 999px;
+
+  color-scheme: light;
+  --app: #F3F3F5; --surf: #FBFBFC; --card: #FFFFFF; --sunk: #EDEDF1;
+  --line: #E4E4E9; --line2: #D3D3DA;
+  --text: #1B1B20; --muted: #5C5C68; --faint: #6E6E7A;
+  --acc: #4C4FAE; --acc-fill: #7477D8; --acc-soft: #EBEBFA;
+  --btn: #1B1B20; --btn-text: #FFFFFF;
+  --sage: #3B7556; --sage-bg: #E4F1E9; --sage-dot: #6FB08C;
+  --apr: #93561C; --apr-bg: #FBEEDF;
+  --rose: #A3405A; --rose-bg: #F8E5EA;
+  --sh: 0 1px 2px rgba(20,20,30,.05);
+  --seg: #FFFFFF; --seg-sh: 0 1px 2px rgba(20,20,30,.14);
+  --toast: #18181B;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --app: #111113; --surf: #18181B; --card: #1F1F23; --sunk: #27272C;
+  --line: #2C2C32; --line2: #3B3B43;
+  --text: #EDEDF0; --muted: #A6A6B1; --faint: #8C8C97;
+  --acc: #B6B8F6; --acc-fill: #9A9DEB; --acc-soft: #25263B;
+  --btn: #EDEDF0; --btn-text: #18181B;
+  --sage: #93CFAE; --sage-bg: #1B2A22; --sage-dot: #7FC29D;
+  --apr: #EDB988; --apr-bg: #2E2418;
+  --rose: #EFA3B3; --rose-bg: #301E24;
+  --sh: none;
+  --seg: #3A3A42; --seg-sh: 0 1px 2px rgba(0,0,0,.45);
+  --toast: #2E2E34;
+}

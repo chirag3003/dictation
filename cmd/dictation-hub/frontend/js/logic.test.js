@@ -1,0 +1,48 @@
+// Run with: node --test cmd/dictation-hub/frontend/js/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { strengthOf, boostOf, structureOf, structureFlags, accelerator, keepOf, keepSettings, dayLabel } from "./logic.js";
+
+test("Recognition strength maps to boost and back", () => {
+  assert.equal(boostOf("normal"), 0);
+  assert.equal(boostOf("strong"), 3);
+  assert.equal(boostOf("strongest"), 5);
+  assert.equal(strengthOf(0), "normal");
+  assert.equal(strengthOf(1.5), "normal");
+  assert.equal(strengthOf(2.6), "strong");
+  assert.equal(strengthOf(4.2), "strongest");
+  assert.equal(strengthOf(9), "strongest");
+});
+
+test("Structure is one choice over two flags", () => {
+  assert.equal(structureOf({ formatting: false, shortParagraphs: true }), "none");
+  assert.equal(structureOf({ formatting: true, shortParagraphs: false }), "paras");
+  assert.equal(structureOf({ formatting: true, shortParagraphs: true }), "short");
+  assert.deepEqual(structureFlags("none"), { formatting: false, shortParagraphs: false });
+  assert.deepEqual(structureFlags("short"), { formatting: true, shortParagraphs: true });
+});
+
+test("accelerator builds a GTK accelerator from a key event", () => {
+  assert.equal(accelerator({ key: "z", metaKey: true }), "<Super>z");
+  assert.equal(accelerator({ key: "D", ctrlKey: true, altKey: true }), "<Control><Alt>d");
+  assert.equal(accelerator({ key: " ", ctrlKey: true }), "<Control>space");
+  assert.equal(accelerator({ key: "F9" }), "F9");
+  assert.equal(accelerator({ key: "Control", ctrlKey: true }), null); // modifier alone
+  assert.equal(accelerator({ key: "a" }), null); // a plain letter would eat typing
+});
+
+test("Keep history merges the on/off switch and the day count", () => {
+  assert.equal(keepOf({ history: false, historyDays: 30 }), "off");
+  assert.equal(keepOf({ history: true, historyDays: 0 }), "0");
+  assert.equal(keepOf({ history: true, historyDays: 30 }), "30");
+  assert.equal(keepOf({ history: true, historyDays: 45 }), "45");
+  assert.deepEqual(keepSettings("off"), [["history", "false"]]);
+  assert.deepEqual(keepSettings("7"), [["history", "true"], ["history_days", "7"]]);
+});
+
+test("dayLabel groups by calendar day", () => {
+  const now = new Date(2026, 11, 11, 15, 0);
+  assert.equal(dayLabel(new Date(2026, 11, 11, 1, 0), now), "Today");
+  assert.equal(dayLabel(new Date(2026, 11, 10, 23, 0), now), "Yesterday");
+  assert.match(dayLabel(new Date(2026, 11, 1, 9, 0), now), /1/);
+});

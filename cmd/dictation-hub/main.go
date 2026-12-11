@@ -227,9 +227,12 @@ func main() {
 	})
 	hs.app = app
 	win = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Dictation",
-		Width:  900,
-		Height: 640,
+		Title:     "Dictation",
+		Width:     1100,
+		Height:    740,
+		MinWidth:  760,
+		MinHeight: 520,
+		Frameless: true, // ADR 0006: the page draws its own title bar
 	})
 	hs.win = win
 	// Re-insert: hide the Hub so focus returns to the app the user was

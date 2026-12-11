@@ -1,0 +1,50 @@
+// Pure mappings between the Hub's controls and the settings they change.
+
+const BOOST = { normal: 0, strong: 3, strongest: 5 };
+
+// boostOf is the boost value stored for a Recognition strength (0 = the default).
+export const boostOf = s => BOOST[s] ?? 0;
+
+// strengthOf is the nearest Recognition strength for a stored boost.
+export function strengthOf(boost) {
+  if (!boost || boost < 2.25) return "normal";
+  return boost < 4 ? "strong" : "strongest";
+}
+
+// structureOf turns a Style's Formatting flags into one choice.
+export function structureOf(s) {
+  if (!s.formatting) return "none";
+  return s.shortParagraphs ? "short" : "paras";
+}
+
+export const structureFlags = v => ({ formatting: v !== "none", shortParagraphs: v === "short" });
+
+const KEY_NAMES = { " ": "space", Enter: "Return", Escape: "Escape", Tab: "Tab", Backspace: "BackSpace" };
+const MODIFIERS = new Set(["Control", "Alt", "Shift", "Meta", "Super", "OS", "AltGraph"]);
+
+// accelerator turns a keydown into a GTK accelerator such as <Super>z, or
+// null for a modifier alone or an unmodified printable key.
+export function accelerator(e) {
+  if (MODIFIERS.has(e.key)) return null;
+  const mods = (e.ctrlKey ? "<Control>" : "") + (e.altKey ? "<Alt>" : "") +
+    (e.shiftKey ? "<Shift>" : "") + (e.metaKey ? "<Super>" : "");
+  const fkey = /^F\d{1,2}$/.test(e.key);
+  if (!mods && !fkey) return null;
+  const name = KEY_NAMES[e.key] ?? (e.key.length === 1 ? e.key.toLowerCase() : e.key);
+  return mods + name;
+}
+
+// keepOf is the Keep history choice: "off", "0" (forever) or a day count.
+export const keepOf = v => (v.history ? String(v.historyDays) : "off");
+
+export const keepSettings = k =>
+  k === "off" ? [["history", "false"]] : [["history", "true"], ["history_days", k]];
+
+// dayLabel names the day a Dictation happened, for grouping History.
+export function dayLabel(d, now = new Date()) {
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 864e5);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+}

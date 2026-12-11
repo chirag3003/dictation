@@ -25,8 +25,12 @@ The raw text the speech recognizer produces for a Dictation, before any Cleanup.
 _Avoid_: raw text, STT output
 
 **Personal dictionary**:
-Words and phrases the user adds (names, jargon, product terms), each with an optional boost, that the speech recognizer favours as hotwords.
+Words and phrases the user adds (names, jargon, product terms), each with a Recognition strength, that the speech recognizer favours as hotwords.
 _Avoid_: vocabulary, custom words, glossary
+
+**Recognition strength**:
+How strongly the speech recognizer favours a Personal dictionary entry. Higher means it is missed less often, but it may also appear when it wasn't said.
+_Avoid_: boost, weight, hotword score
 
 **Live text**:
 Provisional text shown while a Dictation is still in progress; it may change until the Dictation ends.
