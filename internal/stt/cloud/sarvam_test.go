@@ -141,27 +141,37 @@ func TestSarvamKeyTerms(t *testing.T) {
 	}
 }
 
-func TestSarvamSplitsUploadsDuringSpeechAndJoinsInOrder(t *testing.T) {
+func TestSarvamMergesPausesIntoPiecesUpTo30sAndJoinsInOrder(t *testing.T) {
 	s := providertest.New(t)
 	s.RejectOver30s(true)
 	s.SetTranscript("piece", "en-IN")
 	e := sarvamEngine(t, s, cloud.Options{})
 	st := e.NewStream()
 	speak(st, 10*time.Second)
+	speak(st, 15*time.Second) // 25 s so far: still one piece, not sent
+	time.Sleep(50 * time.Millisecond)
+	if n := len(s.Requests()); n != 0 {
+		t.Fatalf("%d requests before the piece is full", n)
+	}
+	speak(st, 10*time.Second) // does not fit: the 25 s piece goes
 	waitFor(t, func() bool { return len(s.Requests()) == 1 })
 	waitFor(t, func() bool { return st.LiveText() == "piece" })
-	speak(st, 45*time.Second) // one pause-less stretch: cut at 30 s
+	speak(st, 45*time.Second) // 10 s piece goes; one pause-less stretch cut at 30 s
 	waitFor(t, func() bool { return len(s.Requests()) == 3 })
 	st.Accept(make([]float32, 100))
-	speak(st, 5*time.Second)
-	text, err := st.Finish()
+	text, err := st.Finish() // the last 15 s
 	if err != nil || text != "piece piece piece piece" {
 		t.Fatalf("Finish = %q, %v", text, err)
 	}
+	var got []time.Duration
 	for _, r := range s.Requests() {
-		if r.AudioDuration > 30*time.Second {
-			t.Fatalf("piece of %v", r.AudioDuration)
-		}
+		got = append(got, r.AudioDuration.Round(time.Second))
+	}
+	want := []time.Duration{25 * time.Second, 10 * time.Second, 30 * time.Second, 15 * time.Second}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("pieces %v, want %v", got, want)
 	}
 	if st.(stt.LanguageReporter).Language() != "en" {
 		t.Fatal("language")

@@ -23,8 +23,8 @@ const (
 )
 
 // sarvamEngine posts to Sarvam's /speech-to-text. Each Dictation's audio
-// is split at pauses into pieces of at most MaxPiece, each uploaded as soon
-// as it is complete; the pieces' text is the Live text and, joined in
+// is merged at pauses into pieces of at most MaxPiece, each uploaded as
+// soon as it can't grow further; the pieces' text is the Live text and, joined in
 // order, the Transcript.
 type sarvamEngine struct {
 	p          provider.Provider
@@ -98,6 +98,8 @@ type sarvamStream struct {
 
 	mu     sync.Mutex
 	pieces []*piece
+
+	pending []float32 // the piece still growing: whole segments, at most MaxPiece
 }
 
 func (s *sarvamStream) Accept(samples []float32) {
@@ -105,24 +107,39 @@ func (s *sarvamStream) Accept(samples []float32) {
 		return
 	}
 	s.vad.Accept(samples)
-	s.upload()
+	s.upload(false)
 }
 
-// upload sends every segment the VAD has completed, cut to MaxPiece.
-func (s *sarvamStream) upload() {
+// upload merges the segments the VAD has completed into pieces of at
+// most MaxPiece, cut at pauses, and sends each piece once the next segment
+// no longer fits it. A segment longer than MaxPiece is cut at MaxPiece.
+// With final, the piece still growing is sent too.
+func (s *sarvamStream) upload(final bool) {
 	limit := int(MaxPiece.Seconds()) * stt.SampleRate
 	for _, seg := range s.vad.Pop() {
-		for len(seg) > 0 {
-			n := min(len(seg), limit)
-			p := &piece{}
-			s.mu.Lock()
-			s.pieces = append(s.pieces, p)
-			s.mu.Unlock()
-			s.wg.Add(1)
-			go s.send(p, seg[:n])
-			seg = seg[n:]
+		if len(s.pending)+len(seg) > limit && len(s.pending) > 0 {
+			s.sendPiece(s.pending)
+			s.pending = nil
 		}
+		for len(seg) > limit {
+			s.sendPiece(seg[:limit])
+			seg = seg[limit:]
+		}
+		s.pending = append(s.pending, seg...)
 	}
+	if final && len(s.pending) > 0 {
+		s.sendPiece(s.pending)
+		s.pending = nil
+	}
+}
+
+func (s *sarvamStream) sendPiece(samples []float32) {
+	p := &piece{}
+	s.mu.Lock()
+	s.pieces = append(s.pieces, p)
+	s.mu.Unlock()
+	s.wg.Add(1)
+	go s.send(p, samples)
 }
 
 func (s *sarvamStream) send(p *piece, samples []float32) {
@@ -181,7 +198,7 @@ func (s *sarvamStream) LiveText() string {
 // order; the first failed piece fails the Dictation.
 func (s *sarvamStream) Finish() (stt.Transcript, error) {
 	s.vad.Flush()
-	s.upload()
+	s.upload(true)
 	s.wg.Wait()
 	count := map[string]int{}
 	for _, p := range s.pieces {
