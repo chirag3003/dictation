@@ -13,29 +13,36 @@ import (
 	"time"
 
 	"github.com/chirag3003/dictation/internal/cleanup"
+	"github.com/chirag3003/dictation/internal/cleanup/cloud"
 	"github.com/chirag3003/dictation/internal/cleanup/eval"
 	"github.com/chirag3003/dictation/internal/cleanup/guard"
 	"github.com/chirag3003/dictation/internal/config"
 	"github.com/chirag3003/dictation/internal/dictation"
+	"github.com/chirag3003/dictation/internal/keystore"
 	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
+	"github.com/chirag3003/dictation/internal/provider"
 	"github.com/chirag3003/dictation/internal/style"
 )
 
 // llmCleanup owns the llama-server child for the optional LLM pass of
 // Cleanup while cleanup_llm is on (ADR 0005), and runs it with the Style
-// of the App each Dictation starts in.
+// of the App each Dictation starts in. While the Cleanup stage is Cloud
+// (ADR 0007) it runs no child and sends no keep-awake: the pass goes to
+// the Provider instead.
 type llmCleanup struct {
 	store   models.Store
 	status  func(string)              // reports the state for the Hub; may be nil
 	focused func() (style.App, error) // the focused App; may be nil
 	chosen  func(name string)         // tells the Overlay the Style; may be nil
 	prober  *llmserver.Prober         // caches what each llama-server build offers
+	keys    keystore.Store            // Provider keys, for Cloud Cleanup
 
 	mu     sync.Mutex
 	key    string // model path, binary and idle policy of the running supervisor
 	sup    *llmserver.Supervisor
 	guard  *guard.Guard
+	cloud  string // "Provider · model" while Cleanup is Cloud, else ""
 	styles []style.Style
 
 	cleaning  atomic.Int32  // LLM passes in flight
@@ -47,18 +54,18 @@ type llmCleanup struct {
 // child as needed. l.mu is only held for field swaps, never across a model
 // load, so clean (on the release path) is never kept waiting by it.
 func (l *llmCleanup) set(c config.Config) {
+	if c.CleanupLLM && c.Effective(provider.Cleanup).Mode == config.Cloud {
+		l.setCloud(c)
+		return
+	}
 	key, cfg, why := l.resolve(c)
 	ok := why == ""
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if ok && key == l.key {
+	if ok && key == l.key && l.sup != nil {
 		return
 	}
-	if l.sup != nil {
-		l.sup.Stop() // does not wait for a load in progress
-		l.sup, l.guard, l.key = nil, nil, ""
-		log.Printf("LLM cleanup off")
-	}
+	l.stopLocked()
 	if !ok {
 		l.report(why)
 		return
@@ -84,6 +91,46 @@ func (l *llmCleanup) set(c config.Config) {
 		}
 	}()
 	log.Printf("LLM cleanup on with %s", c.CleanupModel)
+}
+
+// stopLocked stops the child, if any, and drops the LLM pass.
+func (l *llmCleanup) stopLocked() {
+	if l.sup != nil {
+		l.sup.Stop() // does not wait for a load in progress
+		log.Printf("LLM cleanup off")
+	}
+	l.sup, l.guard, l.key, l.cloud = nil, nil, "", ""
+}
+
+// setCloud switches the LLM pass to the Cleanup stage's Provider, stopping
+// the llama-server child. A Dictation already started keeps its pass.
+func (l *llmCleanup) setCloud(c config.Config) {
+	s := c.Effective(provider.Cleanup)
+	var p provider.Provider
+	for _, x := range c.Providers {
+		if x.ID == s.Provider {
+			p = x
+		}
+	}
+	var key string
+	var err error
+	if l.keys == nil {
+		err = keystore.ErrUnavailable
+	} else {
+		key, err = l.keys.Read(p.ID)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.stopLocked()
+	if err != nil {
+		log.Printf("Cloud cleanup: no key for %s: %v", p.Name, err)
+		l.report("error: no key for " + p.Name + "; replace it on the Providers page")
+		return
+	}
+	l.guard = &guard.Guard{Model: cloud.Completer{Provider: p, Key: key, Model: s.Model}}
+	l.cloud = p.Name + " · " + s.Model
+	l.report("ready (" + l.cloud + ")")
+	log.Printf("LLM cleanup on in the Cloud with %s", l.cloud)
 }
 
 // resolve returns the supervisor key and config, or why the LLM pass
@@ -158,31 +205,21 @@ func (l *llmCleanup) setListening(on bool) { l.listening.Store(on) }
 // Dictation listens, so the GPU is awake and the prefix cached at
 // release. It never blocks; nil while the LLM pass is off, when Styles
 // are ignored.
-func (l *llmCleanup) prepare() dictation.LLMCleanup {
+func (l *llmCleanup) prepare() (dictation.LLMCleanup, dictation.Deadline) {
 	l.mu.Lock()
-	g, sup, styles := l.guard, l.sup, l.styles
+	g, sup, styles, cloudName := l.guard, l.sup, l.styles, l.cloud
 	l.mu.Unlock()
 	if g == nil {
-		return nil
+		return nil, nil
+	}
+	if cloudName != "" {
+		return l.prepareCloud(g, styles, cloudName), dictation.CloudCleanupDeadlineFor
 	}
 	gen := l.started.Add(1)
 	ch := make(chan style.Style, 1)
 	go func() {
-		var app style.App
-		if l.focused != nil {
-			if a, err := l.focused(); err == nil {
-				app = a
-			}
-		}
-		st := style.Pick(styles, app)
+		st := l.pickStyle(styles)
 		ch <- st
-		if l.chosen != nil {
-			name := ""
-			if st.ID != style.DefaultID {
-				name = st.Name
-			}
-			l.chosen(name)
-		}
 		if !sup.Running() {
 			// Unloaded after idling on battery: load now, while the
 			// speaker talks, not at release, which would miss the
@@ -221,7 +258,57 @@ func (l *llmCleanup) prepare() dictation.LLMCleanup {
 		}
 		ctx, cancel := sup.ExtendForLoad(ctx, maxLoadWait)
 		defer cancel()
-		return st.Layout(l.clean(ctx, g, rules, st)), st.Name
+		out, _ := l.clean(ctx, g, rules, st)
+		return st.Layout(out), st.Name
+	}, nil
+}
+
+// pickStyle picks the Style from the focused App and tells the Overlay.
+func (l *llmCleanup) pickStyle(styles []style.Style) style.Style {
+	var app style.App
+	if l.focused != nil {
+		if a, err := l.focused(); err == nil {
+			app = a
+		}
+	}
+	st := style.Pick(styles, app)
+	if l.chosen != nil {
+		name := ""
+		if st.ID != style.DefaultID {
+			name = st.Name
+		}
+		l.chosen(name)
+	}
+	return st
+}
+
+// prepareCloud is prepare for Cloud Cleanup: it picks the Style but
+// sends nothing until release, since each request is paid for. A failure
+// shows in the Hub's status until the next success.
+func (l *llmCleanup) prepareCloud(g *guard.Guard, styles []style.Style, name string) dictation.LLMCleanup {
+	ch := make(chan style.Style, 1)
+	go func() { ch <- l.pickStyle(styles) }()
+	return func(ctx context.Context, rules string) (string, string) {
+		var st style.Style
+		select {
+		case st = <-ch:
+		case <-ctx.Done():
+			return rules, ""
+		}
+		out, err := l.clean(ctx, g, rules, st)
+		l.mu.Lock()
+		current := l.guard == g
+		l.mu.Unlock()
+		if current {
+			if errors.Is(err, context.DeadlineExceeded) {
+				l.report("error: " + name + " did not answer in time")
+			} else if err != nil {
+				l.report("error: " + err.Error())
+			} else {
+				l.report("ready (" + name + ")")
+			}
+		}
+		return st.Layout(out), st.Name
 	}
 }
 
@@ -232,8 +319,9 @@ func (l *llmCleanup) prepare() dictation.LLMCleanup {
 // rules-only Cleanup.
 const maxLoadWait = 2 * time.Second
 
-// clean runs the LLM pass with st and logs the guard's verdict.
-func (l *llmCleanup) clean(ctx context.Context, g *guard.Guard, rules string, st style.Style) string {
+// clean runs the LLM pass with st and logs the guard's verdict. err is
+// why it failed (Verdict Failed), nil when the model answered.
+func (l *llmCleanup) clean(ctx context.Context, g *guard.Guard, rules string, st style.Style) (string, error) {
 	l.cleaning.Add(1)
 	defer l.cleaning.Add(-1)
 	t0 := time.Now()
@@ -247,7 +335,7 @@ func (l *llmCleanup) clean(ctx context.Context, g *guard.Guard, rules string, st
 	default:
 		log.Printf("LLM cleanup (%s) fell back to rules in %v: %v", st.Name, took, v)
 	}
-	return out
+	return out, err
 }
 
 // try is the Hub's "Try it": it runs a typed Transcript through a Style,

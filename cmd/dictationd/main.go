@@ -90,10 +90,19 @@ func run() error {
 	}
 	// Providers (ADR 0007): settings in the config file, keys only in the
 	// keyring. Nothing reaches the network until the user adds one.
+	keys := keystore.SecretService{Conn: conn}
 	srv.SetProviders(&provider.Registry{
 		Config: config.ProviderFile(paths.ConfigFile()),
-		Keys:   keystore.SecretService{Conn: conn},
+		Keys:   keys,
+		InUse: func(id string) string {
+			c, err := config.Load(paths.ConfigFile())
+			if err != nil {
+				return ""
+			}
+			return c.StageUsing(id)
+		},
 	})
+	srv.SetStageConfig(paths.ConfigFile())
 	// Claim the name before loading, so a second instance exits at once and
 	// clients get NotReady instead of auto-starting another one.
 	if err := srv.RequestName(); err != nil {
@@ -118,7 +127,7 @@ func run() error {
 
 	shell := dbusapi.NewShell(conn)
 	llm := &llmCleanup{
-		store: store, status: srv.SetCleanupStatus, chosen: srv.StyleChosen,
+		store: store, keys: keys, status: srv.SetCleanupStatus, chosen: srv.StyleChosen,
 		prober: &llmserver.Prober{File: paths.LlamaProbeFile()},
 		focused: func() (style.App, error) {
 			if !shell.Running() {

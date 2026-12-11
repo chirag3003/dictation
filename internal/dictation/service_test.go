@@ -296,9 +296,9 @@ func TestCleanupIsPreparedWhenTheDictationStartsAndItsStyleRecorded(t *testing.T
 	prepared := 0
 	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{
 		Events: rec.events(),
-		PrepareCleanup: func() dictation.LLMCleanup {
+		PrepareCleanup: func() (dictation.LLMCleanup, dictation.Deadline) {
 			prepared++
-			return func(_ context.Context, rules string) (string, string) { return rules + " (chat)", "Chat" }
+			return func(_ context.Context, rules string) (string, string) { return rules + " (chat)", "Chat" }, nil
 		},
 	})
 	defer svc.Close()

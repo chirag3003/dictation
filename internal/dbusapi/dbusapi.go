@@ -61,6 +61,8 @@ type Server struct {
 	reloadConfig func() error       // nil until set
 	tryStyle     StyleTrier         // nil until set
 	providers    *provider.Registry // nil until set
+	stageConfig  string             // config file for the stage methods; "" until set
+	stageStatus  map[provider.Stage]string
 }
 
 // NewServer exports the interface on conn. Until Serve is called, method
@@ -123,8 +125,9 @@ func (s *Server) SetLiveTextInApp(on bool) {
 // loading or why it is not available; "" while Cleanup with an LLM is off.
 func (s *Server) SetCleanupStatus(st string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.cleanupStatus = st
+	s.mu.Unlock()
+	s.SetStageStatus(provider.Cleanup, st)
 }
 
 func (s *Server) emit(name string, args ...any) {

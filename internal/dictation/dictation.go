@@ -22,11 +22,18 @@ type Options struct {
 	TrailingAudio time.Duration
 	// LLMCleanup, if set, runs the optional LLM pass of Cleanup.
 	LLMCleanup LLMCleanup
+	// CleanupDeadline is LLMCleanup's release-to-text bound; nil means
+	// CleanupDeadlineFor, the Local one.
+	CleanupDeadline Deadline
 }
+
+// Deadline gives the release-to-text bound of the LLM pass for rules, the
+// rules-only text.
+type Deadline func(rules string) time.Duration
 
 // LLMCleanup runs the optional LLM pass of Cleanup on the rules-only text
 // and returns the final text and the name of the Style it used. Its context
-// expires CleanupDeadlineFor(rules) after release; it must return the rules-only text
+// expires Options.CleanupDeadline(rules) after release; it must return the rules-only text
 // when it cannot do better in time.
 type LLMCleanup func(ctx context.Context, rules string) (text, style string)
 
@@ -50,6 +57,22 @@ func CleanupDeadlineFor(rules string) time.Duration {
 	extra := len(strings.Fields(rules)) - CleanupDeadlineWords
 	d := CleanupDeadline + time.Duration(max(extra, 0))*CleanupPerWord
 	return min(d, MaxCleanupDeadline)
+}
+
+// A Cloud Cleanup model gets longer (ADR 0007): CloudCleanupDeadline up
+// to CleanupDeadlineWords words, CloudCleanupPerWord per word over that,
+// up to MaxCloudCleanupDeadline. The network round trip dominates.
+const (
+	CloudCleanupDeadline    = 3 * time.Second
+	CloudCleanupPerWord     = 60 * time.Millisecond
+	MaxCloudCleanupDeadline = 10 * time.Second
+)
+
+// CloudCleanupDeadlineFor is the release-to-text bound for Cloud Cleanup.
+func CloudCleanupDeadlineFor(rules string) time.Duration {
+	extra := len(strings.Fields(rules)) - CleanupDeadlineWords
+	d := CloudCleanupDeadline + time.Duration(max(extra, 0))*CloudCleanupPerWord
+	return min(d, MaxCloudCleanupDeadline)
 }
 
 // Timings break down where a Dictation's time went.
@@ -204,7 +227,11 @@ func (d *Dictation) Stop() (Result, error) {
 	t0 = time.Now()
 	clean, style := cleanup.RulesFor(text, lang), ""
 	if d.opts.LLMCleanup != nil && clean != "" {
-		ctx, cancel := context.WithDeadline(context.Background(), release.Add(CleanupDeadlineFor(clean)))
+		deadline := d.opts.CleanupDeadline
+		if deadline == nil {
+			deadline = CleanupDeadlineFor
+		}
+		ctx, cancel := context.WithDeadline(context.Background(), release.Add(deadline(clean)))
 		clean, style = d.opts.LLMCleanup(ctx, clean)
 		cancel()
 	}

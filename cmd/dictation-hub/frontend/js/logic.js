@@ -70,3 +70,21 @@ export function providerFormError(preset, { name = "", key = "", url = "" }) {
   if (!key.trim()) return "Paste the Provider's key.";
   return null;
 }
+
+// What is missing before a stage can go to the Cloud, or null: a Provider
+// and a model (picked from the list or typed).
+export function cloudStageError({ provider = "", model = "" }) {
+  if (!provider) return "Choose a Provider first. Add one on the Providers page.";
+  if (!model.trim()) return "Choose or type a model first.";
+  return null;
+}
+
+// Whether switching a stage to providerId needs the one-time consent.
+export const needsConsent = (page, providerId) =>
+  !(page.providers.find(p => p.id === providerId) || {}).consented;
+
+// The model to show for a Provider: the stage's saved one if it is the
+// same Provider, else the preset's recommendation.
+export const modelFor = (page, providerId) =>
+  providerId === page.provider && page.model ? page.model
+    : ((page.providers.find(p => p.id === providerId) || {}).recommended || "");

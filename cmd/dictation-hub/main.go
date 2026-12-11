@@ -43,6 +43,7 @@ type HubService struct {
 	styles   *hub.Styles
 	setup    *hub.Setup
 	provs    *hub.Providers
+	stages   *hub.Stages
 	app      *application.App
 	win      *application.WebviewWindow
 }
@@ -164,6 +165,19 @@ func (s *HubService) ProviderModels(id, stage string) ([]string, error) {
 	return s.provs.Models(id, stage)
 }
 
+// StagePage returns a stage's ("speech" or "cleanup") Local/Cloud switch.
+func (s *HubService) StagePage(stage string) (hub.StagePage, error) { return s.stages.Page(stage) }
+
+// SetStage switches a stage between Local and Cloud.
+func (s *HubService) SetStage(stage, mode, provider, model string) (hub.Result, error) {
+	return s.stages.Set(stage, mode, provider, model)
+}
+
+// GiveStageConsent records consent to send a stage's data to a Provider.
+func (s *HubService) GiveStageConsent(stage, provider string) error {
+	return s.stages.Consent(stage, provider)
+}
+
 // InstalledApps lists the desktop apps, for the Style match picker.
 func (s *HubService) InstalledApps() []hub.InstalledApp { return hub.InstalledApps() }
 
@@ -213,12 +227,13 @@ func main() {
 	var styleSvc hub.StyleService
 	var ins hub.Inserter
 	var provSvc hub.ProviderService
+	var stageSvc hub.StageService
 	var ext hub.Extensions
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
 		c := dbusapi.NewClient(conn)
-		svc, cfgSvc, dictSvc, styleSvc, provSvc, ins = c, c, c, c, c, dbusapi.NewShell(conn)
+		svc, cfgSvc, dictSvc, styleSvc, provSvc, stageSvc, ins = c, c, c, c, c, c, dbusapi.NewShell(conn)
 		ext = hub.ShellExtensions{Conn: conn}
 	}
 	web, err := fs.Sub(assets, "frontend")
@@ -235,6 +250,7 @@ func main() {
 			hotkey, audio.CaptureDevices),
 		dict:   hub.NewDictionary(paths.DictionaryFile(), dictSvc),
 		provs:  hub.NewProviders(provSvc),
+		stages: hub.NewStages(stageSvc),
 		styles: hub.NewStyles(paths.StylesFile(), paths.ConfigFile(), styleSvc),
 		setup: hub.NewSetup(paths.SetupDoneFile(), ext, extUUID,
 			func() bool { return extensionSchemas() != "" },

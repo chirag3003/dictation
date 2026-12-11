@@ -55,8 +55,8 @@ type ServiceOptions struct {
 	// PrepareCleanup, if set, is called as each Dictation starts, with the
 	// service's lock held, so it must not block: it picks the LLM pass of
 	// Cleanup (such as the Style of the focused App) for that Dictation.
-	// A nil result means rules-only Cleanup.
-	PrepareCleanup func() LLMCleanup
+	// A nil result means rules-only Cleanup; a nil Deadline the Local one.
+	PrepareCleanup func() (LLMCleanup, Deadline)
 }
 
 // DefaultTapThreshold is the default TapThreshold.
@@ -240,13 +240,15 @@ func (s *Service) start(insert bool) error {
 		s.micOpen = true
 	}
 	var llm LLMCleanup
+	var deadline Deadline
 	if s.opts.PrepareCleanup != nil {
-		llm = s.opts.PrepareCleanup()
+		llm, deadline = s.opts.PrepareCleanup()
 	}
 	s.active = Begin(s.engine, Options{
-		TrailingAudio: s.opts.TrailingAudio,
-		OnLiveText:    s.opts.Events.LiveText,
-		LLMCleanup:    llm,
+		TrailingAudio:   s.opts.TrailingAudio,
+		OnLiveText:      s.opts.Events.LiveText,
+		LLMCleanup:      llm,
+		CleanupDeadline: deadline,
 	})
 	s.insert = insert
 	s.setState(Listening)

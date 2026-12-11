@@ -86,6 +86,18 @@ type Config struct {
 	// their keys, which live only in the keyring (ADR 0007). Written by
 	// SetProviders, never by Set.
 	Providers []provider.Provider `toml:"providers"`
+
+	// Each stage runs Local or in the Cloud on a Provider (ADR 0007); see
+	// Stage and Effective. Mode is "local" (or empty) or "cloud".
+	SpeechMode        string `toml:"speech_mode"`
+	SpeechProvider    string `toml:"speech_provider"`
+	SpeechCloudModel  string `toml:"speech_cloud_model"`
+	CleanupMode       string `toml:"cleanup_mode"`
+	CleanupProvider   string `toml:"cleanup_provider"`
+	CleanupCloudModel string `toml:"cleanup_cloud_model"`
+	// CloudConsent lists the one-time consents given, as
+	// "<provider id>/<stage>". Written by AddConsent, never by Set.
+	CloudConsent []string `toml:"cloud_consent"`
 }
 
 // IdlePolicy is the Cleanup LLM's residency policy (ADR 0002).
@@ -148,7 +160,8 @@ func Load(path string) (Config, error) {
 		err = nil
 	}
 	if !md.IsDefined("cleanup_llm") || !md.IsDefined("formatting") {
-		gpu := DiscreteGPU()
+		// Cloud Cleanup needs no GPU (ADR 0007).
+		gpu := c.Effective(provider.Cleanup).Mode == Cloud || DiscreteGPU()
 		if !md.IsDefined("cleanup_llm") {
 			c.CleanupLLM = gpu
 		}
@@ -199,6 +212,20 @@ func Set(path, key, value string) error {
 	default:
 		return fmt.Errorf("setting %q cannot be set", key)
 	}
+	if strings.HasSuffix(key, "_mode") && value != string(Local) && value != string(Cloud) {
+		return fmt.Errorf("%s: want local or cloud, got %q", key, value)
+	}
+	return setLine(path, key, line, func(c Config) error {
+		if st, ok := strings.CutSuffix(key, "_mode"); ok && value == string(Cloud) {
+			return c.CloudReady(provider.Stage(st))
+		}
+		return nil
+	})
+}
+
+// setLine writes line as the top-level setting key, if the resulting
+// config passes check.
+func setLine(path, key, line string, check func(Config) error) error {
 	keyLine := regexp.MustCompile(`^\s*` + regexp.QuoteMeta(key) + `\s*=`)
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -226,6 +253,15 @@ func Set(path, key, value string) error {
 		lines = append(lines[:insertAt], append([]string{line}, lines[insertAt:]...)...)
 	}
 	out := strings.Join(lines, "\n") + "\n"
+	if check != nil {
+		c := Default()
+		if _, err := toml.Decode(out, &c); err != nil {
+			return fmt.Errorf("updating %s: %w", path, err)
+		}
+		if err := check(c); err != nil {
+			return err
+		}
+	}
 	return write(path, out)
 }
 

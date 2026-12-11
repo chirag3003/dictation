@@ -1,7 +1,7 @@
 // Run with: node --test cmd/dictation-hub/frontend/js/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { strengthOf, boostOf, structureOf, structureFlags, accelerator, keepOf, keepSettings, dayLabel, defaultProviderName, providerFormError } from "./logic.js";
+import { strengthOf, boostOf, structureOf, structureFlags, accelerator, keepOf, keepSettings, dayLabel, defaultProviderName, providerFormError, cloudStageError, needsConsent, modelFor } from "./logic.js";
 
 test("Recognition strength maps to boost and back", () => {
   assert.equal(boostOf("normal"), 0);
@@ -63,4 +63,18 @@ test("the add-Provider form needs a name, a key and, for Custom, an http(s) URL"
   assert.equal(providerFormError(custom, { name: "Ollama", key: "x", url: "http://localhost:11434/v1" }), null);
   assert.match(providerFormError(custom, { name: "Ollama", key: "x", url: "localhost:11434" }), /http/);
   assert.match(providerFormError(custom, { name: "Ollama", key: "x", url: "" }), /URL/);
+});
+
+test("A Cloud stage needs a Provider and a model, typed or listed", () => {
+  assert.match(cloudStageError({ provider: "", model: "m" }), /Provider/);
+  assert.match(cloudStageError({ provider: "p", model: "  " }), /model/);
+  assert.equal(cloudStageError({ provider: "p", model: "typed-name" }), null);
+});
+
+test("Consent is asked once per Provider and stage", () => {
+  const page = { provider: "a", model: "saved", providers: [{ id: "a", consented: true, recommended: "rec-a" }, { id: "b", consented: false, recommended: "" }] };
+  assert.equal(needsConsent(page, "a"), false);
+  assert.equal(needsConsent(page, "b"), true);
+  assert.equal(modelFor(page, "a"), "saved");
+  assert.equal(modelFor(page, "b"), "");
 });

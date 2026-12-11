@@ -7,6 +7,7 @@ import (
 
 	"github.com/chirag3003/dictation/internal/config"
 	"github.com/chirag3003/dictation/internal/paths"
+	"github.com/chirag3003/dictation/internal/provider"
 )
 
 // cmdConfig shows or changes settings; a running service applies a change
@@ -23,6 +24,17 @@ func cmdConfig(args []string) error {
 			"live_text_in_app = %t # experimental\n",
 			c.Model, c.NumThreads, c.Device, c.Sounds, c.History, c.HistoryDays,
 			c.WarmMicSeconds, c.TapThresholdMs, c.TrailingAudioMs, c.RightCtrl, c.LiveTextInApp)
+		for _, st := range []provider.Stage{provider.Speech, provider.Cleanup} {
+			s := c.Stage(st)
+			fmt.Printf("%s_mode = %q", st, s.Mode)
+			if s.Mode == config.Cloud {
+				fmt.Printf(" # %s on %s", s.Model, s.Provider)
+				if err := c.CloudReady(st); err != nil {
+					fmt.Printf("; %v", err)
+				}
+			}
+			fmt.Println()
+		}
 		return nil
 	}
 	if args[0] == "reload" {
@@ -46,6 +58,9 @@ func cmdConfig(args []string) error {
 	key, value := args[1], strings.Join(args[2:], " ")
 	if key == "model" {
 		return errors.New("use: dictation models use <id>")
+	}
+	if key == "providers" || key == "cloud_consent" {
+		return errors.New("set up Providers and Cloud consent in the Hub")
 	}
 	if err := config.Set(paths.ConfigFile(), key, value); err != nil {
 		return err

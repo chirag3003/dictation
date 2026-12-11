@@ -2,6 +2,7 @@
 import { svc, el, toast, seg, toggle, row, ask, empty, mb, gib, errText } from "./ui.js";
 import { accelerator, keepOf, keepSettings } from "./logic.js";
 import { show, theme, setTheme } from "./app.js";
+import { stageSwitch } from "./stage.js";
 
 const PAGES = [["general", "General"], ["writing", "Writing"], ["models", "Models"], ["history", "History & privacy"], ["advanced", "Advanced"]];
 let page = "general", main, poll, meterTimer;
@@ -107,6 +108,7 @@ function choice(on, title, hint, onPick, badge) {
 
 async function writing(body, v) {
   const cms = await svc("CleanupModels").catch(() => []);
+  const cleanupStage = await stageSwitch("cleanup", () => renderSettings(main));
   const cm = cms.find(m => m.selected);
   const status = v.cleanupLLM && v.cleanupStatus
     ? el("span", { class: "chip " + (/ready|loaded|running/i.test(v.cleanupStatus) ? "sage" : "apr"), textContent: v.cleanupStatus }) : "";
@@ -119,8 +121,9 @@ async function writing(body, v) {
     el("p", { class: "hint", style: "margin:0 0 12px", textContent: "What happens to your words before they're inserted. Your phrasing is always kept." }),
     el("div", { class: "choices", role: "radiogroup", "aria-label": "Cleanup" },
       choice(!v.cleanupLLM, "Basic", "Removes filler words and fixes punctuation with rules. Instant, and needs no GPU.", pick(false)),
-      choice(v.cleanupLLM, "Smart", "Also fixes grammar and applies your Styles, using a local AI model on your GPU." +
+      choice(v.cleanupLLM, "Smart", "Also fixes grammar and applies your Styles, using an AI model on your GPU or, with your own key, in the Cloud." +
         (cm ? " " + cm.name + " uses " + gib(cm.vram) + " of GPU memory." : ""), pick(true), status)),
+    v.cleanupLLM ? el("div", { style: "margin-top:12px" }, cleanupStage) : "",
     v.cleanupLLM && v.cleanupStatus === "llama-server not installed"
       ? el("p", { class: "hint", style: "margin-top:10px" }, "llama-server is missing. From the source tree, run ", el("code", { class: "mono", textContent: "make llama" }), ".") : "",
     el("h2", { class: "sec", textContent: "Live text" }),

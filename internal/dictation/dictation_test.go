@@ -138,3 +138,38 @@ func TestResultCarriesLanguageAndSkipsEnglishRulesForOthers(t *testing.T) {
 		t.Fatalf("unknown language: %q %q", res.Language, res.Text)
 	}
 }
+
+func TestCloudCleanupDeadlineScalesWithLengthUpToACap(t *testing.T) {
+	words := func(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)) }
+	cases := []struct {
+		n    int
+		want time.Duration
+	}{
+		{5, 3 * time.Second},
+		{15, 3 * time.Second},
+		{35, 3*time.Second + 20*60*time.Millisecond},
+		{500, 10 * time.Second},
+	}
+	for _, c := range cases {
+		if got := dictation.CloudCleanupDeadlineFor(words(c.n)); got != c.want {
+			t.Errorf("%d words: %v, want %v", c.n, got, c.want)
+		}
+	}
+}
+
+func TestLLMCleanupUsesTheGivenDeadline(t *testing.T) {
+	var left time.Duration
+	d := dictation.Begin(&fakeEngine{}, dictation.Options{
+		CleanupDeadline: dictation.CloudCleanupDeadlineFor,
+		LLMCleanup: func(ctx context.Context, rules string) (string, string) {
+			dl, _ := ctx.Deadline()
+			left = time.Until(dl)
+			return rules, ""
+		},
+	})
+	d.Feed(chunk())
+	d.Stop()
+	if left <= 2*time.Second || left > 3*time.Second {
+		t.Fatalf("deadline %v from now, want the Cloud one", left)
+	}
+}
