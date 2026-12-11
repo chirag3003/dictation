@@ -1,6 +1,6 @@
 // Home: the shortcut reminder and the Dictation history.
 import { svc, el, icon, ICONS, toast, deferred, empty, errText } from "./ui.js";
-import { dayLabel } from "./logic.js";
+import { dayLabel, stagesLine } from "./logic.js";
 
 let query = "", seq = 0, openId = null, shown = "", homeList = null;
 const hiddenIds = new Set();
@@ -93,7 +93,8 @@ function entryView(e, list) {
       el("div", { class: "text", textContent: e.text }),
       open ? el("div", { class: "details" },
         e.transcript && e.transcript !== e.text ? el("div", {}, el("span", { class: "faint", textContent: "What you said · " }), e.transcript) : "",
-        el("div", { class: "mono", textContent: [e.model || "unknown model", e.latencyMs + " ms", e.insertionMethod || "not inserted", e.style ? "Style: " + e.style : ""].filter(Boolean).join(" · ") })) : "",
+        el("div", { class: "mono", textContent: [e.model || "unknown model", e.latencyMs + " ms", e.insertionMethod || "not inserted", e.style ? "Style: " + e.style : ""].filter(Boolean).join(" · ") }),
+        el("div", { class: "mono", textContent: stagesLine(e) })) : "",
       el("div", { class: "acts" },
         act("Copy", "copy", () => svc("Copy", e.id).then(() => toast("Copied"), err => toast(errText(err)))),
         act("Insert again", "insert", () => svc("Reinsert", e.id).catch(err => toast(errText(err)))),

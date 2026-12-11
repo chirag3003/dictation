@@ -199,6 +199,13 @@ const keepAwakeEvery = time.Second
 // Dictation is listening.
 func (l *llmCleanup) setListening(on bool) { l.listening.Store(on) }
 
+// cloudName is "Provider · model" while Cleanup is Cloud, else "".
+func (l *llmCleanup) cloudName() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.cloud
+}
+
 // prepare is dictation.ServiceOptions.PrepareCleanup: when a Dictation
 // starts it picks the Style from the focused App, tells the Overlay, and
 // warms the Style's prompt prefix, then keeps re-warming it while the

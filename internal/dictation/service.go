@@ -34,7 +34,10 @@ type Events struct {
 	Level        func(rms float64) // about 30 Hz while listening
 	LiveText     func(string)
 	Finished     func(Result)
-	Error        func(code, message string)
+	// CloudChosen is called as each Dictation starts with the Cloud
+	// "Provider · model" of its Speech and Cleanup stages, empty for Local.
+	CloudChosen func(speech, cleanup string)
+	Error       func(code, message string)
 }
 
 // ServiceOptions configure a Service.
@@ -57,6 +60,9 @@ type ServiceOptions struct {
 	// Cleanup (such as the Style of the focused App) for that Dictation.
 	// A nil result means rules-only Cleanup; a nil Deadline the Local one.
 	PrepareCleanup func() (LLMCleanup, Deadline)
+	// CleanupCloud, if set, is called with PrepareCleanup and names the
+	// Cloud Cleanup "Provider · model", or "" for Local.
+	CleanupCloud func() string
 }
 
 // DefaultTapThreshold is the default TapThreshold.
@@ -262,13 +268,25 @@ func (s *Service) start(insert bool) error {
 	if s.opts.PrepareCleanup != nil {
 		llm, deadline = s.opts.PrepareCleanup()
 	}
+	var speechCloud, cleanupCloud string
+	if r, ok := s.engine.(stt.Remote); ok {
+		speechCloud = r.Where()
+	}
+	if s.opts.CleanupCloud != nil && llm != nil {
+		cleanupCloud = s.opts.CleanupCloud()
+	}
 	s.active = Begin(s.engine, Options{
+		SpeechCloud:     speechCloud,
+		CleanupCloud:    cleanupCloud,
 		TrailingAudio:   s.opts.TrailingAudio,
 		OnLiveText:      s.opts.Events.LiveText,
 		LLMCleanup:      llm,
 		CleanupDeadline: deadline,
 	})
 	s.insert = insert
+	if f := s.opts.Events.CloudChosen; f != nil {
+		f(speechCloud, cleanupCloud)
+	}
 	s.setState(Listening)
 	return nil
 }

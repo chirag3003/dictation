@@ -46,8 +46,10 @@ type Entry struct {
 	LatencyMs       int64  `json:"latencyMs"`
 	InsertionMethod string `json:"insertionMethod"`
 	TargetApp       string `json:"targetApp"`
-	Transcript      string `json:"transcript"` // empty for entries saved before Transcripts were kept
-	Style           string `json:"style"`      // empty without the Cleanup LLM
+	Transcript      string `json:"transcript"`   // empty for entries saved before Transcripts were kept
+	Style           string `json:"style"`        // empty without the Cleanup LLM
+	SpeechCloud     string `json:"speechCloud"`  // "Provider · model"; empty is Local
+	CleanupCloud    string `json:"cleanupCloud"` // likewise
 }
 
 // Page is what the History screen shows: a state and, when it is ok, the
@@ -105,7 +107,7 @@ func (h *History) List(query string) (Page, error) {
 		out[i] = Entry{
 			ID: e.ID, TimeMs: e.Time.UnixMilli(), Text: e.Text, Model: e.Model,
 			LatencyMs: e.Latency.Milliseconds(), InsertionMethod: e.InsertionMethod, TargetApp: e.TargetApp, Style: e.Style,
-			Transcript: e.Transcript,
+			Transcript: e.Transcript, SpeechCloud: e.SpeechCloud, CleanupCloud: e.CleanupCloud,
 		}
 	}
 	return Page{State: StateOK, Entries: out}, nil

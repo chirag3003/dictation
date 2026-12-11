@@ -1,6 +1,7 @@
 package dictation_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -108,5 +109,46 @@ func TestSwitchingBackToAMissingLocalModelAsksForADownload(t *testing.T) {
 	}
 	if svc.Engine() != c {
 		t.Fatal("Cloud engine dropped")
+	}
+}
+
+func TestResultAndStartedSignalNameTheCloudStages(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	var speech, cleanup []string
+	ev := rec.events()
+	ev.CloudChosen = func(s, c string) { speech, cleanup = append(speech, s), append(cleanup, c) }
+	svc := dictation.NewService(&cloudEngine{}, mic, dictation.ServiceOptions{
+		Events:       ev,
+		CleanupCloud: func() string { return "Q · big" },
+		PrepareCleanup: func() (dictation.LLMCleanup, dictation.Deadline) {
+			return func(_ context.Context, rules string) (string, string) { return rules, "Chat" }, nil
+		},
+	})
+	defer svc.Close()
+	svc.Start(true)
+	if len(speech) != 1 || speech[0] != "P · m" || cleanup[0] != "Q · big" {
+		t.Fatalf("CloudChosen = %v %v", speech, cleanup)
+	}
+	mic.speak(chunk())
+	svc.Stop()
+	res := waitFinished(t, rec)
+	if res.SpeechCloud != "P · m" || res.CleanupCloud != "Q · big" {
+		t.Fatalf("Result = %+v", res)
+	}
+}
+
+func TestLocalDictationHasNoCloudStages(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	var got []string
+	ev := rec.events()
+	ev.CloudChosen = func(s, c string) { got = append(got, s+"|"+c) }
+	svc := dictation.NewService(&fakeEngine{}, mic, dictation.ServiceOptions{Events: ev})
+	defer svc.Close()
+	svc.Start(true)
+	mic.speak(chunk())
+	svc.Stop()
+	res := waitFinished(t, rec)
+	if res.SpeechCloud != "" || res.CleanupCloud != "" || len(got) != 1 || got[0] != "|" {
+		t.Fatalf("Result = %+v, signals %v", res, got)
 	}
 }

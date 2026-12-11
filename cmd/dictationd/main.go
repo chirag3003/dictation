@@ -245,6 +245,7 @@ func run() error {
 				_, err := hist.Add(history.Entry{
 					Time: now, Transcript: r.Transcript, Text: r.Text, Model: r.Model,
 					Latency: r.Timings.ReleaseToText, InsertionMethod: r.InsertionMethod, TargetApp: app, Style: r.Style,
+					SpeechCloud: r.SpeechCloud, CleanupCloud: r.CleanupCloud,
 				})
 				if err != nil {
 					log.Printf("saving dictation %d to history: %v", r.ID, err)
@@ -297,6 +298,7 @@ func run() error {
 		WarmMic:        cfg.WarmMic(),
 		TapThreshold:   cfg.TapThreshold(),
 		PrepareCleanup: llm.prepare,
+		CleanupCloud:   llm.cloudName,
 		Finish: func(r dictation.Result) string {
 			histMu.Lock()
 			histOn := hist != nil

@@ -202,7 +202,20 @@ func TestOpenMigratesHistoryWithoutStyles(t *testing.T) {
 		t.Fatalf("Open old db: %v", err)
 	}
 	defer s.Close()
-	if got, err := s.List(10); err != nil || len(got) != 1 || got[0].Style != "" {
+	if got, err := s.List(10); err != nil || len(got) != 1 || got[0].Style != "" || got[0].SpeechCloud != "" {
 		t.Fatalf("List = %+v, %v", got, err)
+	}
+}
+
+func TestEntriesRecordTheirCloudStages(t *testing.T) {
+	s := open(t, 0)
+	e := entry("hey", time.Now())
+	e.SpeechCloud, e.CleanupCloud = "P · m", "Q · big"
+	id, err := s.Add(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Get(id); err != nil || got.SpeechCloud != "P · m" || got.CleanupCloud != "Q · big" {
+		t.Fatalf("Get = %+v, %v", got, err)
 	}
 }

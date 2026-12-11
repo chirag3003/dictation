@@ -25,7 +25,7 @@ func TestHistoryMethods(t *testing.T) {
 	at := time.UnixMilli(1_700_000_000_000)
 	store.Add(history.Entry{Time: at, Text: "first note", Model: "m", Latency: 150 * time.Millisecond})
 	id, _ := store.Add(history.Entry{Time: at.Add(time.Second), Text: "second", Model: "m",
-		Latency: 200 * time.Millisecond, InsertionMethod: "paste", TargetApp: "kitty", Transcript: "uh second"})
+		Latency: 200 * time.Millisecond, InsertionMethod: "paste", TargetApp: "kitty", Transcript: "uh second", SpeechCloud: "P · m", CleanupCloud: "Q · big"})
 	srv.SetHistory(store)
 
 	list, err := c.History(10)
@@ -33,7 +33,7 @@ func TestHistoryMethods(t *testing.T) {
 		t.Fatalf("History = %+v, %v", list, err)
 	}
 	want := history.Entry{ID: id, Time: at.Add(time.Second), Text: "second", Model: "m",
-		Latency: 200 * time.Millisecond, InsertionMethod: "paste", TargetApp: "kitty", Transcript: "uh second"}
+		Latency: 200 * time.Millisecond, InsertionMethod: "paste", TargetApp: "kitty", Transcript: "uh second", SpeechCloud: "P · m", CleanupCloud: "Q · big"}
 	if !list[0].Time.Equal(want.Time) {
 		t.Fatalf("time = %v, want %v", list[0].Time, want.Time)
 	}

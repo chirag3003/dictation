@@ -1,7 +1,7 @@
 // Run with: node --test cmd/dictation-hub/frontend/js/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { strengthOf, boostOf, structureOf, structureFlags, accelerator, keepOf, keepSettings, dayLabel, defaultProviderName, providerFormError, cloudStageError, needsConsent, modelFor } from "./logic.js";
+import { strengthOf, boostOf, structureOf, structureFlags, accelerator, keepOf, keepSettings, dayLabel, defaultProviderName, providerFormError, cloudStageError, needsConsent, modelFor, stagesLine } from "./logic.js";
 
 test("Recognition strength maps to boost and back", () => {
   assert.equal(boostOf("normal"), 0);
@@ -77,4 +77,9 @@ test("Consent is asked once per Provider and stage", () => {
   assert.equal(needsConsent(page, "b"), true);
   assert.equal(modelFor(page, "a"), "saved");
   assert.equal(modelFor(page, "b"), "");
+});
+
+test("stagesLine names each stage's Provider and model, Local when empty", () => {
+  assert.equal(stagesLine({ speechCloud: "P · m", cleanupCloud: "" }), "Speech: P · m · Cleanup: Local");
+  assert.equal(stagesLine({}), "Speech: Local · Cleanup: Local");
 });

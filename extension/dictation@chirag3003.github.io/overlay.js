@@ -73,8 +73,16 @@ export class Overlay {
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
+        // Shown only while a stage of the Dictation goes to the Cloud.
+        this._cloud = new St.Label({
+            text: '\u2601 Cloud',
+            style_class: 'dictation-overlay-style',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
         row.add_child(this._dot);
         row.add_child(this._status);
+        row.add_child(this._cloud);
         row.add_child(this._style);
         row.add_child(this._wave);
 
@@ -118,6 +126,7 @@ export class Overlay {
         this._state = state;
         if (state === 'idle') {
             this.setStyle('');
+            this.setCloud('', '');
             if (!this._messageId)
                 this._hide();
             return;
@@ -149,6 +158,17 @@ export class Overlay {
             name = ''; // a late signal for a Dictation already done
         this._style.text = name;
         this._style.visible = name !== '';
+    }
+
+    /**
+     * Follows the service's CloudChosen signal: speech and cleanup name the
+     * Cloud stages of the Dictation in progress ('' for Local).
+     */
+    setCloud(speech, cleanup) {
+        // Arrives just before the state turns to listening, so no state check.
+        const on = speech !== '' || cleanup !== '';
+        this._cloud.visible = on;
+        this._cloud.accessible_name = [speech, cleanup].filter(s => s).join(', ');
     }
 
     /** Follows the service's LiveText signal. */

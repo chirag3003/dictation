@@ -88,3 +88,9 @@ export const needsConsent = (page, providerId) =>
 export const modelFor = (page, providerId) =>
   providerId === page.provider && page.model ? page.model
     : ((page.providers.find(p => p.id === providerId) || {}).recommended || "");
+
+// stagesLine says which Provider and model handled an entry's speech and
+// Cleanup; a stage with no Cloud name ran Local, which also covers entries
+// saved before this was recorded.
+export const stagesLine = e =>
+  `Speech: ${e.speechCloud || "Local"} · Cleanup: ${e.cleanupCloud || "Local"}`;

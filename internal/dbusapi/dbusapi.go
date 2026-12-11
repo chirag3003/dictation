@@ -144,7 +144,8 @@ func (s *Server) Events() dictation.Events {
 			s.emit("DictationFinished", r.ID, r.Text, r.InsertionMethod,
 				uint32(r.Timings.ReleaseToText/time.Millisecond))
 		},
-		Error: func(code, msg string) { s.emit("Error", code, msg) },
+		CloudChosen: func(speech, cleanup string) { s.emit("CloudChosen", speech, cleanup) },
+		Error:       func(code, msg string) { s.emit("Error", code, msg) },
 	}
 }
 
@@ -160,6 +161,7 @@ var signals = []introspect.Signal{
 	{Name: "ModelChanged", Args: []introspect.Arg{{Name: "id", Type: "s"}}},
 	{Name: "ConfigChanged"},
 	{Name: "StyleChosen", Args: []introspect.Arg{{Name: "name", Type: "s"}}},
+	{Name: "CloudChosen", Args: []introspect.Arg{{Name: "speech", Type: "s"}, {Name: "cleanup", Type: "s"}}},
 	{Name: "ProvidersChanged"},
 }
 

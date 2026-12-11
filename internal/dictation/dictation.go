@@ -25,6 +25,9 @@ type Options struct {
 	// CleanupDeadline is LLMCleanup's release-to-text bound; nil means
 	// CleanupDeadlineFor, the Local one.
 	CleanupDeadline Deadline
+	// SpeechCloud and CleanupCloud name the stages that go to the Cloud, as
+	// "Provider · model"; empty is Local. They end up in the Result.
+	SpeechCloud, CleanupCloud string
 }
 
 // Deadline gives the release-to-text bound of the LLM pass for rules, the
@@ -107,6 +110,9 @@ type Result struct {
 	// InsertionMethod is how the text was inserted (commit, paste,
 	// clipboard-only), or empty when it was not inserted.
 	InsertionMethod string
+	// SpeechCloud and CleanupCloud are "Provider · model" for a stage that
+	// ran in the Cloud; empty means Local.
+	SpeechCloud, CleanupCloud string
 }
 
 // Dictation is one spoken input in progress.
@@ -238,12 +244,13 @@ func (d *Dictation) Stop() (Result, error) {
 	cleanTime := time.Since(t0)
 
 	return Result{
-		Transcript: text,
-		Language:   lang,
-		Text:       clean,
-		Style:      style,
-		Audio:      time.Duration(d.samples) * time.Second / stt.SampleRate,
-		Model:      d.model,
+		Transcript:  text,
+		Language:    lang,
+		Text:        clean,
+		Style:       style,
+		Audio:       time.Duration(d.samples) * time.Second / stt.SampleRate,
+		Model:       d.model,
+		SpeechCloud: d.opts.SpeechCloud, CleanupCloud: d.opts.CleanupCloud,
 		Timings: Timings{
 			ReleaseToText: time.Since(release),
 			FinalDecode:   final,
