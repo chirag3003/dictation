@@ -63,7 +63,7 @@ func PromptFor(text string, o PromptOptions) []Message {
 	if o.Instructions != "" {
 		sys += "Also follow these instructions for this app, which shape tone and form only; never add hooks, hashtags, emoji or anything else that was not said: " + o.Instructions + " "
 	}
-	sys += "Reply with the corrected text only."
+	sys += "Keep the text in the same language it is written in; never translate it. Reply with the corrected text only."
 	msgs := []Message{{Role: "system", Content: sys}}
 	for _, e := range examples {
 		if !o.Formatting && strings.Contains(e.out, "\n") || e.rewrite && !o.Rewrites {

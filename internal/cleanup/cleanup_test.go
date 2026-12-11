@@ -48,3 +48,15 @@ func TestRulesIsFastOnALongTranscript(t *testing.T) {
 		t.Fatalf("Rules took %v on %d chars, want < 20ms", d, len(in))
 	}
 }
+
+func TestRulesForSkipsEnglishRulesForOtherLanguages(t *testing.T) {
+	in := "um hola  mundo i mean adios"
+	if got := RulesFor(in, "es"); got != "um hola mundo i mean adios" {
+		t.Errorf("es: %q", got)
+	}
+	for _, lang := range []string{"", "en", "EN", "en-US"} {
+		if got := RulesFor("um hello world", lang); got != Rules("um hello world") {
+			t.Errorf("%q: %q", lang, got)
+		}
+	}
+}

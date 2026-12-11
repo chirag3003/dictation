@@ -47,3 +47,11 @@ type HotwordSetter interface {
 // ErrReloadNeeded is returned by SetHotwords when only loading the model
 // again can apply the hotwords.
 var ErrReloadNeeded = errors.New("stt: hotwords need a model reload")
+
+// LanguageReporter is a Stream that knows the language it recognized, as an
+// ISO 639-1 code. Streams of Local models that do not detect one need not
+// implement it; the language is then unknown (empty).
+type LanguageReporter interface {
+	// Language is valid after Finish.
+	Language() string
+}

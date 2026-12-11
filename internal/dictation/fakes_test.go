@@ -134,3 +134,20 @@ func (e *failingEngine) NewStream() stt.Stream { return &failingStream{} }
 type failingStream struct{ fakeStream }
 
 func (s *failingStream) Finish() (stt.Transcript, error) { return "", errors.New("no transcript") }
+
+// langEngine is a fakeEngine whose streams report a language.
+type langEngine struct {
+	fakeEngine
+	lang string
+}
+
+func (e *langEngine) NewStream() stt.Stream {
+	return &langStream{fakeStream: e.fakeEngine.NewStream().(*fakeStream), lang: e.lang}
+}
+
+type langStream struct {
+	*fakeStream
+	lang string
+}
+
+func (s *langStream) Language() string { return s.lang }
