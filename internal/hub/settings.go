@@ -134,6 +134,27 @@ func (s *Settings) Get() (Values, error) {
 	return v, nil
 }
 
+// Summary is the little the sidebar and Home show on every screen change.
+type Summary struct {
+	Hotkey     string `json:"hotkey"` // empty when it can't be read
+	CleanupLLM bool   `json:"cleanupLLM"`
+}
+
+// Summary returns the hotkey and whether Cleanup uses the LLM. Unlike Get
+// it lists no microphones (an audio context each time) and does not ask
+// the service for the LLM's state.
+func (s *Settings) Summary() (Summary, error) {
+	c, err := config.Load(s.path)
+	if err != nil {
+		return Summary{}, err
+	}
+	sum := Summary{CleanupLLM: c.CleanupLLM}
+	if s.hotkey != nil {
+		sum.Hotkey, _ = s.hotkey.Get()
+	}
+	return sum, nil
+}
+
 // cleanupStatus asks the service how the Cleanup LLM is doing.
 func (s *Settings) cleanupStatus() string {
 	if s.svc == nil {

@@ -13,7 +13,7 @@ const STATES = {
 
 export async function renderHome(main, opts = {}) {
   if (!opts.keep) query = "";
-  const [v] = await Promise.all([svc("Settings").catch(() => ({}))]);
+  const [v] = await Promise.all([svc("Summary").catch(() => ({}))]);
   const greeting = (h => h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening")(new Date().getHours());
   const keys = (v.hotkey || "<Super>z").match(/<[^>]+>|[^<>]+$/g).map(k => k.replace(/[<>]/g, ""))
     .map(k => el("kbd", { textContent: k.length === 1 ? k.toUpperCase() : k }));

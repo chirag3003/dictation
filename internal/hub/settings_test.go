@@ -316,3 +316,22 @@ func waitFor(t *testing.T, ok func() bool) {
 	}
 	t.Fatal("timed out")
 }
+
+func TestSummaryReadsNoDevicesAndAsksNoService(t *testing.T) {
+	s, path := newSettings(t, nil)
+	s.devices = func() ([]string, error) { t.Fatal("Summary listed microphones"); return nil, nil }
+	if err := config.Set(path, "cleanup_llm", "true"); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := s.Summary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum != (Summary{Hotkey: "<Super>z", CleanupLLM: true}) {
+		t.Fatalf("got %+v", sum)
+	}
+	s.hotkey = &fakeHotkey{err: errors.New("no schema")}
+	if sum, err := s.Summary(); err != nil || sum.Hotkey != "" {
+		t.Fatalf("hotkey error: got %+v, %v", sum, err)
+	}
+}

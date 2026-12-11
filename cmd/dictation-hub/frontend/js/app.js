@@ -50,7 +50,7 @@ async function refreshStatus() {
   const card = document.getElementById("status");
   const [title, detail] = [card.querySelector("b"), card.querySelector("small")];
   try {
-    const [v, page] = await Promise.all([svc("Settings"), svc("List", "")]);
+    const [v, page] = await Promise.all([svc("Summary"), svc("List", "")]);
     if (page.state === "service-down") {
       card.style.setProperty("--dot", "var(--rose)");
       title.textContent = "Dictation isn't running";

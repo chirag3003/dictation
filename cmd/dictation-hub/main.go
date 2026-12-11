@@ -49,6 +49,10 @@ type HubService struct {
 // Settings returns the current settings.
 func (s *HubService) Settings() (hub.Values, error) { return s.settings.Get() }
 
+// Summary returns the hotkey and Cleanup mode, cheaply, for the sidebar
+// and Home.
+func (s *HubService) Summary() (hub.Summary, error) { return s.settings.Summary() }
+
 // SetSetting changes one setting by its config key.
 func (s *HubService) SetSetting(key, value string) (hub.Result, error) {
 	return s.settings.Set(key, value)
