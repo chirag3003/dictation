@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,5 +69,14 @@ func TestCloudCleanupFallsBackToRulesOnFailure(t *testing.T) {
 	out, v, _ := guard.Guard{Model: completer(fake)}.Clean(ctx, "hello world")
 	if out != "hello world" || v != guard.Failed {
 		t.Fatalf("stalled: %q, %v", out, v)
+	}
+}
+
+func TestCloudCleanupErrorNeverShowsTheKey(t *testing.T) {
+	fake := providertest.New(t)
+	fake.Fail(400, "Incorrect API key provided: good. Header was Bearer good")
+	_, err := completer(fake).Complete(context.Background(), nil)
+	if err == nil || strings.Contains(err.Error(), "good") {
+		t.Fatalf("err = %v", err)
 	}
 }

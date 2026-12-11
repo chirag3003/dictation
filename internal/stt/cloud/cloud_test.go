@@ -171,3 +171,25 @@ func TestSarvamNeedsTheVAD(t *testing.T) {
 		t.Fatal("want an error")
 	}
 }
+
+func TestProviderErrorNeverShowsTheKey(t *testing.T) {
+	s := providertest.New(t)
+	s.Fail(500, "bad header Authorization: Bearer sk-good (key sk-good)")
+	st := engine(t, s, cloud.Options{}).NewStream()
+	feed(st, time.Second)
+	_, err := st.Finish()
+	if err == nil || strings.Contains(err.Error(), "sk-good") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSarvamErrorNeverShowsTheKey(t *testing.T) {
+	s := providertest.New(t)
+	s.Fail(500, "subscription key sv-good is over quota")
+	st := sarvamEngine(t, s, cloud.Options{}).NewStream()
+	speak(st, time.Second)
+	_, err := st.Finish()
+	if err == nil || strings.Contains(err.Error(), "sv-good") {
+		t.Fatalf("err = %v", err)
+	}
+}

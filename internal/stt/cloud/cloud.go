@@ -171,7 +171,7 @@ func (s *stream) Finish() (stt.Transcript, error) {
 	w.Close()
 
 	b, err := post(context.Background(), s.e.p, s.e.opts, audio, &body, w.FormDataContentType(),
-		"Authorization", "Bearer "+s.e.key)
+		provider.Bearer(s.e.key))
 	if err != nil {
 		return "", err
 	}
@@ -186,7 +186,7 @@ func (s *stream) Finish() (stt.Transcript, error) {
 
 // post sends a speech request for audio to p's SpeechURL within its time
 // limit and returns the successful answer's body, or an *Error.
-func post(ctx context.Context, p provider.Provider, opts Options, audio time.Duration, body io.Reader, contentType, authHeader, auth string) ([]byte, error) {
+func post(ctx context.Context, p provider.Provider, opts Options, audio time.Duration, body io.Reader, contentType string, auth provider.Auth) ([]byte, error) {
 	limit := opts.TimeLimit(audio)
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
@@ -194,19 +194,14 @@ func post(ctx context.Context, p provider.Provider, opts Options, audio time.Dur
 	if err != nil {
 		return nil, &Error{Code: CodeProvider, Message: "Cloud speech failed: " + err.Error(), Err: err}
 	}
-	req.Header.Set(authHeader, auth)
 	req.Header.Set("Content-Type", contentType)
-	resp, err := opts.HTTP.Do(req)
+	b, err := provider.Send(opts.HTTP, req, auth)
+	var pe *provider.Error
+	if errors.As(err, &pe) {
+		return nil, classify(p, pe)
+	}
 	if err == nil {
-		defer resp.Body.Close()
-		var b []byte
-		b, err = io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-		if err == nil {
-			if resp.StatusCode/100 != 2 {
-				return nil, classify(p, provider.ErrorFrom(resp.StatusCode, b))
-			}
-			return b, nil
-		}
+		return b, nil
 	}
 	if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
 		return nil, &Error{Code: CodeTimeout, Message: fmt.Sprintf("%s took longer than %v", p.Name, limit), Err: err}

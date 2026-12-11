@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -106,18 +105,12 @@ func (c Client) models(ctx context.Context, url, key string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := c.http().Do(req)
+	body, err := Send(c.http(), req, Bearer(key))
 	if err != nil {
+		if _, ok := err.(*Error); ok {
+			return nil, err
+		}
 		return nil, fmt.Errorf("couldn't reach the Provider: %w", err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return nil, fmt.Errorf("reading the Provider's answer: %w", err)
-	}
-	if resp.StatusCode/100 != 2 {
-		return nil, ErrorFrom(resp.StatusCode, body)
 	}
 	var list struct {
 		Data []struct {

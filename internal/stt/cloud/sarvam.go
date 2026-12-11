@@ -162,7 +162,7 @@ func (s *sarvamStream) transcribe(samples []float32) (text, language string, err
 	f.Write(encodeWAV(samples))
 	w.Close()
 	audio := time.Duration(len(samples)) * time.Second / stt.SampleRate
-	b, err := post(s.ctx, s.e.p, s.e.opts, audio, &body, w.FormDataContentType(), "api-subscription-key", s.e.key)
+	b, err := post(s.ctx, s.e.p, s.e.opts, audio, &body, w.FormDataContentType(), provider.SubscriptionKey(s.e.key))
 	if err != nil {
 		return "", "", err
 	}

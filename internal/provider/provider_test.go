@@ -3,6 +3,7 @@ package provider_test
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -195,5 +196,28 @@ func TestSarvamSpeechURL(t *testing.T) {
 	q, _ := provider.New(provider.OpenAI, "O", "")
 	if u := q.SpeechURL(); u != "https://api.openai.com/v1/audio/transcriptions" {
 		t.Fatalf("OpenAI SpeechURL = %s", u)
+	}
+}
+
+func TestSendSetsAuthAndRedactsTheKeyFromErrors(t *testing.T) {
+	s := providertest.New(t)
+	s.SetKey("sk-secret")
+	req, _ := http.NewRequest("GET", s.URL+"/v1/models", nil)
+	if _, err := provider.Send(nil, req, provider.Bearer("sk-secret")); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.Requests(); r[len(r)-1].Key != "sk-secret" {
+		t.Fatalf("key %q", r[len(r)-1].Key)
+	}
+	s.Fail(401, "Invalid header Bearer sk-secret; key sk-secret "+strings.Repeat("x", 400))
+	req, _ = http.NewRequest("GET", s.URL+"/v1/models", nil)
+	_, err := provider.Send(nil, req, provider.Bearer("sk-secret"))
+	var pe *provider.Error
+	if !errors.As(err, &pe) || pe.Status != 401 || strings.Contains(pe.Message, "sk-secret") {
+		t.Fatalf("err = %v", err)
+	}
+	err = provider.Client{}.CheckKey(context.Background(), provider.Provider{BaseURL: s.URL + "/v1"}, "sk-secret")
+	if err == nil || strings.Contains(err.Error(), "sk-secret") {
+		t.Fatalf("CheckKey err = %v", err)
 	}
 }

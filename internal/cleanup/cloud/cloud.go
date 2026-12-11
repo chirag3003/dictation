@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -41,22 +40,13 @@ func (c Completer) Complete(ctx context.Context, msgs []eval.Message) (string, e
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.Key)
-	client := c.HTTP
-	if client == nil {
-		client = http.DefaultClient
-	}
-	resp, err := client.Do(req)
+	b, err := provider.Send(c.HTTP, req, provider.Bearer(c.Key))
 	if err != nil {
+		var pe *provider.Error
+		if errors.As(err, &pe) {
+			return "", pe
+		}
 		return "", fmt.Errorf("couldn't reach %s: %w", c.Provider.Name, err)
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode/100 != 2 {
-		return "", provider.ErrorFrom(resp.StatusCode, b)
 	}
 	var out struct {
 		Choices []struct {
