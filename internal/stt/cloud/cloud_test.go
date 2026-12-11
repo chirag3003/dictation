@@ -206,13 +206,6 @@ func TestCheckStartRefusesOffline(t *testing.T) {
 	}
 }
 
-func TestSarvamNeedsTheVAD(t *testing.T) {
-	_, err := cloud.New(provider.Provider{SpeechFormat: provider.FormatSarvam}, "k", "m", cloud.Options{})
-	if err == nil {
-		t.Fatal("want an error")
-	}
-}
-
 func TestProviderErrorNeverShowsTheKey(t *testing.T) {
 	s := providertest.New(t)
 	s.Fail(500, "bad header Authorization: Bearer sk-good (key sk-good)")
@@ -228,7 +221,8 @@ func TestSarvamErrorNeverShowsTheKey(t *testing.T) {
 	s := providertest.New(t)
 	s.Fail(500, "subscription key sv-good is over quota")
 	st := sarvamEngine(t, s, cloud.Options{}).NewStream()
-	speak(st, time.Second)
+	defer st.Close()
+	feed(st, time.Second)
 	_, err := st.Finish()
 	if err == nil || strings.Contains(err.Error(), "sv-good") {
 		t.Fatalf("err = %v", err)

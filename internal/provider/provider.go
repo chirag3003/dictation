@@ -30,7 +30,7 @@ type SpeechFormat string
 const (
 	// FormatOpenAI posts to {base}/audio/transcriptions.
 	FormatOpenAI SpeechFormat = "openai"
-	// FormatSarvam posts to Sarvam's /speech-to-text, at most 30 s each.
+	// FormatSarvam streams to Sarvam's realtime speech-to-text WebSocket.
 	FormatSarvam SpeechFormat = "sarvam"
 )
 
@@ -149,13 +149,6 @@ func (p Provider) Recommended(stage Stage) string {
 	return pr.Recommended[stage]
 }
 
-// SpeechURL is where speech requests go: {base}/audio/transcriptions, or
-// Sarvam's /speech-to-text at the root of its host.
-func (p Provider) SpeechURL() string {
-	if p.SpeechFormat == FormatSarvam {
-		if u, err := url.Parse(p.BaseURL); err == nil {
-			return u.Scheme + "://" + u.Host + "/speech-to-text"
-		}
-	}
-	return p.BaseURL + "/audio/transcriptions"
-}
+// SpeechURL is where OpenAI-spec speech uploads go:
+// {base}/audio/transcriptions.
+func (p Provider) SpeechURL() string { return p.BaseURL + "/audio/transcriptions" }

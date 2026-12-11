@@ -1,210 +1,201 @@
 package cloud
 
 import (
-	"bytes"
 	"cmp"
-	"context"
+	"encoding/base64"
 	"encoding/json"
-	"mime/multipart"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
-	"sync"
-	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/chirag3003/dictation/internal/provider"
 	"github.com/chirag3003/dictation/internal/stt"
 )
 
-// Sarvam limits: audio per request, and key terms sent and their length.
+// Sarvam key-term limits: terms sent and their length.
 const (
-	MaxPiece      = 30 * time.Second
 	MaxKeyTerms   = 50
 	MaxKeyTermLen = 64
 )
 
-// sarvamEngine posts to Sarvam's /speech-to-text. Each Dictation's audio
-// is merged at pauses into pieces of at most MaxPiece, each uploaded as
-// soon as it can't grow further; the pieces' text is the Live text and, joined in
-// order, the Transcript.
-type sarvamEngine struct {
-	p          provider.Provider
-	key, model string
-	opts       Options
+// newSarvamRealtime streams to Sarvam's realtime speech-to-text. Sarvam's
+// voice-activity detection cuts the Dictation into utterances; each one's
+// partial, then final, text is the Live text, and the finals joined in
+// order are the Transcript. At release the session is ended, which
+// finalizes the utterance still open.
+func newSarvamRealtime(p provider.Provider, key, model string, opts Options) *realtimeEngine {
+	e := &realtimeEngine{p: p, model: model, opts: opts,
+		auth: provider.SubscriptionKey(key), rate: stt.SampleRate}
+	e.newSession = func(hws []stt.Hotword) session {
+		s := &sarvamSession{p: p, model: model, auth: e.auth,
+			partials: map[int]string{}, finals: map[int]sarvamFinal{}}
+		if terms := keyTerms(hws, MaxKeyTerms, MaxKeyTermLen, nil); len(terms) > 0 {
+			b, _ := json.Marshal(terms)
+			s.keyTerms = string(b)
+		}
+		return s
+	}
+	return e
+}
 
-	mu       sync.Mutex
+type sarvamFinal struct{ text, language string }
+
+type sarvamSession struct {
+	p        provider.Provider
+	model    string
+	auth     provider.Auth
 	keyTerms string // JSON array, "" for none
+
+	partials map[int]string // utterance → partial text
+	finals   map[int]sarvamFinal
+	ended    bool // session.end arrived
 }
 
-func (e *sarvamEngine) Name() string      { return "cloud:" + e.p.ID + ":" + e.model }
-func (e *sarvamEngine) Where() string     { return e.p.Name + " · " + e.model }
-func (e *sarvamEngine) Close()            {}
-func (e *sarvamEngine) CheckStart() error { return checkStart(e.opts) }
-
-// SetHotwords sends the Personal dictionary as key terms: the MaxKeyTerms
-// entries with the highest Recognition strength, skipping any longer than
-// MaxKeyTermLen characters.
-func (e *sarvamEngine) SetHotwords(hws []stt.Hotword) error {
-	terms := keyTerms(hws, MaxKeyTerms, MaxKeyTermLen, nil)
-	js := ""
-	if len(terms) > 0 {
-		b, _ := json.Marshal(terms)
-		js = string(b)
+func (s *sarvamSession) url() string {
+	q := url.Values{
+		"language_code": {"auto"},
+		"model":         {s.model},
+		"mode":          {"transcribe"},
+		"encoding":      {"linear16"},
+		"sample_rate":   {strconv.Itoa(stt.SampleRate)},
 	}
-	e.mu.Lock()
-	e.keyTerms = js
-	e.mu.Unlock()
-	return nil
-}
-
-func (e *sarvamEngine) NewStream() stt.Stream {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	ctx, cancel := context.WithCancel(context.Background())
-	return &sarvamStream{e: e, keyTerms: e.keyTerms, vad: e.opts.VAD(), ctx: ctx, cancel: cancel}
-}
-
-type piece struct {
-	done     bool
-	text     string
-	language string
-	err      error
-}
-
-type sarvamStream struct {
-	e        *sarvamEngine
-	keyTerms string
-	vad      stt.VAD
-	ctx      context.Context
-	cancel   context.CancelFunc
-	wg       sync.WaitGroup
-	language string
-
-	mu     sync.Mutex
-	pieces []*piece
-
-	pending []float32 // the piece still growing: whole segments, at most MaxPiece
-}
-
-func (s *sarvamStream) Accept(samples []float32) {
-	if len(samples) == 0 {
-		return
-	}
-	s.vad.Accept(samples)
-	s.upload(false)
-}
-
-// upload merges the segments the VAD has completed into pieces of at
-// most MaxPiece, cut at pauses, and sends each piece once the next segment
-// no longer fits it. A segment longer than MaxPiece is cut at MaxPiece.
-// With final, the piece still growing is sent too.
-func (s *sarvamStream) upload(final bool) {
-	limit := int(MaxPiece.Seconds()) * stt.SampleRate
-	for _, seg := range s.vad.Pop() {
-		if len(s.pending)+len(seg) > limit && len(s.pending) > 0 {
-			s.sendPiece(s.pending)
-			s.pending = nil
-		}
-		for len(seg) > limit {
-			s.sendPiece(seg[:limit])
-			seg = seg[limit:]
-		}
-		s.pending = append(s.pending, seg...)
-	}
-	if final && len(s.pending) > 0 {
-		s.sendPiece(s.pending)
-		s.pending = nil
-	}
-}
-
-func (s *sarvamStream) sendPiece(samples []float32) {
-	p := &piece{}
-	s.mu.Lock()
-	s.pieces = append(s.pieces, p)
-	s.mu.Unlock()
-	s.wg.Add(1)
-	go s.send(p, samples)
-}
-
-func (s *sarvamStream) send(p *piece, samples []float32) {
-	defer s.wg.Done()
-	text, lang, err := s.transcribe(samples)
-	s.mu.Lock()
-	p.done, p.text, p.language, p.err = true, text, lang, err
-	s.mu.Unlock()
-}
-
-func (s *sarvamStream) transcribe(samples []float32) (text, language string, err error) {
-	var body bytes.Buffer
-	w := multipart.NewWriter(&body)
-	w.WriteField("model", s.e.model)
-	w.WriteField("mode", "transcribe")
 	if s.keyTerms != "" {
-		w.WriteField("keyterms", s.keyTerms)
+		q.Set("keyterms", s.keyTerms)
 	}
-	f, _ := w.CreateFormFile("file", "audio.wav")
-	f.Write(encodeWAV(samples))
-	w.Close()
-	audio := time.Duration(len(samples)) * time.Second / stt.SampleRate
-	b, err := post(s.ctx, s.e.p, s.e.opts, audio, &body, w.FormDataContentType(), provider.SubscriptionKey(s.e.key))
-	if err != nil {
-		return "", "", err
-	}
-	var out struct {
-		Transcript   string `json:"transcript"`
-		LanguageCode string `json:"language_code"`
-	}
-	if jerr := json.Unmarshal(b, &out); jerr != nil {
-		return "", "", &Error{Code: CodeProvider, Message: s.e.p.Name + " sent an answer that is not a transcript", Err: jerr}
-	}
-	lang, _, _ := strings.Cut(out.LanguageCode, "-")
-	return strings.TrimSpace(out.Transcript), strings.ToLower(lang), nil
+	return wsURL(s.p.BaseURL, "/speech-to-text-realtime/ws", true, q)
 }
 
-// LiveText is the text of the pieces returned so far, up to the first one
-// still in flight.
-func (s *sarvamStream) LiveText() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var ts []string
-	for _, p := range s.pieces {
-		if !p.done {
-			break
+func (s *sarvamSession) start() [][]byte { return nil }
+
+func (s *sarvamSession) audio(pcm []byte) []byte {
+	b, _ := json.Marshal(map[string]string{"event": "audio_input",
+		"audio": base64.StdEncoding.EncodeToString(pcm)})
+	return b
+}
+
+func (s *sarvamSession) release() [][]byte { return [][]byte{[]byte(`{"event":"end"}`)} }
+
+func (s *sarvamSession) event(msg []byte) (bool, error) {
+	var ev struct {
+		Event      string `json:"event"`
+		Utterance  int    `json:"utterance_idx"`
+		Text       string `json:"text"`
+		Language   string `json:"language"`
+		Code       string `json:"code"`
+		Fatal      bool   `json:"is_fatal"`
+		Message    string `json:"message"`
+		StatusCode int    `json:"status_code"`
+	}
+	if json.Unmarshal(msg, &ev) != nil {
+		return false, nil
+	}
+	switch ev.Event {
+	case "transcript.partial":
+		s.partials[ev.Utterance] = strings.TrimSpace(ev.Text)
+	case "transcript.final":
+		lang, _, _ := strings.Cut(ev.Language, "-")
+		s.finals[ev.Utterance] = sarvamFinal{strings.TrimSpace(ev.Text), strings.ToLower(lang)}
+	case "session.end":
+		s.ended = true
+		return true, nil
+	case "error":
+		if !ev.Fatal {
+			return false, nil
 		}
-		if p.text != "" {
-			ts = append(ts, p.text)
+		code := CodeProvider
+		switch {
+		case ev.Code == "invalid_subscription_key" || ev.StatusCode == 401 || ev.StatusCode == 403:
+			code = CodeRejectedKey
+		case ev.StatusCode == 429:
+			code = CodeRateLimited
+		}
+		m := ev.Message
+		if m == "" {
+			m = ev.Code
+		}
+		return false, providerError(s.p, s.auth, code, m)
+	}
+	return false, nil
+}
+
+// closed reads Sarvam's close codes: 1003 a rate limit, quota or rejected
+// key; 1008 inactivity; 1011 a server error; 4000 a refused parameter.
+func (s *sarvamSession) closed(status websocket.StatusCode, reason string) (bool, error) {
+	switch {
+	case status == websocket.StatusNormalClosure && s.ended:
+		return true, nil
+	case status == -1:
+		return false, nil
+	case status == websocket.StatusUnsupportedData: // 1003
+		r := strings.ToLower(reason)
+		if strings.Contains(r, "key") {
+			return false, providerError(s.p, s.auth, CodeRejectedKey, reason)
+		}
+		return false, providerError(s.p, s.auth, CodeRateLimited, reason)
+	}
+	if reason == "" {
+		reason = "the session closed before the transcript arrived"
+	}
+	return false, providerError(s.p, s.auth, CodeProvider, reason)
+}
+
+// utterances lists the utterance numbers seen, in order.
+func (s *sarvamSession) utterances() []int {
+	var us []int
+	for u := range s.partials {
+		us = append(us, u)
+	}
+	for u := range s.finals {
+		if _, ok := s.partials[u]; !ok {
+			us = append(us, u)
+		}
+	}
+	slices.Sort(us)
+	return us
+}
+
+func (s *sarvamSession) liveText() string {
+	var ts []string
+	for _, u := range s.utterances() {
+		t := s.partials[u]
+		if f, ok := s.finals[u]; ok {
+			t = f.text
+		}
+		if t != "" {
+			ts = append(ts, t)
 		}
 	}
 	return strings.Join(ts, " ")
 }
 
-// Finish uploads the last piece, waits for every piece and joins them in
-// order; the first failed piece fails the Dictation.
-func (s *sarvamStream) Finish() (stt.Transcript, error) {
-	s.vad.Flush()
-	s.upload(true)
-	s.wg.Wait()
-	count := map[string]int{}
-	for _, p := range s.pieces {
-		if p.err != nil {
-			return "", p.err
-		}
-		if p.language != "" {
-			count[p.language] += len(p.text) + 1
-			if count[p.language] > count[s.language] {
-				s.language = p.language
-			}
+func (s *sarvamSession) text() string {
+	var ts []string
+	for _, u := range s.utterances() {
+		if f := s.finals[u]; f.text != "" {
+			ts = append(ts, f.text)
 		}
 	}
-	return s.LiveText(), nil
+	return strings.Join(ts, " ")
 }
 
-// Language is the language detected in most of the Transcript.
-func (s *sarvamStream) Language() string { return s.language }
-
-func (s *sarvamStream) Close() {
-	s.cancel()
-	s.wg.Wait()
-	s.vad.Close()
+// language is the language detected in most of the Transcript.
+func (s *sarvamSession) language() string {
+	count := map[string]int{}
+	best := ""
+	for _, u := range s.utterances() {
+		f := s.finals[u]
+		if f.language == "" {
+			continue
+		}
+		count[f.language] += len(f.text) + 1
+		if count[f.language] > count[best] {
+			best = f.language
+		}
+	}
+	return best
 }
 
 // keyTerms picks the Personal dictionary entries to send as key terms:

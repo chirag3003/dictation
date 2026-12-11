@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -9,7 +8,6 @@ import (
 	"github.com/chirag3003/dictation/internal/config"
 	"github.com/chirag3003/dictation/internal/dictation"
 	"github.com/chirag3003/dictation/internal/keystore"
-	"github.com/chirag3003/dictation/internal/models"
 	"github.com/chirag3003/dictation/internal/provider"
 	"github.com/chirag3003/dictation/internal/stt"
 	"github.com/chirag3003/dictation/internal/stt/cloud"
@@ -21,34 +19,6 @@ type speechStage struct {
 	network  cloud.Network
 	hotwords func() []stt.Hotword // the Personal dictionary, as the prompt hint
 	status   func(provider.Stage, string)
-	store    models.Store // where the VAD for Sarvam speech lives
-
-	// pull and loadVAD override the VAD download and loading, for tests.
-	pull    func(ctx context.Context, m models.Model) error
-	loadVAD func(path string) (func() stt.VAD, error)
-}
-
-// vad loads the Silero VAD that splits Sarvam speech, downloading it
-// first if it is missing.
-func (s speechStage) vad() (func() stt.VAD, error) {
-	if !s.store.Installed(models.SileroVAD) {
-		pull := s.pull
-		if pull == nil {
-			pull = func(ctx context.Context, m models.Model) error {
-				return s.store.Pull(ctx, m, func(int64, int64) {})
-			}
-		}
-		s.report("downloading the voice-activity model")
-		log.Printf("downloading %s for Sarvam speech", models.SileroVAD.ID)
-		if err := pull(context.Background(), models.SileroVAD); err != nil {
-			return nil, fmt.Errorf("downloading the voice-activity model: %w", err)
-		}
-	}
-	load := s.loadVAD
-	if load == nil {
-		load = stt.NewSileroVAD
-	}
-	return load(s.store.FilePath(models.SileroVAD))
 }
 
 // cloudEngine builds the Cloud speech engine for c's Speech stage, which
@@ -62,15 +32,6 @@ func (s speechStage) cloudEngine(c config.Config) (stt.Engine, error) {
 		}
 	}
 	opts := cloud.Options{Network: s.network}
-	if p.SpeechFormat == provider.FormatSarvam {
-		// First: choosing Sarvam speech downloads the VAD even when the
-		// rest of the stage is not usable yet; a failed download is
-		// retried on the next apply.
-		var err error
-		if opts.VAD, err = s.vad(); err != nil {
-			return nil, err
-		}
-	}
 	if s.keys == nil {
 		return nil, keystore.ErrUnavailable
 	}

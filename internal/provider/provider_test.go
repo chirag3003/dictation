@@ -188,11 +188,7 @@ func TestListModelsSarvamSpeechIsItsSpeechModel(t *testing.T) {
 	}
 }
 
-func TestSarvamSpeechURL(t *testing.T) {
-	p, _ := provider.New(provider.Sarvam, "S", "")
-	if u := p.SpeechURL(); u != "https://api.sarvam.ai/speech-to-text" {
-		t.Fatalf("Sarvam SpeechURL = %s", u)
-	}
+func TestSpeechURL(t *testing.T) {
 	q, _ := provider.New(provider.OpenAI, "O", "")
 	if u := q.SpeechURL(); u != "https://api.openai.com/v1/audio/transcriptions" {
 		t.Fatalf("OpenAI SpeechURL = %s", u)

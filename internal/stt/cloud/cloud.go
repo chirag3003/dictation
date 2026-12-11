@@ -1,9 +1,8 @@
-// Package cloud runs the Speech model on a Provider (ADR 0007). OpenAI
-// realtime transcription models stream each Dictation over a WebSocket,
-// with Live text; other OpenAI-spec models buffer the audio, with no Live
-// text, and upload it at release; on Sarvam, audio is split at pauses and
-// each piece uploaded while the user speaks. New picks the engine for the
-// Provider and model.
+// Package cloud runs the Speech model on a Provider (ADR 0007). New picks
+// the engine for the Provider and model: OpenAI realtime transcription
+// models and Sarvam stream each Dictation over a WebSocket, with Live
+// text; other OpenAI-spec models buffer the audio, with no Live text, and
+// upload it at release.
 package cloud
 
 import (
@@ -76,12 +75,9 @@ type Options struct {
 	// TimeLimit overrides the package TimeLimit, for tests. For a
 	// realtime engine it bounds the wait for the Transcript after release.
 	TimeLimit func(audio time.Duration) time.Duration
-	// VAD makes the voice-activity detector that splits Sarvam audio at
-	// pauses; required for the Sarvam format.
-	VAD func() stt.VAD
 }
 
-// New returns the Cloud speech engine for p's SpeechFormat.
+// New returns the Cloud speech engine for p's SpeechFormat and model.
 func New(p provider.Provider, key, model string, opts Options) (stt.Engine, error) {
 	if opts.HTTP == nil {
 		opts.HTTP = http.DefaultClient
@@ -96,10 +92,7 @@ func New(p provider.Provider, key, model string, opts Options) (stt.Engine, erro
 		}
 		return &openAIEngine{p: p, key: key, model: model, opts: opts}, nil
 	case provider.FormatSarvam:
-		if opts.VAD == nil {
-			return nil, fmt.Errorf("Cloud speech on %s needs the voice-activity model", p.Name)
-		}
-		return &sarvamEngine{p: p, key: key, model: model, opts: opts}, nil
+		return newSarvamRealtime(p, key, model, opts), nil
 	}
 	return nil, fmt.Errorf("Cloud speech on %s (%s format) is not supported yet", p.Name, p.SpeechFormat)
 }

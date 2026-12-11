@@ -192,7 +192,7 @@ async function models(body, v) {
   body.replaceChildren(
     el("h2", { class: "sec", textContent: "Speech model" }),
     el("div", { style: "margin-bottom:12px" }, speechStage),
-    el("p", { class: "hint", style: "margin:0 0 12px", textContent: "In the Cloud there is no live text: your words appear after you stop speaking, and your Dictionary words are sent as a hint." }),
+    el("p", { class: "hint", style: "margin:0 0 12px", textContent: "In the Cloud, Sarvam and OpenAI realtime models (gpt-live-transcribe, gpt-realtime-whisper, gpt-transcribe) show live text; other models show your words after you stop speaking. Your Dictionary words are sent as a hint." }),
     el("p", { class: "hint", style: "margin:0 0 12px" }, "Turns your voice into text, on your CPU. ",
       el("b", { textContent: "Live text" }), ": shows words while you speak. ", el("b", { textContent: "Dictionary" }), ": recognizes your Dictionary words."),
     el("div", { class: "card tbl" }, el("table", {},
