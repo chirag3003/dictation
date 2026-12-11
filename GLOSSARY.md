@@ -44,9 +44,39 @@ _Avoid_: filter, post-processing, polishing, rephrasing
 Giving a Dictation's final text a structure that fits its content, such as a list for spoken list items or paragraphs for a long message.
 _Avoid_: rich text, styling, layout
 
+**Style**:
+A named, editable set of instructions and examples that shapes Cleanup and Formatting for the Apps it applies to. A Style may allow rephrasing, but never adds content.
+_Avoid_: template, format, mode, preset
+
+**App**:
+The focused application a Dictation's text goes to; for a browser, the website in the focused window (such as LinkedIn or Gmail) can count as its own App.
+_Avoid_: tool, target, program
+
 **Insertion**:
 Placing a Dictation's final text into the focused application.
 _Avoid_: typing, pasting, injection
+
+### Models
+
+**Speech model**:
+The model that turns a Dictation's audio into its Transcript.
+_Avoid_: STT model, ASR, recognizer model
+
+**Cleanup model**:
+The language model that does the model-driven part of Cleanup and Formatting.
+_Avoid_: data model, text model, LLM
+
+**Cloud**:
+Where a Speech model or Cleanup model runs when a Provider runs it rather than the app itself; a Provider on the user's own machine still counts as Cloud. The opposite is **Local**.
+_Avoid_: online, remote, API mode
+
+**Provider**:
+A service the user has set up, with their own key, to run Cloud models.
+_Avoid_: backend, endpoint, vendor, account
+
+**Provider preset**:
+A built-in starting point for a Provider (such as OpenAI, OpenRouter or Groq) that already knows where the service is, so the user only adds a key and picks models.
+_Avoid_: template, integration, preset (alone: it reads as a Style)
 
 ### Surfaces
 
