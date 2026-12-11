@@ -62,8 +62,7 @@ function list() {
     const fixed = s.id === "default";
     const c = el("button", { class: "scard", "aria-current": String(s.id === sel), draggable: !fixed, onclick: () => { sel = s.id; draw(); } },
       fixed ? el("span", { class: "grip" }) : el("span", { class: "grip", title: "Drag to reorder" }, icon(ICONS.grip)),
-      el("span", {}, el("span", { class: "n", textContent: s.name + (s.modified ? " ·" : "") }),
-        el("small", { textContent: fixed ? "Everywhere else" : (s.matches.map(matchLabel).join(", ") || "No apps yet") })));
+      el("span", { class: "n", textContent: s.name + (s.modified ? " ·" : "") }));
     if (!fixed) {
       c.ondragstart = e => { dragFrom = i; e.dataTransfer.setData("text/plain", s.id); };
       c.ondragover = e => { if (dragFrom >= 0) { e.preventDefault(); c.classList.add("drag-over"); } };
@@ -93,8 +92,12 @@ function editor(s) {
   const tryOut = el("div", { class: "tryout", hidden: true });
 
   const chips = isDefault ? [el("span", { class: "app-chip", style: "padding-right:10px", textContent: "Everywhere no other Style matches" })] :
-    s.matches.map((m, i) => el("span", { class: "app-chip" }, matchLabel(m),
-      el("button", { "aria-label": "Remove " + matchLabel(m), onclick: () => { s.matches.splice(i, 1); save(); draw(); } }, icon(ICONS.x, 12))));
+    s.matches.map((m, i) => {
+      const t = el("input", { class: "text", value: m.title || "", placeholder: "Any window, or a website such as Gmail",
+        "aria-label": "Website or window title for " + appName(m.app), oninput: () => { m.title = t.value; save(); } });
+      return el("div", { class: "match" }, el("span", { class: "match-app", textContent: appName(m.app) }), t,
+        el("button", { class: "ghost", "aria-label": "Remove " + matchLabel(m), onclick: () => { s.matches.splice(i, 1); save(); draw(); } }, icon(ICONS.x)));
+    });
   const picker = el("select", { "aria-label": "Add an app", onchange: () => {
     if (!picker.value) return;
     s.matches.push({ app: picker.value, title: "" }); save(); draw();
@@ -104,7 +107,8 @@ function editor(s) {
     el("div", { class: "editor-head" }, name, savedEl),
     ...s.warnings.map(w => note("apr", w, "info")),
     el("span", { class: "lbl", textContent: "Used in" }),
-    el("div", { class: "apps" }, chips, isDefault ? "" : picker),
+    el("div", { class: "matches" }, chips, isDefault ? "" : picker),
+    isDefault ? "" : el("div", { class: "subhint", textContent: "For a browser, type the website (it is matched against the window title). A website match beats an app-only match." }),
     el("span", { class: "lbl", textContent: "Structure" }),
     seg(STRUCTURE, structureOf(s), v => { Object.assign(s, structureFlags(v)); hintS.textContent = STRUCT_HINT[v]; save(); }, "Structure"),
     (hintS = el("div", { class: "subhint", textContent: STRUCT_HINT[structureOf(s)] })),
@@ -112,8 +116,8 @@ function editor(s) {
     seg(WORDING, s.mayRewrite ? "rephrase" : "keep", v => { s.mayRewrite = v === "rephrase"; hintW.textContent = WORD_HINT[v]; save(); }, "Wording"),
     (hintW = el("div", { class: "subhint", textContent: WORD_HINT[s.mayRewrite ? "rephrase" : "keep"] })),
     el("button", { class: "disclose", "aria-expanded": String(customOpen), onclick: () => { customOpen = !customOpen; draw(); } },
-      "Customize", el("span", { textContent: customOpen ? "Hide" : "Instructions, examples, window titles" })),
-    customOpen ? custom(s, isDefault) : "",
+      "Customize", el("span", { textContent: customOpen ? "Hide" : "Instructions and examples" })),
+    customOpen ? custom(s) : "",
     el("span", { class: "lbl", textContent: "Try it" }),
     tryIn,
     el("div", { class: "editor-foot" },
@@ -138,21 +142,15 @@ function editor(s) {
 }
 let hintS, hintW;
 
-function custom(s, isDefault) {
+function custom(s) {
   const instr = el("textarea", { value: s.instructions, placeholder: "How text should read here, e.g. “Casual, no trailing period.”", oninput: () => { s.instructions = instr.value; save(); } });
   const examples = s.examples.map((x, i) => {
     const a = el("textarea", { value: x.spoken, placeholder: "You say", "aria-label": "You say", oninput: () => { x.spoken = a.value; save(); } });
     const b = el("textarea", { value: x.expected, placeholder: "You get", "aria-label": "You get", oninput: () => { x.expected = b.value; save(); } });
     return el("div", { class: "pair" }, a, b, el("button", { class: "ghost", "aria-label": "Remove example", onclick: () => { s.examples.splice(i, 1); save(); draw(); } }, icon(ICONS.x)));
   });
-  const titles = isDefault ? [] : s.matches.map(m => {
-    const t = el("input", { class: "text", value: m.title || "", placeholder: "Any window", "aria-label": "Window title for " + appName(m.app), oninput: () => { m.title = t.value; save(); } });
-    return el("div", { class: "pair" }, el("span", { style: "flex:0 0 160px;padding-top:9px;font-size:13px", textContent: appName(m.app) }), t);
-  });
   return el("div", {},
     el("span", { class: "lbl", textContent: "Instructions" }), instr,
     el("span", { class: "lbl", textContent: "Examples" }), examples,
-    el("button", { class: "btn sm", textContent: "Add example", onclick: () => { s.examples.push({ spoken: "", expected: "" }); save(); draw(); } }),
-    titles.length ? [el("span", { class: "lbl", textContent: "Only when the window title contains" }), titles,
-      el("div", { class: "subhint", textContent: "Use this for websites, e.g. Gmail in Firefox. A title match beats an app-only match." })] : "");
+    el("button", { class: "btn sm", textContent: "Add example", onclick: () => { s.examples.push({ spoken: "", expected: "" }); save(); draw(); } }));
 }

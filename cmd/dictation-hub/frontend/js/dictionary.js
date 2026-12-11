@@ -35,14 +35,14 @@ export async function renderDictionary(main) {
     el("div", { class: "adder" }, el("label", { class: "field" }, input),
       el("button", { class: "btn primary", textContent: "Add", onclick: add })),
     modelNote,
-    words.length ? [
+    ...(words.length ? [
       el("div", { class: "list-head" },
         el("h2", { class: "group", textContent: words.length + (words.length === 1 ? " word" : " words") }),
         el("span", { class: "hint faint", style: "font-size:12px", textContent: "Recognition strength" })),
       el("div", { class: "card" }, words.map(w => wordRow(w, main))),
       el("p", { class: "hint", style: "margin:14px 4px 0;line-height:1.5" },
         el("b", { textContent: "Normal" }), " works for most words. Raise it only if a word is still missed: the stronger it is, the more likely it appears when you didn't say it."),
-    ] : empty("Your dictionary is empty", "Add names and terms the speech model gets wrong."));
+    ] : [empty("Your dictionary is empty", "Add names and terms the speech model gets wrong.")]));
   setTimeout(() => input.focus());
 }
 

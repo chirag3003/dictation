@@ -209,3 +209,10 @@ dialog h3 { margin: 0 0 8px; font-size: 17px; }
 dialog p { margin: 0 0 20px; color: var(--muted); white-space: pre-line; }
 dialog .acts { display: flex; justify-content: flex-end; gap: 8px; }
 .btn.primary.danger-fill { background: var(--rose); color: #fff; }
+.scard { align-items: center; }
+.scard .grip { margin-top: 0; }
+.matches { display: flex; flex-direction: column; gap: 6px; }
+.match { display: flex; gap: 8px; align-items: center; }
+.match-app { flex: 0 0 140px; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.match input { flex: 1; height: 34px; padding: 0 10px; }
+.matches select { align-self: flex-start; }
