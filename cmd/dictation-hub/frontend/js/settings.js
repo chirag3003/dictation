@@ -137,7 +137,7 @@ async function writing(body, v) {
 
 function status(m, kind, cleanupOn) {
   const call = async (method, ok) => { try { await svc(method + kind, m.id); if (ok) toast(ok); } catch (e) { toast(errText(e)); } renderSettings(main); };
-  if (m.downloading) return el("span", { class: "cell-acts hint" }, el("progress", { max: m.total || 1, value: m.done }), mb(m.done) + " / " + mb(m.total));
+  if (m.downloading) return progressView(m);
   if (!m.installed) return el("span", { class: "cell-acts" }, m.error ? el("span", { class: "chip rose", title: m.error, textContent: "Download failed" }) : "",
     el("button", { class: "btn sm", textContent: m.error ? "Retry" : "Download", onclick: () => call("Download", null) }));
   const del = el("button", { class: "btn sm danger", textContent: "Delete", onclick: async () => {
@@ -146,6 +146,31 @@ function status(m, kind, cleanupOn) {
   if (m.selected) return el("span", { class: "cell-acts" }, el("span", { class: "chip acc", textContent: kind === "CleanupModel" && !cleanupOn ? "Selected" : "In use" }),
     kind === "CleanupModel" && !cleanupOn ? del : "");
   return el("span", { class: "cell-acts" }, el("button", { class: "btn sm", textContent: "Use", onclick: () => call("Use", "Now using " + m.name) }), del);
+}
+
+// progressView is a download's progress, found again by pollDownloads.
+const progressView = m => el("span", { class: "cell-acts hint", "data-download": m.id },
+  el("progress", { max: m.total || 1, value: m.done }), mb(m.done) + " / " + mb(m.total));
+
+// modelsShape changes when a model row needs more than its progress redrawn.
+const modelsShape = (ms, cms) => [...ms, ...cms]
+  .map(m => [m.id, m.downloading, m.installed, m.selected, m.error].join(":")).join(",");
+
+// pollDownloads moves the progress bars while models download, without
+// re-rendering Settings: that asks for the settings, which starts a
+// gsettings process and lists the microphones each time.
+async function pollDownloads(shape) {
+  if (page !== "models" || !main.isConnected) return;
+  let ms, cms;
+  try { [ms, cms] = await Promise.all([svc("Models"), svc("CleanupModels")]); }
+  catch { return renderSettings(main); }
+  if (page !== "models" || !main.isConnected) return;
+  if (modelsShape(ms, cms) !== shape) return renderSettings(main);
+  for (const m of [...ms, ...cms]) {
+    const old = m.downloading && main.querySelector(`[data-download="${CSS.escape(m.id)}"]`);
+    if (old) old.replaceWith(progressView(m));
+  }
+  poll = setTimeout(() => pollDownloads(shape), 700);
 }
 
 const split = name => { const i = name.indexOf(" ("); return i < 0 ? [name, ""] : [name.slice(0, i), name.slice(i + 2, -1)]; };
@@ -175,7 +200,10 @@ async function models(body, v) {
         el("td", { class: "hint", textContent: m.speed[0].toUpperCase() + m.speed.slice(1) }),
         el("td", { class: "end" }, el("span", { class: "cell-acts" }, m.overBudget ? el("span", { class: "chip rose", textContent: "Over 3 GB budget" }) : "", status(m, "CleanupModel", v.cleanupLLM)))))))),
     el("p", { class: "foot", textContent: "GPU memory figures are estimates. Staying under 3 GB leaves room for your other GPU work. On battery, the model unloads after 10 idle minutes." }));
-  if (ms.some(m => m.downloading) || cms.some(m => m.downloading)) poll = setTimeout(() => page === "models" && main.isConnected && renderSettings(main), 700);
+  if (ms.some(m => m.downloading) || cms.some(m => m.downloading)) {
+    const shape = modelsShape(ms, cms);
+    poll = setTimeout(() => pollDownloads(shape), 700);
+  }
 }
 
 // ---- History & privacy ----

@@ -1,7 +1,7 @@
 // The Hub's shell: navigation, theme, window controls and the status card.
 import { Window } from "/wails/runtime.js";
 import { svc, flushPending } from "./ui.js";
-import { renderHome } from "./home.js";
+import { renderHome, refreshHome } from "./home.js";
 import { renderDictionary } from "./dictionary.js";
 import { renderStyles } from "./styles.js";
 import { renderSettings, stopTimers } from "./settings.js";
@@ -67,5 +67,5 @@ async function refreshStatus() {
 }
 
 // Refresh history on focus without show(), which would commit a pending Undo.
-window.addEventListener("focus", () => { if (current === "home" && !document.activeElement?.matches("input")) renderHome(main, { keep: true }); });
+window.addEventListener("focus", () => { if (current === "home" && !document.activeElement?.matches("input")) refreshHome(); });
 svc("SetupStatus").then(st => show(st.done ? "home" : "setup")).catch(() => show("home"));

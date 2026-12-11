@@ -2,7 +2,7 @@
 import { svc, el, icon, ICONS, toast, deferred, empty, errText } from "./ui.js";
 import { dayLabel } from "./logic.js";
 
-let query = "", seq = 0, openId = null;
+let query = "", seq = 0, openId = null, shown = "", homeList = null;
 const hiddenIds = new Set();
 
 const STATES = {
@@ -18,6 +18,8 @@ export async function renderHome(main, opts = {}) {
   const keys = (v.hotkey || "<Super>z").match(/<[^>]+>|[^<>]+$/g).map(k => k.replace(/[<>]/g, ""))
     .map(k => el("kbd", { textContent: k.length === 1 ? k.toUpperCase() : k }));
   const list = el("div");
+  homeList = list;
+  shown = "";
   const search = el("input", { value: query, placeholder: "Search your dictations", "aria-label": "Search history",
     oninput: () => { query = search.value; clearTimeout(search.t); search.t = setTimeout(() => load(list), 150); } });
   main.replaceChildren(
@@ -32,16 +34,27 @@ export async function renderHome(main, opts = {}) {
   await load(list);
 }
 
+// refreshHome reloads the history when the window regains focus. It skips
+// the rest of Home, whose settings request starts gsettings and lists the
+// microphones.
+export function refreshHome() {
+  if (homeList?.isConnected) load(homeList);
+}
+
 async function load(list) {
   const mine = ++seq;
   let page;
   try {
     page = await svc("List", query);
   } catch (e) {
-    if (mine === seq) list.replaceChildren(empty("Couldn't load history", errText(e)));
+    if (mine === seq) { shown = ""; list.replaceChildren(empty("Couldn't load history", errText(e))); }
     return;
   }
   if (mine !== seq) return;
+  // Skip redrawing up to 500 entries when nothing they show has changed.
+  const key = JSON.stringify([query, openId, [...hiddenIds], page]);
+  if (key === shown && list.childElementCount) return;
+  shown = key;
   if (page.state !== "ok") {
     const [t, d, cmd] = STATES[page.state];
     list.replaceChildren(empty(t, d,
