@@ -128,13 +128,13 @@ func TestResultCarriesLanguageAndSkipsEnglishRulesForOthers(t *testing.T) {
 	d := dictation.Begin(&langEngine{lang: "es"}, dictation.Options{})
 	d.Feed(chunk())
 	d.Feed(chunk())
-	res := d.Stop()
+	res, _ := d.Stop()
 	if res.Language != "es" || res.Text != "word word" {
 		t.Fatalf("Language %q, Text %q", res.Language, res.Text)
 	}
 	d = dictation.Begin(&fakeEngine{}, dictation.Options{})
 	d.Feed(chunk())
-	if res := d.Stop(); res.Language != "" || res.Text != "Word." {
+	if res, _ := d.Stop(); res.Language != "" || res.Text != "Word." {
 		t.Fatalf("unknown language: %q %q", res.Language, res.Text)
 	}
 }

@@ -41,7 +41,7 @@ func (s *fakeStream) LiveText() string         { return words(s.samples / 1600) 
 func (s *fakeStream) Finish() (stt.Transcript, error) {
 	return words((s.samples + 1599) / 1600), nil
 }
-func (s *fakeStream) Close()                   { s.closed = true }
+func (s *fakeStream) Close() { s.closed = true }
 
 func words(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)) }
 
