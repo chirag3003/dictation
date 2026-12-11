@@ -27,6 +27,7 @@ import (
 	"github.com/chirag3003/dictation/internal/keystore"
 	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
+	"github.com/chirag3003/dictation/internal/netstate"
 	"github.com/chirag3003/dictation/internal/paths"
 	"github.com/chirag3003/dictation/internal/procstat"
 	"github.com/chirag3003/dictation/internal/provider"
@@ -70,7 +71,8 @@ func run() error {
 		return dictionary.Hotwords(es)
 	}
 	load := dictation.Loader(store, cfg.NumThreads, hotwords)
-	if !dictation.Ready(store, m) {
+	cloudSpeech := cfg.Effective(provider.Speech).Mode == config.Cloud
+	if !cloudSpeech && !dictation.Ready(store, m) {
 		return fmt.Errorf("model %s is not installed; run: dictation models pull %s (non-streaming models also need %s)",
 			m.ID, m.ID, models.SileroVAD.ID)
 	}
@@ -103,6 +105,17 @@ func run() error {
 		},
 	})
 	srv.SetStageConfig(paths.ConfigFile())
+	// The offline check of Cloud speech reads NetworkManager on the system
+	// bus; without one, the system counts as online.
+	sysBus, err := dbus.ConnectSystemBus()
+	if err != nil {
+		log.Printf("system bus: %v (the offline check for Cloud speech is off)", err)
+		sysBus = nil
+	} else {
+		defer sysBus.Close()
+	}
+	speech := speechStage{keys: keys, network: netstate.NetworkManager{Conn: sysBus},
+		hotwords: hotwords, status: srv.SetStageStatus}
 	// Claim the name before loading, so a second instance exits at once and
 	// clients get NotReady instead of auto-starting another one.
 	if err := srv.RequestName(); err != nil {
@@ -117,6 +130,19 @@ func run() error {
 	}
 	sttDone := make(chan loaded, 1)
 	go func() {
+		if cloudSpeech {
+			// Cloud speech: the Local model is never loaded (ADR 0007).
+			e, err := speech.cloudEngine(cfg)
+			if err == nil {
+				where := e.(stt.Remote).Where()
+				log.Printf("speech in the Cloud with %s", where)
+				speech.report("ready (" + where + ")")
+				sttDone <- loaded{e, nil}
+				return
+			}
+			log.Printf("Cloud speech unavailable, loading %s: %v", m.ID, err)
+			speech.report("error: " + err.Error())
+		}
 		t0 := time.Now()
 		e, err := load(m)
 		if err == nil {
@@ -322,7 +348,7 @@ func run() error {
 		svc.Close()
 		svc.Engine().Close()
 	}()
-	srv.SetModels(&dictation.Switcher{
+	switcher := &dictation.Switcher{
 		Service: svc, Store: store,
 		Load: func(m models.Model) (stt.Engine, error) {
 			t0 := time.Now()
@@ -334,7 +360,8 @@ func run() error {
 		},
 		Persist:  func(id string) error { return config.SetModel(paths.ConfigFile(), id) },
 		Hotwords: hotwords,
-	})
+	}
+	srv.SetModels(switcher)
 	srv.SetSounds(cfg.Sounds)
 	srv.SetLiveTextInApp(cfg.LiveTextInApp)
 	rightCtrl := &rightCtrlMode{h: svc}
@@ -363,6 +390,12 @@ func run() error {
 			log.Printf("config reloaded; device and num_threads apply after a restart")
 		} else {
 			log.Printf("config reloaded")
+		}
+		// Last, so the other settings apply even when it fails: switching
+		// back to a Local model that is not downloaded asks for it.
+		if err := speech.apply(c, switcher); err != nil {
+			log.Printf("speech stage: %v", err)
+			return err
 		}
 		return nil
 	})

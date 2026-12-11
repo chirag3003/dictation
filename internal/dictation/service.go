@@ -66,6 +66,9 @@ const DefaultTapThreshold = 350 * time.Millisecond
 const (
 	ErrMic = "mic"
 	// ErrRecognition: the speech model failed to produce a Transcript.
+	// A Cloud speech model reports its own codes instead (see stt/cloud:
+	// offline, network, rejected-key, rate-limited, timeout, too-long,
+	// provider).
 	ErrRecognition = "recognition"
 )
 
@@ -205,6 +208,15 @@ func (s *Service) setState(st State) {
 	}
 }
 
+// errorCode is err's own code (stt.CodedError), else def.
+func errorCode(err error, def string) string {
+	var ce stt.CodedError
+	if errors.As(err, &ce) {
+		return ce.ErrorCode()
+	}
+	return def
+}
+
 func (s *Service) emitError(code, msg string) {
 	if f := s.opts.Events.Error; f != nil {
 		f(code, msg)
@@ -230,6 +242,12 @@ func (s *Service) start(insert bool) error {
 	}
 	if s.active != nil {
 		return nil
+	}
+	if sc, ok := s.engine.(stt.StartChecker); ok {
+		if err := sc.CheckStart(); err != nil {
+			s.emitError(errorCode(err, ErrRecognition), err.Error())
+			return err
+		}
 	}
 	s.stopWarmTimer()
 	if !s.micOpen {
@@ -293,7 +311,7 @@ func (s *Service) finish(d *Dictation, prev, done chan struct{}) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.finishing, d)
-		s.emitError(ErrRecognition, err.Error())
+		s.emitError(errorCode(err, ErrRecognition), err.Error())
 		s.settle()
 		return
 	}

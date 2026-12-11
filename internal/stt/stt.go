@@ -55,3 +55,22 @@ type LanguageReporter interface {
 	// Language is valid after Finish.
 	Language() string
 }
+
+// StartChecker is an Engine that can refuse a Dictation before it starts,
+// such as a Cloud engine while the system is offline.
+type StartChecker interface {
+	CheckStart() error
+}
+
+// Remote is an Engine that runs in the Cloud (ADR 0007).
+type Remote interface {
+	// Where names the Provider and model, e.g. "OpenAI · whisper-1".
+	Where() string
+}
+
+// CodedError is a recognition error with a code for the Overlay, such as
+// "offline" or "rate-limited".
+type CodedError interface {
+	error
+	ErrorCode() string
+}

@@ -71,7 +71,9 @@ func (w *Switcher) Use(id string) error {
 	if !Ready(w.Store, m) {
 		return fmt.Errorf("model %s needs the VAD; run: dictation models pull %s", id, models.SileroVAD.ID)
 	}
-	if w.Service.Model() != id {
+	if w.cloud() {
+		// Speech runs in the Cloud: only remember the Local choice.
+	} else if w.Service.Model() != id {
 		if err := w.swap(m); err != nil {
 			return err
 		}
@@ -82,6 +84,49 @@ func (w *Switcher) Use(id string) error {
 		}
 	}
 	return nil
+}
+
+// cloud reports whether the Service runs Cloud speech.
+func (w *Switcher) cloud() bool {
+	_, ok := w.Service.Engine().(stt.Remote)
+	return ok
+}
+
+// UseCloud switches the Service to the Cloud speech engine e and frees the
+// engine it had, Local or Cloud (ADR 0007: no Local model is kept as a
+// fallback). On failure, e is closed. It fails with ErrBusy while a
+// Dictation is in progress.
+func (w *Switcher) UseCloud(e stt.Engine) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	old, err := w.Service.SetEngine(e)
+	if err != nil {
+		e.Close()
+		return err
+	}
+	old.Close()
+	procstat.TrimHeap()
+	return nil
+}
+
+// UseLocal switches the Service back from Cloud speech to the Local model
+// id, loading it again. A model that is not downloaded is an error asking
+// for the download, and Cloud speech stays. Nothing happens when the
+// Service already runs Local speech.
+func (w *Switcher) UseLocal(id string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.cloud() {
+		return nil
+	}
+	m, ok := models.Lookup(id)
+	if !ok || m.Kind == models.KindVAD {
+		return fmt.Errorf("unknown speech model %q", id)
+	}
+	if !Ready(w.Store, m) {
+		return fmt.Errorf("the speech model %s is not downloaded; download it on the Models page, or run: dictation models pull %s", m.Name, id)
+	}
+	return w.swap(m)
 }
 
 // Reload applies a changed Personal dictionary without a restart. An

@@ -86,6 +86,9 @@ function modifierMask(accel) {
     return mask;
 }
 
+// Error codes of Cloud speech, whose messages are shown as they are.
+const CLOUD_ERRORS = new Set(['offline', 'network', 'rejected-key', 'rate-limited', 'timeout', 'too-long', 'provider']);
+
 export default class DictationExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
@@ -334,7 +337,10 @@ export default class DictationExtension extends Extension {
             this._refreshModels();
             break;
         case 'Error':
-            this._overlay.flash(`Error: ${args[1]}`, 'error');
+            // Cloud speech failures (offline, network, rejected-key,
+            // rate-limited, timeout, too-long, provider) carry their own
+            // wording from the service.
+            this._overlay.flash(CLOUD_ERRORS.has(args[0]) ? args[1] : `Error: ${args[1]}`, 'error');
             this._indicator.showError(args[1]);
             break;
         }
