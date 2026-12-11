@@ -55,7 +55,7 @@ type Preset struct {
 // Model IDs checked against each provider's docs in December 2026.
 var presets = []Preset{
 	{ID: OpenAI, Name: "OpenAI", BaseURL: "https://api.openai.com/v1", SpeechFormat: FormatOpenAI,
-		Recommended: map[Stage]string{Speech: "gpt-4o-mini-transcribe", Cleanup: "gpt-4.1-nano"}},
+		Recommended: map[Stage]string{Speech: "gpt-live-transcribe", Cleanup: "gpt-4.1-nano"}},
 	{ID: OpenRouter, Name: "OpenRouter", BaseURL: "https://openrouter.ai/api/v1", SpeechFormat: FormatOpenAI,
 		Recommended: map[Stage]string{}},
 	{ID: Groq, Name: "Groq", BaseURL: "https://api.groq.com/openai/v1", SpeechFormat: FormatOpenAI,

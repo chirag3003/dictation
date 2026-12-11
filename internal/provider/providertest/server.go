@@ -1,6 +1,7 @@
 // Package providertest is a fake Provider over HTTP for tests. It speaks
-// the OpenAI API (model list, chat completions, audio transcriptions, and
-// OpenRouter's transcription model list) and Sarvam's speech-to-text, and
+// the OpenAI API (model list, chat completions, audio transcriptions,
+// realtime transcription, and OpenRouter's transcription model list) and
+// Sarvam's speech-to-text, REST and realtime, and
 // can be told to fail, stall, or reject audio over 30 s. It records every
 // request it receives.
 //
@@ -13,6 +14,8 @@
 //	POST …/chat/completions             OpenAI chat completions
 //	POST …/audio/transcriptions         OpenAI transcription (multipart)
 //	POST …/speech-to-text               Sarvam transcription (multipart)
+//	GET  …/realtime                     OpenAI realtime transcription (WebSocket)
+//	GET  …/speech-to-text-realtime/ws   Sarvam realtime speech-to-text (WebSocket)
 //
 // OpenAI-spec routes take the key as "Authorization: Bearer <key>"; the
 // Sarvam route takes it as "api-subscription-key" and answers 403 to a
@@ -29,6 +32,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +43,7 @@ import (
 type Request struct {
 	Method string
 	Path   string
+	Query  url.Values
 	// Key is the key sent: the bearer token, or Sarvam's
 	// api-subscription-key.
 	Key    string
@@ -49,9 +54,12 @@ type Request struct {
 	// field sent more than once keeps its values joined by "\n".
 	Form map[string]string
 	// Audio is the uploaded file; AudioDuration its length when it is a
-	// 16-bit PCM WAV (0 otherwise).
+	// 16-bit PCM WAV (0 otherwise). On realtime routes Audio is the raw
+	// 16-bit PCM streamed so far, and AudioDuration its length.
 	Audio         []byte
 	AudioDuration time.Duration
+	// Messages are the client events of a realtime session, but audio.
+	Messages []json.RawMessage
 }
 
 // Server is a running fake Provider. Configure it with its setters at any
@@ -74,6 +82,9 @@ type Server struct {
 	failMessage string
 	stall       bool
 	rejectLong  bool
+	partials    []string
+	sessCode    string
+	sessMessage string
 	requests    []Request
 	release     chan struct{}
 }
@@ -152,6 +163,10 @@ func (s *Server) set(f func()) {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	if ok, sarvam := realtimeRoute(r.URL.Path); ok && r.Method == "GET" {
+		s.serveRealtime(w, r, sarvam)
+		return
+	}
 	sarvam := strings.HasSuffix(r.URL.Path, "/speech-to-text")
 	req := record(r, sarvam)
 

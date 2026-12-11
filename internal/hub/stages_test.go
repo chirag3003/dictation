@@ -67,7 +67,7 @@ func TestStagePageSaysWhatIsSentAndRecommendsAModel(t *testing.T) {
 		t.Fatalf("providers = %+v", pg.Providers)
 	}
 	sp, _ := NewStages(f).Page("speech")
-	if !strings.Contains(sp.WhatIsSent, "audio") || sp.Providers[0].Recommended != "gpt-4o-mini-transcribe" {
+	if !strings.Contains(sp.WhatIsSent, "audio") || sp.Providers[0].Recommended != "gpt-live-transcribe" {
 		t.Fatalf("speech page = %+v", sp)
 	}
 }

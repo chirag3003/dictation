@@ -1,8 +1,9 @@
-// Package cloud runs the Speech model on a Provider (ADR 0007). A Cloud
-// Dictation buffers its audio, with no Live text, and uploads it at
-// release; on Sarvam, audio is split at pauses and each piece uploaded
-// while the user speaks. New picks the engine for the Provider's
-// SpeechFormat.
+// Package cloud runs the Speech model on a Provider (ADR 0007). OpenAI
+// realtime transcription models stream each Dictation over a WebSocket,
+// with Live text; other OpenAI-spec models buffer the audio, with no Live
+// text, and upload it at release; on Sarvam, audio is split at pauses and
+// each piece uploaded while the user speaks. New picks the engine for the
+// Provider and model.
 package cloud
 
 import (
@@ -72,7 +73,8 @@ type Options struct {
 	HTTP *http.Client
 	// Network, if set, refuses Dictations while offline.
 	Network Network
-	// TimeLimit overrides the package TimeLimit, for tests.
+	// TimeLimit overrides the package TimeLimit, for tests. For a
+	// realtime engine it bounds the wait for the Transcript after release.
 	TimeLimit func(audio time.Duration) time.Duration
 	// VAD makes the voice-activity detector that splits Sarvam audio at
 	// pauses; required for the Sarvam format.
@@ -89,6 +91,9 @@ func New(p provider.Provider, key, model string, opts Options) (stt.Engine, erro
 	}
 	switch p.SpeechFormat {
 	case provider.FormatOpenAI, "":
+		if realtime(p, model) {
+			return newOpenAIRealtime(p, key, model, opts), nil
+		}
 		return &openAIEngine{p: p, key: key, model: model, opts: opts}, nil
 	case provider.FormatSarvam:
 		if opts.VAD == nil {
@@ -299,9 +304,6 @@ func encodeWAV(samples []float32) []byte {
 	le.PutUint16(b[34:], 16)
 	copy(b[36:], "data")
 	le.PutUint32(b[40:], uint32(2*n))
-	for i, v := range samples {
-		v = max(-1, min(1, v))
-		le.PutUint16(b[wavHeader+2*i:], uint16(int16(math.Round(float64(v)*32767))))
-	}
+	copy(b[wavHeader:], pcm16(samples))
 	return b
 }

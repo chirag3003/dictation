@@ -44,24 +44,7 @@ func (e *sarvamEngine) CheckStart() error { return checkStart(e.opts) }
 // entries with the highest Recognition strength, skipping any longer than
 // MaxKeyTermLen characters.
 func (e *sarvamEngine) SetHotwords(hws []stt.Hotword) error {
-	strength := func(h stt.Hotword) float64 {
-		if h.Boost == 0 {
-			return stt.DefaultHotwordBoost
-		}
-		return h.Boost
-	}
-	hws = slices.Clone(hws)
-	slices.SortStableFunc(hws, func(a, b stt.Hotword) int { return cmp.Compare(strength(b), strength(a)) })
-	var terms []string
-	for _, h := range hws {
-		p := strings.TrimSpace(h.Phrase)
-		if p == "" || len([]rune(p)) > MaxKeyTermLen {
-			continue
-		}
-		if terms = append(terms, p); len(terms) == MaxKeyTerms {
-			break
-		}
-	}
+	terms := keyTerms(hws, MaxKeyTerms, MaxKeyTermLen, nil)
 	js := ""
 	if len(terms) > 0 {
 		b, _ := json.Marshal(terms)
@@ -222,4 +205,29 @@ func (s *sarvamStream) Close() {
 	s.cancel()
 	s.wg.Wait()
 	s.vad.Close()
+}
+
+// keyTerms picks the Personal dictionary entries to send as key terms:
+// the n with the highest Recognition strength, skipping any longer than
+// maxLen characters or that ok refuses.
+func keyTerms(hws []stt.Hotword, n, maxLen int, ok func(string) bool) []string {
+	strength := func(h stt.Hotword) float64 {
+		if h.Boost == 0 {
+			return stt.DefaultHotwordBoost
+		}
+		return h.Boost
+	}
+	hws = slices.Clone(hws)
+	slices.SortStableFunc(hws, func(a, b stt.Hotword) int { return cmp.Compare(strength(b), strength(a)) })
+	var terms []string
+	for _, h := range hws {
+		p := strings.TrimSpace(h.Phrase)
+		if p == "" || len([]rune(p)) > maxLen || (ok != nil && !ok(p)) {
+			continue
+		}
+		if terms = append(terms, p); len(terms) == n {
+			break
+		}
+	}
+	return terms
 }

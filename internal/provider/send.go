@@ -41,16 +41,16 @@ func Send(c *http.Client, req *http.Request, a Auth) ([]byte, error) {
 		return nil, fmt.Errorf("reading the Provider's answer: %w", err)
 	}
 	if resp.StatusCode/100 != 2 {
-		return nil, ErrorFrom(resp.StatusCode, redact(b, a.Key))
+		return nil, ErrorFrom(resp.StatusCode, a.Redact(b))
 	}
 	return b, nil
 }
 
-// redact replaces key, raw or as "Bearer <key>", in b.
-func redact(b []byte, key string) []byte {
-	if key == "" {
+// Redact replaces a's key, raw or as "Bearer <key>", in b.
+func (a Auth) Redact(b []byte) []byte {
+	if a.Key == "" {
 		return b
 	}
-	b = bytes.ReplaceAll(b, []byte("Bearer "+key), []byte("Bearer [key]"))
-	return bytes.ReplaceAll(b, []byte(key), []byte("[key]"))
+	b = bytes.ReplaceAll(b, []byte("Bearer "+a.Key), []byte("Bearer [key]"))
+	return bytes.ReplaceAll(b, []byte(a.Key), []byte("[key]"))
 }
