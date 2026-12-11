@@ -55,8 +55,11 @@ func TestCloudCleanupRunsNoChildAndNoKeepAwake(t *testing.T) {
 		t.Fatal("no Cloud Cleanup prepared, or not with the Cloud deadline")
 	}
 	time.Sleep(1500 * time.Millisecond) // over a keep-awake period
-	if n := len(fake.Requests()); n != 0 {
-		t.Fatalf("%d requests reached the Provider while listening", n)
+	// Only the free warm-up (GET /models) may go out before release.
+	for _, r := range fake.Requests() {
+		if r.Method != "GET" || !strings.HasSuffix(r.Path, "/models") {
+			t.Fatalf("%s %s reached the Provider while listening", r.Method, r.Path)
+		}
 	}
 	l.setListening(false)
 
@@ -66,9 +69,14 @@ func TestCloudCleanupRunsNoChildAndNoKeepAwake(t *testing.T) {
 	if out, _, used := run(ctx, "hello there world"); out != "Hello there, world." || !used {
 		t.Fatalf("text = %q, used %v", out, used)
 	}
-	reqs := fake.Requests()
-	if len(reqs) != 1 || !strings.HasSuffix(reqs[0].Path, "/chat/completions") || reqs[0].Key != "good" {
-		t.Fatalf("requests = %+v", reqs)
+	var chats int
+	for _, r := range fake.Requests() {
+		if strings.HasSuffix(r.Path, "/chat/completions") && r.Key == "good" {
+			chats++
+		}
+	}
+	if chats != 1 {
+		t.Fatalf("%d chat requests, want 1", chats)
 	}
 }
 

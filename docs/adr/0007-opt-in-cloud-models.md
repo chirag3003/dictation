@@ -25,7 +25,7 @@ Providers speak the OpenAI API: `/chat/completions` for Cleanup (the same Style 
 
 - Cloud speech shows Live text with OpenAI realtime models and Sarvam; other OpenAI-spec models show none, and their release-to-text includes the upload. The Personal dictionary is only a hint everywhere: `prompt`, OpenAI realtime `keywords` (or `prompt` for `gpt-realtime-whisper`), or Sarvam `keyterms`.
 - A Dictation with nothing loud enough to be speech is never committed or uploaded, since models make text up from silence; on a streaming session the audio still went up as it was spoken.
-- Cloud Cleanup gets a longer deadline than Local (3 s plus 60 ms for each word over 15, capped at 10 s), and the per-second GPU keep-awake from ADR 0002 is off, since each wake would be a paid request.
+- Cloud Cleanup gets a longer deadline than Local (3 s plus 60 ms for each word over 15, capped at 10 s), and the per-second GPU keep-awake from ADR 0002 is off, since each wake would be a paid request. Instead, as each Dictation starts, a free request (listing the Provider's models) opens the connection, so the Cleanup at release doesn't wait on DNS, TCP and TLS.
 - Choosing Cloud Cleanup turns on the Cleanup model and Formatting without a discrete GPU.
 - Sarvam can return languages other than English: the English Cleanup rules run only for English, and the Cleanup model is told to keep the language it was given.
 - The Overlay and history show when, and which, Provider handled a Dictation. A Dictation does not start when Cloud speech is selected and the system is offline.

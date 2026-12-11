@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -44,6 +45,7 @@ type llmCleanup struct {
 	guard  *guard.Guard
 	cloud  string // "Provider · model" while Cleanup is Cloud, else ""
 	styles []style.Style
+	cpu    bool // the child is the CPU build: no GPU clocks to keep up
 
 	cleaning  atomic.Int32  // LLM passes in flight
 	listening atomic.Bool   // a Dictation is capturing speech
@@ -73,6 +75,7 @@ func (l *llmCleanup) set(c config.Config) {
 	l.report("loading")
 	sup := llmserver.New(cfg)
 	l.sup, l.key = sup, key
+	l.cpu = strings.HasSuffix(cfg.Binary, "llama-server-cpu")
 	l.guard = &guard.Guard{Model: eval.ServerCompleter{URL: sup.Ensure}}
 	go func() { // load now so the first Dictation does not wait for it
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -214,7 +217,7 @@ func (l *llmCleanup) cloudName() string {
 // are ignored.
 func (l *llmCleanup) prepare() (dictation.LLMCleanup, dictation.Deadline) {
 	l.mu.Lock()
-	g, sup, styles, cloudName := l.guard, l.sup, l.styles, l.cloud
+	g, sup, styles, cloudName, cpu := l.guard, l.sup, l.styles, l.cloud, l.cpu
 	l.mu.Unlock()
 	if g == nil {
 		return nil, nil
@@ -240,6 +243,12 @@ func (l *llmCleanup) prepare() (dictation.LLMCleanup, dictation.Deadline) {
 			}()
 		}
 		prefix := eval.PromptFor("", st.PromptOptions())
+		if cpu {
+			// The CPU build has no clocks to keep up: warm the prefix once,
+			// rather than take cores from speech every second.
+			sup.WakeWith(prefix)
+			return
+		}
 		tick := time.NewTicker(keepAwakeEvery)
 		defer tick.Stop()
 		for {
@@ -295,6 +304,15 @@ func (l *llmCleanup) pickStyle(styles []style.Style) style.Style {
 func (l *llmCleanup) prepareCloud(g *guard.Guard, styles []style.Style, name string) dictation.LLMCleanup {
 	ch := make(chan style.Style, 1)
 	go func() { ch <- l.pickStyle(styles) }()
+	if w, ok := g.Model.(interface{ Warm(context.Context) }); ok {
+		// Open the connection while the user speaks, so release does not
+		// pay DNS, TCP and TLS. The warm-up is a free request.
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			w.Warm(ctx)
+		}()
+	}
 	return func(ctx context.Context, rules string) (string, string, bool) {
 		var st style.Style
 		select {

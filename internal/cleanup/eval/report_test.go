@@ -83,8 +83,8 @@ func TestServerCompleterPostsTheChatMessages(t *testing.T) {
 	if !slices.Equal(req.Messages, sent) {
 		t.Errorf("posted messages %+v, want %+v", req.Messages, sent)
 	}
-	if req.Temperature == nil || *req.Temperature != 0 || req.MaxTokens != 2048 {
-		t.Errorf("temperature %v, max_tokens %d; want 0 and 2048", req.Temperature, req.MaxTokens)
+	if req.Temperature == nil || *req.Temperature != 0 || req.MaxTokens != 3*1+64 {
+		t.Errorf("temperature %v, max_tokens %d; want 0 and 67 (3 per word + 64)", req.Temperature, req.MaxTokens)
 	}
 	if e := req.ChatTemplateKwargs.EnableThinking; e == nil || *e {
 		t.Errorf("enable_thinking = %v, want false", e)
