@@ -220,12 +220,14 @@ func (s *Supervisor) startLocked() *attempt {
 // load starts the child, waits for it to be healthy and warms it up,
 // without s.mu.
 func (s *Supervisor) load(a *attempt) {
+	t0 := time.Now()
 	cmd, url, exited, err := s.spawn()
 	if err == nil {
 		err = s.waitHealthy(url, exited, a.abort)
 		if err != nil {
 			_ = cmd.Process.Kill()
 		} else {
+			log.Printf("llmserver: healthy %v after spawn", time.Since(t0).Round(time.Millisecond))
 			s.warmUp(url, a.abort)
 		}
 	}

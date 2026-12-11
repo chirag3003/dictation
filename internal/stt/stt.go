@@ -1,6 +1,8 @@
 // Package stt defines the speech recognition engine interface.
 package stt
 
+import "errors"
+
 // SampleRate is the audio rate every Engine expects: 16 kHz mono float32.
 const SampleRate = 16000
 
@@ -28,3 +30,16 @@ type Stream interface {
 	// Close releases the stream.
 	Close()
 }
+
+// HotwordSetter is an Engine that can change its hotwords (the Personal
+// dictionary) without reloading its model. Dictations already started
+// keep the hotwords they began with.
+type HotwordSetter interface {
+	// SetHotwords favours hws in Dictations started from now on. It
+	// returns ErrReloadNeeded when the loaded model cannot take them.
+	SetHotwords(hws []Hotword) error
+}
+
+// ErrReloadNeeded is returned by SetHotwords when only loading the model
+// again can apply the hotwords.
+var ErrReloadNeeded = errors.New("stt: hotwords need a model reload")

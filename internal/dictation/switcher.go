@@ -27,6 +27,9 @@ type Switcher struct {
 	Load func(models.Model) (stt.Engine, error)
 	// Persist saves the selection, e.g. with config.SetModel; may be nil.
 	Persist func(id string) error
+	// Hotwords reads the Personal dictionary for Reload; nil means always
+	// reload the model.
+	Hotwords func() []stt.Hotword
 
 	mu sync.Mutex // one switch at a time
 }
@@ -81,12 +84,20 @@ func (w *Switcher) Use(id string) error {
 	return nil
 }
 
-// Reload loads the current model again and switches the Service to it, so
-// a changed Personal dictionary takes effect without a restart. It fails
-// with ErrBusy while a Dictation is in progress.
+// Reload applies a changed Personal dictionary without a restart. An
+// engine that can take new hotwords in place (stt.HotwordSetter) gets them
+// for the Dictations that start next; otherwise the current model is
+// loaded again and swapped in, which briefly holds two copies of it and
+// fails with ErrBusy while a Dictation is in progress.
 func (w *Switcher) Reload() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if hs, ok := w.Service.Engine().(stt.HotwordSetter); ok && w.Hotwords != nil {
+		err := hs.SetHotwords(w.Hotwords())
+		if !errors.Is(err, stt.ErrReloadNeeded) {
+			return err
+		}
+	}
 	id := w.Service.Model()
 	m, ok := models.Lookup(id)
 	if !ok {

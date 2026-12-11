@@ -56,7 +56,7 @@ func run() error {
 		return fmt.Errorf("unknown model %q in config", cfg.Model)
 	}
 	store := models.Store{Root: paths.ModelsDir()}
-	load := dictation.Loader(store, cfg.NumThreads, func() []stt.Hotword {
+	hotwords := func() []stt.Hotword {
 		es, err := dictionary.Load(paths.DictionaryFile())
 		if err != nil {
 			log.Printf("personal dictionary not applied: %v", err)
@@ -66,7 +66,8 @@ func run() error {
 			log.Printf("applying %d personal dictionary entries", len(es))
 		}
 		return dictionary.Hotwords(es)
-	})
+	}
+	load := dictation.Loader(store, cfg.NumThreads, hotwords)
 	if !dictation.Ready(store, m) {
 		return fmt.Errorf("model %s is not installed; run: dictation models pull %s (non-streaming models also need %s)",
 			m.ID, m.ID, models.SileroVAD.ID)
@@ -314,7 +315,8 @@ func run() error {
 			}
 			return e, err
 		},
-		Persist: func(id string) error { return config.SetModel(paths.ConfigFile(), id) },
+		Persist:  func(id string) error { return config.SetModel(paths.ConfigFile(), id) },
+		Hotwords: hotwords,
 	})
 	srv.SetSounds(cfg.Sounds)
 	srv.SetLiveTextInApp(cfg.LiveTextInApp)

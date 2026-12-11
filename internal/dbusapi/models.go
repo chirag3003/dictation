@@ -18,8 +18,8 @@ var ErrBusy = dictation.ErrBusy
 type ModelSwitcher interface {
 	Models() []dictation.ModelInfo
 	Use(id string) error
-	// Reload loads the current model again, applying the Personal
-	// dictionary.
+	// Reload applies the Personal dictionary, loading the current model
+	// again only when it must.
 	Reload() error
 }
 
@@ -96,8 +96,8 @@ func selected(w ModelSwitcher) string {
 	return ""
 }
 
-// ReloadDictionary reloads the speech model so a changed Personal
-// dictionary takes effect without a restart.
+// ReloadDictionary makes a changed Personal dictionary take effect without
+// a restart.
 func (m methods) ReloadDictionary() *dbus.Error {
 	w, derr := m.switcher()
 	if derr != nil {

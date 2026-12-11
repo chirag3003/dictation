@@ -139,3 +139,52 @@ func TestSwitcherReloadReloadsCurrentModel(t *testing.T) {
 		t.Fatalf("persisted %v", *persisted)
 	}
 }
+
+type hotwordEngine struct {
+	closingEngine
+	set [][]stt.Hotword
+	err error
+}
+
+func (e *hotwordEngine) SetHotwords(hws []stt.Hotword) error {
+	e.set = append(e.set, hws)
+	return e.err
+}
+
+func TestSwitcherReloadSetsHotwordsInPlace(t *testing.T) {
+	sw, svc, _, _ := newSwitcher(t, models.NemotronEN)
+	eng := &hotwordEngine{closingEngine: closingEngine{fakeEngine: fakeEngine{name: models.NemotronEN.ID}}}
+	if _, err := svc.SetEngine(eng); err != nil {
+		t.Fatal(err)
+	}
+	dict := []stt.Hotword{{Phrase: "Sakshi"}}
+	sw.Hotwords = func() []stt.Hotword { return dict }
+	sw.Load = func(models.Model) (stt.Engine, error) { t.Fatal("Reload loaded the model"); return nil, nil }
+
+	// Even mid-Dictation: the one in progress keeps its hotwords.
+	if err := svc.Start(false); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Cancel()
+	if err := sw.Reload(); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	if len(eng.set) != 1 || eng.set[0][0].Phrase != "Sakshi" || eng.closed || svc.Engine() != stt.Engine(eng) {
+		t.Fatalf("set=%v closed=%v", eng.set, eng.closed)
+	}
+}
+
+func TestSwitcherReloadLoadsWhenHotwordsNeedIt(t *testing.T) {
+	sw, svc, _, _ := newSwitcher(t, models.NemotronEN)
+	eng := &hotwordEngine{closingEngine: closingEngine{fakeEngine: fakeEngine{name: models.NemotronEN.ID}}, err: stt.ErrReloadNeeded}
+	if _, err := svc.SetEngine(eng); err != nil {
+		t.Fatal(err)
+	}
+	sw.Hotwords = func() []stt.Hotword { return []stt.Hotword{{Phrase: "Sakshi"}} }
+	if err := sw.Reload(); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	if !eng.closed || svc.Engine() == stt.Engine(eng) {
+		t.Fatalf("closed=%v; want the model reloaded and swapped", eng.closed)
+	}
+}

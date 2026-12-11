@@ -36,7 +36,11 @@ type segmentedEngine struct {
 }
 
 func (e *segmentedEngine) Name() string { return e.name }
-func (e *segmentedEngine) Close()       { e.rec.Close() }
+
+// SetHotwords implements HotwordSetter: non-streaming models take no
+// hotwords, so there is nothing to apply and nothing to reload.
+func (e *segmentedEngine) SetHotwords([]Hotword) error { return nil }
+func (e *segmentedEngine) Close()                      { e.rec.Close() }
 
 func (e *segmentedEngine) NewStream() Stream {
 	return &segmentedStream{rec: e.rec, vad: e.newVAD()}
