@@ -315,3 +315,61 @@ func TestCleanupIsPreparedWhenTheDictationStartsAndItsStyleRecorded(t *testing.T
 		t.Fatalf("Result = %+v", res)
 	}
 }
+
+func TestFailedRecognitionReportsAnErrorAndInsertsNothing(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	inserted := 0
+	svc := dictation.NewService(&failingEngine{}, mic, dictation.ServiceOptions{
+		Events: rec.events(),
+		Finish: func(dictation.Result) string { inserted++; return "commit" },
+	})
+	defer svc.Close()
+
+	svc.Start(true)
+	mic.speak(chunk())
+	svc.Stop()
+	svc.Close() // waits for the finishing Dictation
+
+	if inserted != 0 {
+		t.Fatal("a failed recognition was inserted")
+	}
+	select {
+	case res := <-rec.finished:
+		t.Fatalf("a failed recognition was reported as finished (history): %+v", res)
+	default:
+	}
+	rec.mu.Lock()
+	errs := append([]string(nil), rec.errors...)
+	rec.mu.Unlock()
+	if len(errs) != 1 || errs[0] != dictation.ErrRecognition {
+		t.Fatalf("error events = %v, want [%s]", errs, dictation.ErrRecognition)
+	}
+	if got := svc.State(); got != dictation.Idle {
+		t.Fatalf("state = %s, want idle", got)
+	}
+}
+
+func TestDictationWorksAfterAFailedRecognition(t *testing.T) {
+	mic, rec := &fakeMic{}, newRecorder()
+	svc := dictation.NewService(&failingEngine{}, mic, dictation.ServiceOptions{Events: rec.events()})
+	defer svc.Close()
+
+	svc.Start(true)
+	mic.speak(chunk())
+	svc.Stop()
+	deadline := time.After(2 * time.Second)
+	for svc.State() != dictation.Idle || len(rec.stateLog()) < 3 {
+		select {
+		case <-deadline:
+			t.Fatal("service did not return to idle")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	svc.SetEngine(&fakeEngine{})
+	svc.Start(true)
+	mic.speak(chunk())
+	svc.Stop()
+	if res := waitFinished(t, rec); res.Transcript != "word" {
+		t.Fatalf("next Dictation = %q, want word", res.Transcript)
+	}
+}

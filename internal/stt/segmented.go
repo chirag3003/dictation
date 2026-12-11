@@ -70,10 +70,10 @@ func (s *segmentedStream) decode() {
 
 func (s *segmentedStream) LiveText() string { return strings.Join(s.texts, " ") }
 
-func (s *segmentedStream) Finish() string {
+func (s *segmentedStream) Finish() (Transcript, error) {
 	s.vad.Flush()
 	s.decode()
-	return s.LiveText()
+	return s.LiveText(), nil
 }
 
 func (s *segmentedStream) Close() { s.vad.Close() }

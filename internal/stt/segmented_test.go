@@ -86,7 +86,7 @@ func TestSegmentedStreamFinishDecodesTheLastSegment(t *testing.T) {
 	s.Accept(speech(2))
 	s.Accept([]float32{0})
 	s.Accept(speech(5))
-	if got := s.Finish(); got != "n2 n5" {
+	if got, _ := s.Finish(); got != "n2 n5" {
 		t.Fatalf("Finish = %q, want %q", got, "n2 n5")
 	}
 	if rec.calls != 2 {
@@ -99,7 +99,7 @@ func TestSegmentedStreamSilenceGivesEmptyTranscript(t *testing.T) {
 	s := newEngine(rec, &closed).NewStream()
 	defer s.Close()
 	s.Accept(make([]float32, 100))
-	if got := s.Finish(); got != "" {
+	if got, _ := s.Finish(); got != "" {
 		t.Fatalf("Finish = %q, want empty", got)
 	}
 }
