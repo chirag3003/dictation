@@ -43,6 +43,7 @@ type HubService struct {
 	styles   *hub.Styles
 	setup    *hub.Setup
 	app      *application.App
+	win      *application.WebviewWindow
 }
 
 // Settings returns the current settings.
@@ -143,8 +144,24 @@ func (s *HubService) List(query string) (hub.Page, error) { return s.history.Lis
 // Delete removes a History entry.
 func (s *HubService) Delete(id int64) error { return s.history.Delete(id) }
 
-// Reinsert places a History entry's text in the focused app.
-func (s *HubService) Reinsert(id int64) (string, error) { return s.history.Reinsert(id) }
+// Reinsert places a History entry's text in the focused app. The window
+// was hidden to hand focus back, so on success the Hub quits rather than
+// keep WebKit (about 200 MB) resident until its next launch; on failure
+// it shows itself again with the error.
+func (s *HubService) Reinsert(id int64) (string, error) {
+	method, err := s.history.Reinsert(id)
+	if err != nil {
+		if s.win != nil {
+			s.win.Show()
+		}
+		return "", err
+	}
+	go func() {
+		time.Sleep(100 * time.Millisecond) // let the reply reach the page
+		s.app.Quit()
+	}()
+	return method, nil
+}
 
 // Copy puts a History entry's final text on the clipboard.
 func (s *HubService) Copy(id int64) error { return s.copy(s.history.Text(id)) }
@@ -214,9 +231,10 @@ func main() {
 		Width:  900,
 		Height: 640,
 	})
+	hs.win = win
 	// Re-insert: hide the Hub so focus returns to the app the user was
-	// in, give the Shell a moment to move focus, then insert. The window
-	// comes back on the next launch (single instance).
+	// in, give the Shell a moment to move focus, then insert (and quit;
+	// see Reinsert).
 	hs.history.BeforeInsert = func() {
 		win.Hide()
 		time.Sleep(300 * time.Millisecond)

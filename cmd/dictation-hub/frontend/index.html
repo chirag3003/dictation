@@ -136,20 +136,30 @@ async function run(p, ok) {
 }
 
 let seq = 0;
+let shownHistory = "";
 async function load() {
   const mine = ++seq;
   let page;
   try {
     page = await svc("List", q.value);
   } catch (err) {
-    if (mine === seq) list.replaceChildren(stateView("Couldn't load History", String(err.message || err)));
+    if (mine === seq) {
+      shownHistory = "";
+      list.replaceChildren(stateView("Couldn't load History", String(err.message || err)));
+    }
     return;
   }
   if (mine !== seq) return;
   if (page.state !== "ok") {
+    shownHistory = "";
     list.replaceChildren(stateView(...states[page.state]));
     return;
   }
+  // Focusing the window reloads; skip redrawing up to 500 entries when
+  // nothing changed.
+  const key = q.value + "\n" + JSON.stringify(page.entries);
+  if (key === shownHistory && list.childElementCount) return;
+  shownHistory = key;
   if (!page.entries.length) {
     list.replaceChildren(stateView(q.value.trim() ? "No matches" : "No Dictations yet", ""));
     return;
@@ -262,7 +272,7 @@ function modelRow(m) {
   };
   let right;
   if (m.downloading) {
-    right = el("span", {}, el("progress", { max: m.total || 1, value: m.done }), " " + mb(m.done) + " / " + mb(m.total));
+    right = progressView(m);
   } else if (!m.installed) {
     right = act("Download", () => call("DownloadModel", "Downloading " + m.name));
   } else if (m.selected) {
@@ -286,7 +296,7 @@ function cleanupModelRow(m, cleanupOn) {
   };
   let right;
   if (m.downloading) {
-    right = el("span", {}, el("progress", { max: m.total || 1, value: m.done }), " " + mb(m.done) + " / " + mb(m.total));
+    right = progressView(m);
   } else if (!m.installed) {
     right = act("Download", () => call("DownloadCleanupModel", "Downloading " + m.name));
   } else if (m.selected) {
@@ -303,7 +313,39 @@ function cleanupModelRow(m, cleanupOn) {
     m.overBudget ? el("span", { className: "badge", textContent: "over budget" }) : ""), hint, right);
 }
 
-let poll;
+// progressView is a download's progress bar, found again by pollDownloads.
+function progressView(m) {
+  const v = el("span", {}, el("progress", { max: m.total || 1, value: m.done }), " " + mb(m.done) + " / " + mb(m.total));
+  v.setAttribute("data-download", m.id);
+  return v;
+}
+
+// modelsShape changes when a model row needs more than its progress bar
+// redrawn.
+const modelsShape = (ms, cms) => [...ms, ...cms]
+  .map(m => [m.id, m.downloading, m.installed, m.selected, m.error].join(":")).join(",");
+
+let poll, settingsShape = "";
+
+// pollDownloads moves the progress bars while models download, without
+// reloading the rest of the page: Settings starts gsettings and lists the
+// microphones each time.
+async function pollDownloads() {
+  let ms, cms;
+  try {
+    [ms, cms] = await Promise.all([svc("Models"), svc("CleanupModels")]);
+  } catch (e) {
+    return loadSettings();
+  }
+  if (screen !== "settings") return;
+  if (modelsShape(ms, cms) !== settingsShape) return loadSettings();
+  for (const m of [...ms, ...cms]) {
+    const old = m.downloading && settingsEl.querySelector(`[data-download="${CSS.escape(m.id)}"]`);
+    if (old) old.replaceWith(progressView(m));
+  }
+  poll = setTimeout(pollDownloads, 500);
+}
+
 async function loadSettings() {
   clearTimeout(poll);
   let v, ms, cms;
@@ -349,7 +391,8 @@ async function loadSettings() {
       row("First-run setup", "Walk through the microphone, speech model, extension and a practice Dictation again.",
         el("button", { textContent: "Run setup", onclick: () => startSetup() }))),
   );
-  if (ms.some(m => m.downloading) || cms.some(m => m.downloading)) poll = setTimeout(loadSettings, 500);
+  settingsShape = modelsShape(ms, cms);
+  if (ms.some(m => m.downloading) || cms.some(m => m.downloading)) poll = setTimeout(pollDownloads, 500);
 }
 
 // ---- Dictionary ----
