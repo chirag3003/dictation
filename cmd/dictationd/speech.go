@@ -61,18 +61,22 @@ func (s speechStage) cloudEngine(c config.Config) (stt.Engine, error) {
 			p = x
 		}
 	}
+	opts := cloud.Options{Network: s.network}
+	if p.SpeechFormat == provider.FormatSarvam {
+		// First: choosing Sarvam speech downloads the VAD even when the
+		// rest of the stage is not usable yet; a failed download is
+		// retried on the next apply.
+		var err error
+		if opts.VAD, err = s.vad(); err != nil {
+			return nil, err
+		}
+	}
 	if s.keys == nil {
 		return nil, keystore.ErrUnavailable
 	}
 	key, err := s.keys.Read(p.ID)
 	if err != nil {
 		return nil, fmt.Errorf("no key for %s; replace it on the Providers page: %w", p.Name, err)
-	}
-	opts := cloud.Options{Network: s.network}
-	if p.SpeechFormat == provider.FormatSarvam {
-		if opts.VAD, err = s.vad(); err != nil {
-			return nil, err
-		}
 	}
 	e, err := cloud.New(p, key, st.Model, opts)
 	if err != nil {
