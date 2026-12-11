@@ -125,7 +125,8 @@ async function writing(body, v) {
       choice(!v.cleanupLLM, "Basic", "Removes filler words and fixes punctuation with rules. Instant, and needs no GPU.", pick(false)),
       choice(v.cleanupLLM, "Smart", "Also fixes grammar and applies your Styles, using an AI model on your GPU or, with your own key, in the Cloud." +
         (cm ? " " + cm.name + " uses " + gib(cm.vram) + " of GPU memory." : ""), pick(true), status)),
-    v.cleanupLLM ? el("div", { style: "margin-top:12px" }, cleanupStage) : "",
+    el("div", { style: "margin-top:12px" }, cleanupStage),
+    !v.cleanupLLM ? el("p", { class: "hint", style: "margin-top:8px", textContent: "Choosing the Cloud turns on Smart cleanup; no GPU is needed." }) : "",
     v.cleanupLLM && v.cleanupStatus === "llama-server not installed"
       ? el("p", { class: "hint", style: "margin-top:10px" }, "llama-server is missing. From the source tree, run ", el("code", { class: "mono", textContent: "make llama" }), ".") : "",
     el("h2", { class: "sec", textContent: "Live text" }),
