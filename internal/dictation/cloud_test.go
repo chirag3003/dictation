@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chirag3003/dictation/internal/dictation"
 	"github.com/chirag3003/dictation/internal/models"
@@ -22,7 +23,10 @@ type cloudEngine struct {
 	fakeEngine
 	startErr  error
 	finishErr error
+	closed    bool
 }
+
+func (e *cloudEngine) Close() { e.closed = true }
 
 func (e *cloudEngine) CheckStart() error { return e.startErr }
 func (e *cloudEngine) Where() string     { return "P · m" }
@@ -150,5 +154,71 @@ func TestLocalDictationHasNoCloudStages(t *testing.T) {
 	res := waitFinished(t, rec)
 	if res.SpeechCloud != "" || res.CleanupCloud != "" || len(got) != 1 || got[0] != "|" {
 		t.Fatalf("Result = %+v, signals %v", res, got)
+	}
+}
+
+func waitEngine(t *testing.T, svc *dictation.Service, want stt.Engine) {
+	t.Helper()
+	for i := 0; i < 200 && svc.Engine() != want; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if svc.Engine() != want {
+		t.Fatalf("engine %v, want %v", svc.Engine(), want)
+	}
+}
+
+func TestSwitchToCloudDuringADictationAppliesWhenItEnds(t *testing.T) {
+	sw, svc, first, _ := newSwitcher(t)
+	if err := svc.Start(false); err != nil {
+		t.Fatal(err)
+	}
+	stale := &cloudEngine{fakeEngine: fakeEngine{name: "cloud:p:old"}}
+	c := &cloudEngine{fakeEngine: fakeEngine{name: "cloud:p:m"}}
+	if err := sw.UseCloud(stale); !errors.Is(err, dictation.ErrSwitchPending) {
+		t.Fatalf("UseCloud while listening = %v", err)
+	}
+	if err := sw.UseCloud(c); !errors.Is(err, dictation.ErrSwitchPending) { // the latest wins
+		t.Fatalf("UseCloud while listening = %v", err)
+	}
+	if svc.Engine() != stt.Engine(first) {
+		t.Fatal("switched during the Dictation")
+	}
+	if !stale.closed {
+		t.Fatal("replaced pending engine not freed")
+	}
+	svc.Stop()
+	waitEngine(t, svc, c)
+}
+
+func TestSwitchToLocalDuringADictationAppliesWhenItEnds(t *testing.T) {
+	m := moonshine(t)
+	sw, svc, _, _ := newSwitcher(t, m, models.SileroVAD)
+	c := &cloudEngine{fakeEngine: fakeEngine{name: "cloud:p:m"}}
+	sw.UseCloud(c)
+	svc.Start(false)
+	if err := sw.UseLocal(m.ID); !errors.Is(err, dictation.ErrSwitchPending) {
+		t.Fatalf("UseLocal while listening = %v", err)
+	}
+	svc.Stop()
+	for i := 0; i < 200 && svc.Model() != m.ID; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if svc.Model() != m.ID {
+		t.Fatalf("Model = %s", svc.Model())
+	}
+}
+
+func TestUseLocalCancelsAPendingCloudSwitch(t *testing.T) {
+	sw, svc, first, _ := newSwitcher(t)
+	svc.Start(false)
+	c := &cloudEngine{fakeEngine: fakeEngine{name: "cloud:p:m"}}
+	sw.UseCloud(c)
+	if err := sw.UseLocal(models.NemotronEN.ID); err != nil {
+		t.Fatal(err)
+	}
+	svc.Stop()
+	time.Sleep(50 * time.Millisecond)
+	if svc.Engine() != stt.Engine(first) || !c.closed {
+		t.Fatalf("engine %v, pending Cloud freed %v", svc.Engine(), c.closed)
 	}
 }

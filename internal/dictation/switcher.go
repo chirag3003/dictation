@@ -3,6 +3,7 @@ package dictation
 import (
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 
 	"github.com/chirag3003/dictation/internal/models"
@@ -32,6 +33,50 @@ type Switcher struct {
 	Hotwords func() []stt.Hotword
 
 	mu sync.Mutex // one switch at a time
+	// pending is the Cloud engine or Local model id to switch to once the
+	// current Dictation ends; nil for none.
+	pending *pendingSwitch
+}
+
+type pendingSwitch struct {
+	cloud stt.Engine // else local
+	local string
+}
+
+// ErrSwitchPending is returned by UseCloud and UseLocal during a
+// Dictation: the switch applies when it ends, from the next Dictation.
+var ErrSwitchPending = errors.New("a Dictation is in progress; the switch applies from the next one")
+
+// setPending replaces the pending switch with p (nil for none), closing a
+// replaced Cloud engine, and has it applied once the Service is idle.
+// Called with w.mu held.
+func (w *Switcher) setPending(p *pendingSwitch) {
+	if w.pending != nil && w.pending.cloud != nil && (p == nil || w.pending.cloud != p.cloud) {
+		w.pending.cloud.Close()
+	}
+	w.pending = p
+	if p != nil {
+		w.Service.OnIdle(w.applyPending)
+	}
+}
+
+func (w *Switcher) applyPending() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := w.pending
+	if p == nil {
+		return
+	}
+	w.pending = nil
+	var err error
+	if p.cloud != nil {
+		err = w.useCloud(p.cloud)
+	} else {
+		err = w.useLocal(p.local)
+	}
+	if err != nil && !errors.Is(err, ErrSwitchPending) {
+		log.Printf("pending speech switch: %v", err)
+	}
 }
 
 // Ready reports whether m and everything it needs are installed.
@@ -94,12 +139,21 @@ func (w *Switcher) cloud() bool {
 
 // UseCloud switches the Service to the Cloud speech engine e and frees the
 // engine it had, Local or Cloud (ADR 0007: no Local model is kept as a
-// fallback). On failure, e is closed. It fails with ErrBusy while a
-// Dictation is in progress.
+// fallback). During a Dictation it returns ErrSwitchPending and switches
+// once the Dictation ends. On failure, e is closed.
 func (w *Switcher) UseCloud(e stt.Engine) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.setPending(nil)
+	return w.useCloud(e)
+}
+
+func (w *Switcher) useCloud(e stt.Engine) error {
 	old, err := w.Service.SetEngine(e)
+	if errors.Is(err, ErrBusy) {
+		w.setPending(&pendingSwitch{cloud: e})
+		return ErrSwitchPending
+	}
 	if err != nil {
 		e.Close()
 		return err
@@ -112,10 +166,16 @@ func (w *Switcher) UseCloud(e stt.Engine) error {
 // UseLocal switches the Service back from Cloud speech to the Local model
 // id, loading it again. A model that is not downloaded is an error asking
 // for the download, and Cloud speech stays. Nothing happens when the
-// Service already runs Local speech.
+// Service already runs Local speech. During a Dictation it returns
+// ErrSwitchPending and switches once the Dictation ends.
 func (w *Switcher) UseLocal(id string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.setPending(nil)
+	return w.useLocal(id)
+}
+
+func (w *Switcher) useLocal(id string) error {
 	if !w.cloud() {
 		return nil
 	}
@@ -126,7 +186,12 @@ func (w *Switcher) UseLocal(id string) error {
 	if !Ready(w.Store, m) {
 		return fmt.Errorf("the speech model %s is not downloaded; download it on the Models page, or run: dictation models pull %s", m.Name, id)
 	}
-	return w.swap(m)
+	err := w.swap(m)
+	if errors.Is(err, ErrBusy) {
+		w.setPending(&pendingSwitch{local: id})
+		return ErrSwitchPending
+	}
+	return err
 }
 
 // Reload applies a changed Personal dictionary without a restart. An

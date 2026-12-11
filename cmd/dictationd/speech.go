@@ -88,15 +88,20 @@ func (s speechStage) cloudEngine(c config.Config) (stt.Engine, error) {
 // freeing the Local one, or back to the Local model.
 func (s speechStage) apply(c config.Config, sw *dictation.Switcher) error {
 	if c.Effective(provider.Speech).Mode != config.Cloud {
-		if _, ok := sw.Service.Engine().(stt.Remote); !ok {
-			s.report("")
+		_, wasCloud := sw.Service.Engine().(stt.Remote)
+		err := sw.UseLocal(c.Model) // also drops a pending switch to the Cloud
+		if errors.Is(err, dictation.ErrSwitchPending) {
+			log.Printf("speech back on this computer with %s from the next Dictation", c.Model)
+			s.report("switching to " + c.Model + " after the current Dictation")
 			return nil
 		}
-		if err := sw.UseLocal(c.Model); err != nil {
+		if err != nil {
 			s.report("error: " + err.Error())
 			return err
 		}
-		log.Printf("speech back on this computer with %s", c.Model)
+		if wasCloud {
+			log.Printf("speech back on this computer with %s", c.Model)
+		}
 		s.report("")
 		return nil
 	}
@@ -114,14 +119,16 @@ func (s speechStage) apply(c config.Config, sw *dictation.Switcher) error {
 		s.report("ready (" + cur.(stt.Remote).Where() + ")")
 		return nil
 	}
+	where := e.(stt.Remote).Where()
 	if err := sw.UseCloud(e); err != nil {
-		if errors.Is(err, dictation.ErrBusy) {
-			err = errors.New("a Dictation is in progress; Cloud speech starts from the next one after a config reload")
+		if errors.Is(err, dictation.ErrSwitchPending) {
+			log.Printf("speech in the Cloud with %s from the next Dictation", where)
+			s.report("ready from the next Dictation (" + where + ")")
+			return nil
 		}
 		s.report("error: " + err.Error())
 		return err
 	}
-	where := e.(stt.Remote).Where()
 	log.Printf("speech in the Cloud with %s; Local speech model freed", where)
 	s.report("ready (" + where + ")")
 	return nil

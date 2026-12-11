@@ -110,6 +110,7 @@ type Service struct {
 	latencies []time.Duration
 	closed    bool
 	paused    bool
+	onIdle    func()         // run once the Service is next idle
 	wg        sync.WaitGroup // finishing goroutines
 
 	// The Dictation the current hotkey press started, and when, or nil if
@@ -166,6 +167,20 @@ func (s *Service) SetEngine(e stt.Engine) (stt.Engine, error) {
 	old := s.engine
 	s.engine = e
 	return old, nil
+}
+
+// OnIdle runs f, in its own goroutine, once no Dictation is in progress
+// or finishing: at once if none is, else when the last one ends. A later
+// call replaces an f that has not run yet.
+func (s *Service) OnIdle(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == nil && len(s.finishing) == 0 {
+		s.onIdle = nil
+		go f()
+		return
+	}
+	s.onIdle = f
 }
 
 // Settings are the Service options that can change while it runs.
@@ -416,6 +431,10 @@ func (s *Service) settle() {
 		s.setState(Paused)
 	} else {
 		s.setState(Idle)
+	}
+	if f := s.onIdle; f != nil {
+		s.onIdle = nil
+		go f()
 	}
 	if s.micOpen && s.warm == nil && !s.closed {
 		gen := s.warmGen
