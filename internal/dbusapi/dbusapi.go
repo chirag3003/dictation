@@ -15,6 +15,7 @@ import (
 	"github.com/godbus/dbus/v5/introspect"
 
 	"github.com/chirag3003/dictation/internal/dictation"
+	"github.com/chirag3003/dictation/internal/provider"
 )
 
 const (
@@ -57,8 +58,9 @@ type Server struct {
 	cleanupStatus string
 	models        ModelSwitcher // nil until set
 
-	reloadConfig func() error // nil until set
-	tryStyle     StyleTrier   // nil until set
+	reloadConfig func() error       // nil until set
+	tryStyle     StyleTrier         // nil until set
+	providers    *provider.Registry // nil until set
 }
 
 // NewServer exports the interface on conn. Until Serve is called, method
@@ -155,6 +157,7 @@ var signals = []introspect.Signal{
 	{Name: "ModelChanged", Args: []introspect.Arg{{Name: "id", Type: "s"}}},
 	{Name: "ConfigChanged"},
 	{Name: "StyleChosen", Args: []introspect.Arg{{Name: "name", Type: "s"}}},
+	{Name: "ProvidersChanged"},
 }
 
 // methods holds only the exported D-Bus methods, so Server's own methods

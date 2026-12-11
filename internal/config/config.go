@@ -17,6 +17,7 @@ import (
 
 	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
+	"github.com/chirag3003/dictation/internal/provider"
 )
 
 // DiscreteGPU reports whether a usable discrete GPU is present; it decides
@@ -81,6 +82,10 @@ type Config struct {
 	CleanupIdleACMinutes int `toml:"cleanup_idle_ac_minutes"`
 	// CleanupIdleBatteryMinutes is the same on battery; 0 keeps it loaded.
 	CleanupIdleBatteryMinutes int `toml:"cleanup_idle_battery_minutes"`
+	// Providers are the Providers the user set up in the Hub, without
+	// their keys, which live only in the keyring (ADR 0007). Written by
+	// SetProviders, never by Set.
+	Providers []provider.Provider `toml:"providers"`
 }
 
 // IdlePolicy is the Cleanup LLM's residency policy (ADR 0002).
@@ -221,6 +226,11 @@ func Set(path, key, value string) error {
 		lines = append(lines[:insertAt], append([]string{line}, lines[insertAt:]...)...)
 	}
 	out := strings.Join(lines, "\n") + "\n"
+	return write(path, out)
+}
+
+// write checks that out still parses, then replaces the file at path.
+func write(path, out string) error {
 	if _, err := toml.Decode(out, &Config{}); err != nil {
 		return fmt.Errorf("updating %s: %w", path, err)
 	}

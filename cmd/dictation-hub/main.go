@@ -42,6 +42,7 @@ type HubService struct {
 	dict     *hub.Dictionary
 	styles   *hub.Styles
 	setup    *hub.Setup
+	provs    *hub.Providers
 	app      *application.App
 	win      *application.WebviewWindow
 }
@@ -139,6 +140,30 @@ func (s *HubService) TryStyle(st style.Style, transcript string) (hub.TryResult,
 	return s.styles.Try(st, transcript)
 }
 
+// ProvidersPage lists the Provider presets and the Providers set up.
+func (s *HubService) ProvidersPage() (hub.ProvidersPage, error) { return s.provs.Page() }
+
+// AddProvider sets up a Provider and saves its key in the keyring.
+func (s *HubService) AddProvider(preset, name, baseURL, key string) (hub.KeyResult, error) {
+	return s.provs.Add(preset, name, baseURL, key)
+}
+
+// ReplaceProviderKey saves a new key for a Provider.
+func (s *HubService) ReplaceProviderKey(id, key string) (hub.KeyResult, error) {
+	return s.provs.ReplaceKey(id, key)
+}
+
+// TestProvider checks a Provider's key.
+func (s *HubService) TestProvider(id string) (hub.KeyResult, error) { return s.provs.Test(id) }
+
+// RemoveProvider deletes a Provider and its key.
+func (s *HubService) RemoveProvider(id string) error { return s.provs.Remove(id) }
+
+// ProviderModels lists a Provider's models for a stage.
+func (s *HubService) ProviderModels(id, stage string) ([]string, error) {
+	return s.provs.Models(id, stage)
+}
+
 // InstalledApps lists the desktop apps, for the Style match picker.
 func (s *HubService) InstalledApps() []hub.InstalledApp { return hub.InstalledApps() }
 
@@ -187,12 +212,13 @@ func main() {
 	var dictSvc hub.DictionaryService
 	var styleSvc hub.StyleService
 	var ins hub.Inserter
+	var provSvc hub.ProviderService
 	var ext hub.Extensions
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
 		c := dbusapi.NewClient(conn)
-		svc, cfgSvc, dictSvc, styleSvc, ins = c, c, c, c, dbusapi.NewShell(conn)
+		svc, cfgSvc, dictSvc, styleSvc, provSvc, ins = c, c, c, c, c, dbusapi.NewShell(conn)
 		ext = hub.ShellExtensions{Conn: conn}
 	}
 	web, err := fs.Sub(assets, "frontend")
@@ -208,6 +234,7 @@ func main() {
 		settings: hub.NewSettings(paths.ConfigFile(), cfgSvc, models.Store{Root: paths.ModelsDir()},
 			hotkey, audio.CaptureDevices),
 		dict:   hub.NewDictionary(paths.DictionaryFile(), dictSvc),
+		provs:  hub.NewProviders(provSvc),
 		styles: hub.NewStyles(paths.StylesFile(), paths.ConfigFile(), styleSvc),
 		setup: hub.NewSetup(paths.SetupDoneFile(), ext, extUUID,
 			func() bool { return extensionSchemas() != "" },

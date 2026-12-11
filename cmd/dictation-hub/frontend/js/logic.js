@@ -48,3 +48,25 @@ export function dayLabel(d, now = new Date()) {
   if (diff === 1) return "Yesterday";
   return d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 }
+
+// A new Provider's suggested name: its preset's, numbered when another
+// Provider has it; Custom gets none, so the user names it.
+export function defaultProviderName(preset, providers) {
+  if (preset.id === "custom") return "";
+  const taken = new Set(providers.map(p => p.name));
+  if (!taken.has(preset.name)) return preset.name;
+  let n = 2;
+  while (taken.has(preset.name + " " + n)) n++;
+  return preset.name + " " + n;
+}
+
+// What is missing from the add-Provider form, or null when it is complete.
+export function providerFormError(preset, { name = "", key = "", url = "" }) {
+  if (!name.trim()) return "Give the Provider a name.";
+  if (preset.needsUrl) {
+    if (!url.trim()) return "Enter the base URL, such as http://localhost:11434/v1.";
+    if (!/^https?:\/\/[^/\s]+/.test(url.trim())) return "The base URL must start with http:// or https://.";
+  }
+  if (!key.trim()) return "Paste the Provider's key.";
+  return null;
+}
