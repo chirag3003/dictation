@@ -24,7 +24,7 @@ import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import { webkit, type BrowserContext, type Page } from "playwright";
 import { build } from "vite";
-import { DIFF, SURFACE, VIEWPORT, type Theme } from "./constants.ts";
+import { DIFF, FIXED_NOW, SURFACE, VIEWPORT, type Theme } from "./constants.ts";
 import { scenarios, scenarioId, type ParityScenario } from "./scenarios.ts";
 import { screen, type HubName, type Screen } from "./screens.ts";
 import { startServer, type Server } from "./serve.ts";
@@ -32,6 +32,20 @@ import { startServer, type Server } from "./serve.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 const artifacts = join(here, ".artifacts");
 const legacyRoot = join(here, "..", "..", "..", "packages", "engine", "cmd", "dictation-hub", "frontend");
+
+/** Freezes a page's clock at `fixed`, before any of its scripts run, so
+ *  both Hubs see the same "now" (see FIXED_NOW). */
+function freezeClock(fixed: number) {
+  const RealDate = Date;
+  const Frozen = function (...args: unknown[]): Date {
+    return args.length ? new RealDate(...(args as [number])) : new RealDate(fixed);
+  } as unknown as DateConstructor;
+  Frozen.now = () => fixed;
+  Frozen.parse = RealDate.parse;
+  Frozen.UTC = RealDate.UTC;
+  (Frozen as unknown as { prototype: unknown }).prototype = RealDate.prototype;
+  (globalThis as { Date: DateConstructor }).Date = Frozen;
+}
 
 interface Result {
   scenario: ParityScenario;
@@ -159,6 +173,7 @@ async function main() {
             reducedMotion: "reduce",
           });
           await context.addInitScript((theme: string) => localStorage.setItem("theme", theme), scenario.theme);
+          await context.addInitScript(freezeClock, FIXED_NOW);
           const page = await open(context, server.origin, hub, scenario);
           await scr.prepare[hub](page);
           shots[hub] = await capture(page, hub, scr, scenario.theme);

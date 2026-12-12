@@ -6,6 +6,10 @@ use tauri_plugin_log::{Target, TargetKind};
 
 use bridge::Bridge;
 
+/// How long the Hub waits after hiding itself before it re-inserts, so
+/// the window the user was in has focus back (Insert again, parent spec).
+const INSERT_AGAIN_DELAY: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// The one allow-listed command in front of the Go sidecar (ADR 0008).
 /// Unknown methods are refused in Rust, before anything reaches the
 /// sidecar; results and errors come back as they always do over Tauri.
@@ -13,6 +17,7 @@ use bridge::Bridge;
 async fn hub_call(
     method: String,
     params: Option<serde_json::Value>,
+    app: tauri::AppHandle,
     state: tauri::State<'_, Bridge>,
 ) -> Result<serde_json::Value, bridge::CallError> {
     if !bridge::is_allowed(&method) {
@@ -20,7 +25,40 @@ async fn hub_call(
             "the Hub cannot call {method}"
         )));
     }
+    if method == "history.reinsert" {
+        return insert_again(&app, &state, params).await;
+    }
     state.call(&method, params).await
+}
+
+/// Insert again: hide the Hub so the app the user was in gets focus back,
+/// wait a moment, re-insert through the sidecar, and quit the Hub on
+/// success, so no WebKit stays resident (parent spec). On failure the Hub
+/// shows itself again and the frontend toasts the error.
+async fn insert_again(
+    app: &tauri::AppHandle,
+    state: &tauri::State<'_, Bridge>,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, bridge::CallError> {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    std::thread::sleep(INSERT_AGAIN_DELAY);
+    match state.call("history.reinsert", params).await {
+        Ok(result) => {
+            log::info!("re-inserted; quitting the Hub");
+            app.exit(0);
+            Ok(result)
+        }
+        Err(e) => {
+            log::warn!("re-insert failed: {e}");
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            Err(e)
+        }
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -43,6 +81,10 @@ pub fn run() {
         // The shell plugin starts the sidecar and nothing else: its
         // capability allows only that binary.
         .plugin(tauri_plugin_shell::init())
+        // The clipboard plugin is what Copy, Copy Transcript and other
+        // text copies write with: it outlives the Hub window, so a copy
+        // survives the Hub quitting.
+        .plugin(tauri_plugin_clipboard_manager::init())
         // The close-requested hook lives in the frontend (src/app/window.ts), which
         // flushes pending work and then destroys the window.
         // A second launch brings the open window forward instead of opening another.

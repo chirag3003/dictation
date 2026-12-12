@@ -196,6 +196,9 @@ export const InstalledApp = z.object({
   wmClass: z.string().default(""),
 });
 export type InstalledApp = z.infer<typeof InstalledApp>;
+/** Which Dictation: the params of Copy, CopyTranscript, Delete and Reinsert. */
+export const HistoryId = z.object({ id: z.number().int() });
+export type HistoryId = z.infer<typeof HistoryId>;
 
 // ---- methods ---------------------------------------------------------------
 
@@ -232,6 +235,15 @@ export const contract = {
     TryResult,
   ),
   "styles.installedApps": method(z.void(), z.array(InstalledApp)),
+  /** The entry's final text. The clipboard write is the caller's (the Tauri clipboard plugin). */
+  "history.copy": method(HistoryId, z.string()),
+  /** The entry's raw Transcript, likewise returned for the clipboard. */
+  "history.copyTranscript": method(HistoryId, z.string()),
+  /** Removes an entry. Answers null; there is nothing to say. */
+  "history.delete": method(HistoryId, z.null()),
+  /** Re-inserts the text into the app the user was in before. Answers the
+   *  Insertion method; the Hub quits itself on success (see the spec). */
+  "history.reinsert": method(HistoryId, z.string()),
 } as const;
 
 export type Contract = typeof contract;

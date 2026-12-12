@@ -19,14 +19,10 @@ const clickCopy = async (page: Page) => {
   await page.getByText(TOAST_TEXT, { exact: true }).waitFor();
 };
 
-/**
- * The new Hub's screens don't trigger a toast yet (Home lands in its own
- * ticket), so the harness opens one through the driver its host page
- * installs. Same message the current Hub shows.
- */
-const showToast = async (page: Page) => {
-  await page.evaluate((text) => window.__parity?.toast(text), TOAST_TEXT);
-  await page.getByText(TOAST_TEXT, { exact: true }).waitFor();
+/** Search for something that isn't there: the empty-search state. */
+const searchNothing = async (page: Page) => {
+  await page.getByRole("textbox", { name: "Search history" }).fill("zzz");
+  await page.getByText("Nothing matches").waitFor();
 };
 
 /** Settings › Models › Delete opens the model-delete confirmation. */
@@ -113,7 +109,8 @@ export const screens = {
     capture: { legacy: { target: ".titlebar" }, next: { target: "div[data-tauri-drag-region]" } },
   },
   toast: {
-    prepare: { legacy: clickCopy, next: showToast },
+    // Home's Copy button shows the toast in both Hubs, by itself now.
+    prepare: { legacy: clickCopy, next: clickCopy },
     capture: {
       legacy: { target: "#toast", isolate: true },
       next: { target: "[role='status']", isolate: true },
@@ -155,6 +152,15 @@ export const screens = {
   "styles-empty": {
     prepare: { legacy: stylesEmpty, next: stylesEmpty },
     capture: { legacy: {}, next: {} },
+  },
+  // Home: the Dictation history, and the states that explain an empty one.
+  home: {
+    prepare: { legacy: nothing, next: nothing },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
+  },
+  "home-empty-search": {
+    prepare: { legacy: searchNothing, next: searchNothing },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
   },
 } satisfies Record<string, Screen>;
 

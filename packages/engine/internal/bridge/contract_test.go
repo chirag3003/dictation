@@ -87,6 +87,14 @@ type fixedHistory struct{ page hub.Page }
 
 func (f fixedHistory) List(string) (hub.Page, error) { return f.page, nil }
 
+func (f fixedHistory) Delete(int64) error { return nil }
+
+func (f fixedHistory) Text(int64) (string, error) { return f.page.Entries[0].Text, nil }
+
+func (f fixedHistory) Transcript(int64) (string, error) { return f.page.Entries[0].Transcript, nil }
+
+func (f fixedHistory) Reinsert(int64) (string, error) { return f.page.Entries[0].InsertionMethod, nil }
+
 type fixedSettings struct{ summary hub.Summary }
 
 func (f fixedSettings) Summary() (hub.Summary, error) { return f.summary, nil }

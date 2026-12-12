@@ -1,8 +1,10 @@
 {"jsonrpc":"2.0","id":3,"method":"dictionary.list","params":null}
-{"jsonrpc":"2.0","id":5,"method":"history.list","params":{"query":""}}
-{"jsonrpc":"2.0","id":6,"method":"models.list","params":null}
-{"jsonrpc":"2.0","id":7,"method":"platform.info","params":null}
-{"jsonrpc":"2.0","id":8,"method":"settings.summary","params":null}
-{"jsonrpc":"2.0","id":9,"method":"setup.status","params":null}
-{"jsonrpc":"2.0","id":12,"method":"styles.installedApps","params":null}
-{"jsonrpc":"2.0","id":13,"method":"styles.list","params":null}
+{"jsonrpc":"2.0","id":5,"method":"history.copy","params":{"id":1}}
+{"jsonrpc":"2.0","id":6,"method":"history.copyTranscript","params":{"id":1}}
+{"jsonrpc":"2.0","id":8,"method":"history.list","params":{"query":""}}
+{"jsonrpc":"2.0","id":10,"method":"models.list","params":null}
+{"jsonrpc":"2.0","id":11,"method":"platform.info","params":null}
+{"jsonrpc":"2.0","id":12,"method":"settings.summary","params":null}
+{"jsonrpc":"2.0","id":13,"method":"setup.status","params":null}
+{"jsonrpc":"2.0","id":16,"method":"styles.installedApps","params":null}
+{"jsonrpc":"2.0","id":17,"method":"styles.list","params":null}

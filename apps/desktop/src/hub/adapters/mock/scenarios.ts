@@ -13,6 +13,8 @@ export interface Scenario {
   /** The Personal dictionary's state on the Dictionary screen: no entries,
    *  or a file the engine can't read. Omitted is the normal fixture. */
   dictionary?: "empty" | "error";
+  /** History is turned off in Settings › History & privacy. */
+  historyOff?: boolean;
 }
 
 export const ALL_CAPABILITIES: Capabilities = {
@@ -60,6 +62,13 @@ export const SCENARIOS = {
   // The Styles screen's empty state: no Styles at all. The engine always
   // ships a Default, so only the mock can be in this state.
   "styles-empty": { ...ready, label: "No Styles" },
+  "history-off": { ...ready, label: "History off", historyOff: true },
+  "service-down-caps-off": {
+    ...ready,
+    label: "Service down, capabilities off",
+    connection: "service-down",
+    capabilities: NO_CAPABILITIES,
+  },
 } as const satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

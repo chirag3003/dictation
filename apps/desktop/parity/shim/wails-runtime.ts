@@ -69,6 +69,8 @@ const handlers: Record<string, Handler> = {
   ResetStyle: (id) => api.styles.reset({ id: String(id ?? "") }),
   TryStyle: (style, text) => api.styles.try({ style: style as StyleShape, text: String(text ?? "") }),
   InstalledApps: () => api.styles.installedApps(),
+  Delete: (id) => api.history.delete({ id: Number(id) }),
+  Reinsert: (id) => api.history.reinsert({ id: Number(id) }),
 
   // -- stubs -----------------------------------------------------------------
   Settings: () => SETTINGS_STUB,
@@ -81,8 +83,6 @@ const handlers: Record<string, Handler> = {
   DownloadCleanupModel: () => ({}),
   DeleteCleanupModel: () => ({}),
   UseCleanupModel: () => ({}),
-  Delete: () => ({}),
-  Reinsert: () => ({}),
   SetupPlan: () => ({ speechCloud: false, cleanupCloud: false, speechDownload: true }),
   FinishSetup: () => ({}),
   EnableExtension: () => ({ state: "enabled", message: "" }),

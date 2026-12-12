@@ -25,6 +25,13 @@ export const SURFACE: Record<Theme, string> = {
 /** The toast the current Hub shows when a Dictation's text is copied. */
 export const TOAST_TEXT = "Copied";
 
+/**
+ * The clock both Hubs are frozen at. The history fixture holds times
+ * relative to "now", and Home greets by the hour, so the two pages must
+ * see one clock or their screenshots drift apart minute by minute.
+ */
+export const FIXED_NOW = new Date(2026, 11, 11, 15, 0).getTime();
+
 /** The Speech model the mock fixtures describe (see the history fixture). */
 export const MODEL_NAME = "Parakeet TDT 0.6B";
 

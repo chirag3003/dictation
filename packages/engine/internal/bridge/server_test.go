@@ -18,13 +18,21 @@ import (
 
 // fakeHub is the Go Hub logic with canned answers.
 type fakeHub struct {
-	summary hub.Summary
-	page    hub.Page
-	err     error
+	summary    hub.Summary
+	page       hub.Page
+	text       string
+	transcript string
+	err        error
 }
 
 func (f fakeHub) Summary() (hub.Summary, error) { return f.summary, f.err }
 func (f fakeHub) List(string) (hub.Page, error) { return f.page, f.err }
+func (f fakeHub) Delete(int64) error            { return f.err }
+func (f fakeHub) Text(int64) (string, error)    { return f.text, f.err }
+func (f fakeHub) Transcript(int64) (string, error) {
+	return f.transcript, f.err
+}
+func (f fakeHub) Reinsert(int64) (string, error) { return "paste", f.err }
 func (f fakeHub) Status() hub.SetupStatus {
 	return hub.SetupStatus{Done: true, Extension: hub.ExtStatus{State: "enabled"}}
 }
@@ -96,6 +104,33 @@ func TestServePassesParams(t *testing.T) {
 	}
 }
 
+// TestServeHistoryEntryMethods calls the per-entry Home methods through
+// the protocol: Copy and CopyTranscript return their text, Delete answers
+// null and Reinsert returns the Insertion method.
+func TestServeHistoryEntryMethods(t *testing.T) {
+	f := fakeHub{text: "Ship it Friday.", transcript: "um ship it friday"}
+	s := testServer(Hub{History: f})
+	for _, tc := range []struct{ method, want string }{
+		{"history.copy", `"Ship it Friday."`},
+		{"history.copyTranscript", `"um ship it friday"`},
+		{"history.delete", `null`},
+		{"history.reinsert", `"paste"`},
+	} {
+		req := `{"jsonrpc":"2.0","id":1,"method":"` + tc.method + `","params":{"id":7}}` + "\n"
+		resp := one(t, s, req)
+		if resp.Error != nil {
+			t.Fatalf("%s: unexpected error %+v", tc.method, resp.Error)
+		}
+		if string(resp.Result) != tc.want {
+			t.Errorf("%s result = %s, want %s", tc.method, resp.Result, tc.want)
+		}
+	}
+	// Every entry method takes an integer id, nothing else.
+	if resp := one(t, s, `{"jsonrpc":"2.0","id":1,"method":"history.copy","params":{"query":"x"}}`+"\n"); resp.Error == nil || resp.Error.Code != CodeParams {
+		t.Errorf("history.copy without id: error = %+v, want code %d", resp.Error, CodeParams)
+	}
+}
+
 func TestServeAbsentParams(t *testing.T) {
 	s := testServer(Hub{Settings: fakeHub{}})
 	for _, req := range []string{
@@ -118,7 +153,7 @@ func TestServeErrors(t *testing.T) {
 	}{
 		{"parse", "this is not JSON\n", CodeParse},
 		{"not a request", `{"jsonrpc":"1.0","id":1,"method":"history.list"}` + "\n", CodeRequest},
-		{"no method", `{"jsonrpc":"2.0","id":1,"method":"history.delete"}` + "\n", CodeMethod},
+		{"no method", `{"jsonrpc":"2.0","id":1,"method":"no.such.method"}` + "\n", CodeMethod},
 		{"bad params", `{"jsonrpc":"2.0","id":1,"method":"history.list","params":{"query":3}}` + "\n", CodeParams},
 		{"unknown params field", `{"jsonrpc":"2.0","id":1,"method":"history.list","params":{"q":"x"}}` + "\n", CodeParams},
 		{"params for a void method", `{"jsonrpc":"2.0","id":1,"method":"platform.info","params":{"x":1}}` + "\n", CodeParams},
@@ -374,6 +409,11 @@ func (m *mutHub) List(string) (hub.Page, error) {
 	defer m.mu.Unlock()
 	return m.page, nil
 }
+
+func (m *mutHub) Delete(int64) error               { return nil }
+func (m *mutHub) Text(int64) (string, error)       { return "", nil }
+func (m *mutHub) Transcript(int64) (string, error) { return "", nil }
+func (m *mutHub) Reinsert(int64) (string, error)   { return "", nil }
 
 func (m *mutHub) set(p hub.Page) {
 	m.mu.Lock()

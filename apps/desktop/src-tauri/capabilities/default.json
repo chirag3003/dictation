@@ -9,6 +9,7 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-start-dragging",
     "core:window:allow-destroy",
+    "clipboard-manager:allow-write-text",
     "log:default",
     {
       "identifier": "shell:allow-execute",
