@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+	# Start the service in every user's graphical session from the next login.
+	systemctl --global enable dictationd.service >/dev/null 2>&1 || true
+fi
+exit 0

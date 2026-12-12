@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=io.github.chirag3003.Dictation
+Exec=/bin/false
+SystemdService=dictationd.service

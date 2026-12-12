@@ -1,0 +1,45 @@
+$schema: https://moonrepo.dev/schemas/project.json
+
+id: gnome-shell
+layer: application
+stack: frontend
+
+project:
+  title: GNOME Shell extension
+  description: Hold Super+Z to dictate into the focused app.
+
+tasks:
+  check:
+    description: Check extension syntax and the manifest.
+    toolchains: [system]
+    script: |
+      node <<'JS'
+      const fs = require('node:fs');
+      const {spawnSync} = require('node:child_process');
+
+      const meta = JSON.parse(fs.readFileSync('metadata.json', 'utf8'));
+      if (meta.uuid !== 'dictation@chirag3003.github.io') {
+        console.error('metadata uuid does not match the extension directory');
+        process.exit(1);
+      }
+
+      const files = [
+        'extension.js',
+        'indicator.js',
+        'insertion.js',
+        'overlay.js',
+        'stylesheet.css',
+        'schemas/org.gnome.shell.extensions.dictation.gschema.xml',
+      ];
+      for (const file of files) {
+        if (!fs.existsSync(file)) {
+          console.error('missing ' + file);
+          process.exit(1);
+        }
+      }
+
+      for (const file of files.filter((name) => name.endsWith('.js'))) {
+        const result = spawnSync(process.execPath, ['--check', file], {stdio: 'inherit'});
+        if (result.status !== 0) process.exit(result.status ?? 1);
+      }
+      JS

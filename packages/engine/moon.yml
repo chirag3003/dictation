@@ -1,0 +1,65 @@
+$schema: https://moonrepo.dev/schemas/project.json
+
+language: go
+layer: library
+stack: backend
+
+project:
+  title: Engine
+  description: Dictation service, CLI, and Hub. Linux only.
+
+tasks:
+  build:
+    description: Build dictation and dictationd.
+    script: |
+      go build -o bin/dictation ./cmd/dictation
+      go build -o bin/dictationd ./cmd/dictationd
+    toolchains: [go]
+    inputs:
+      - '**/*.go'
+      - go.mod
+      - go.sum
+    outputs:
+      - bin/dictation
+      - bin/dictationd
+    options:
+      os: linux
+
+  test:
+    command: go test -race ./...
+    toolchains: [go]
+    inputs:
+      - '**/*.go'
+      - go.mod
+      - go.sum
+    options:
+      os: linux
+
+  vet:
+    command: go vet ./...
+    toolchains: [go]
+    inputs:
+      - '**/*.go'
+      - go.mod
+      - go.sum
+    options:
+      os: linux
+
+  hub:
+    command: go build -tags gtk3 -o bin/dictation-hub ./cmd/dictation-hub
+    description: Build the Wails Hub. Needs GTK3 and WebKitGTK.
+    preset: utility
+    toolchains: [go]
+    options:
+      interactive: false
+      os: linux
+
+  e2e:
+    command: make e2e
+    description: Headless GNOME Shell end-to-end tests.
+    preset: utility
+    deps:
+      - ~:build
+    options:
+      interactive: false
+      os: linux

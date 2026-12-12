@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Dictation
+Comment=Offline voice dictation
+Exec=dictationd
+NoDisplay=true

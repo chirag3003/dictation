@@ -1,0 +1,32 @@
+$schema: https://moonrepo.dev/schemas/toolchains.json
+
+javascript:
+  packageManager: pnpm
+  inferTasksFromScripts: true
+  # package.json pins pnpm. Projects do not depend on each other yet.
+  syncPackageManagerField: false
+  syncProjectWorkspaceDependencies: false
+
+node:
+  version: '24.13.0'
+
+pnpm:
+  version: '10.12.1'
+
+typescript:
+  # The desktop app bundles with Vite and does not use project references.
+  routeOutDirToCache: false
+  syncProjectReferences: false
+
+go:
+  # Matches the go directive in packages/engine/go.mod.
+  version: '1.26.8'
+  tidyOnChange: true
+  # One module, no go.work file.
+  workspaces: false
+
+rust:
+  # Matches the installed rustc. The crate is apps/desktop/src-tauri, so the
+  # toolchain file lives beside that Cargo.toml instead of the JS project root.
+  version: '1.95.0'
+  syncToolchainConfig: false

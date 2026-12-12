@@ -1,0 +1,52 @@
+$schema: https://moonrepo.dev/schemas/project.json
+
+language: typescript
+layer: application
+stack: frontend
+
+project:
+  title: Desktop
+  description: Tauri desktop shell for Dictation.
+
+tasks:
+  build:
+    command: pnpm run build
+    outputs:
+      - dist
+
+  # javascript toolchain 1.3.2 drops this script because the name starts with "pre".
+  preview:
+    command: pnpm run preview
+    preset: server
+    description: Vite preview server.
+
+  tauri:
+    command: pnpm run tauri
+    preset: utility
+    description: Tauri CLI. Pass a subcommand, for example `moon run desktop:tauri -- dev`.
+    options:
+      interactive: false
+
+  cargo-check:
+    command: cargo check --manifest-path src-tauri/Cargo.toml --locked
+    description: Type-check the Tauri crate.
+    toolchains: [rust]
+    inputs:
+      - src-tauri/**
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+    options:
+      cache: false
+
+  cargo-build:
+    command: cargo build --manifest-path src-tauri/Cargo.toml --locked
+    description: Build the Tauri crate.
+    preset: utility
+    toolchains: [rust]
+    inputs:
+      - src-tauri/**
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+    options:
+      interactive: false
+      cache: false

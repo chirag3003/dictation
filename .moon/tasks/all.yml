@@ -1,0 +1,14 @@
+$schema: https://moonrepo.dev/schemas/tasks.json
+
+# JavaScript projects build their own dependencies first.
+inheritedBy:
+  toolchains: ['typescript']
+
+implicitDeps:
+  - '^:build'
+
+implicitInputs:
+  - package.json
+  - tsconfig.json
+  - src/**/*
+  - '*.config.*'

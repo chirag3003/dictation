@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Dictation
+Comment=Dictation history and settings
+Exec=dictation-hub
+Icon=audio-input-microphone
+Categories=Utility;Accessibility;
+StartupWMClass=dictation-hub

@@ -1,0 +1,16 @@
+# Right Ctrl mode (opt-in): lets members of the input group read keyboard
+# input devices, so dictationd can see Right Ctrl held on its own.
+#
+# Security trade-off: any program you run as a member of the input group
+# can read every keystroke, including passwords. Only set this up if you
+# want Right Ctrl mode.
+#
+# Most distributions already give the input group read access to
+# /dev/input/event*; this rule makes sure of it. Setup:
+#   sudo cp packaging/udev/70-dictation-right-ctrl.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload && sudo udevadm trigger
+#   sudo usermod -aG input "$USER"     # then log out and back in
+#   dictation config set right_ctrl true
+# To undo: dictation config set right_ctrl false, and
+#   sudo gpasswd -d "$USER" input
+KERNEL=="event*", SUBSYSTEM=="input", ENV{ID_INPUT_KEYBOARD}=="1", GROUP="input", MODE="0640"
