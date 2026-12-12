@@ -4,6 +4,7 @@ import type { HubRuntime } from "../hub/select";
 import { HubProvider } from "../hub/react";
 import { DialogProvider } from "../components/ui/Dialog";
 import { ToastProvider } from "../components/ui/Toast";
+import { UndoProvider } from "../components/ui/Undo";
 import { Shell } from "../shell/Shell";
 import { Launch } from "./Launch";
 import { ThemeProvider } from "./theme";
@@ -26,7 +27,9 @@ export function App({ runtime, devTools }: { runtime: HubRuntime; devTools?: Rea
           <ToastProvider>
             <DialogProvider>
               <Launch>
-                <Shell />
+                <UndoProvider>
+                  <Shell />
+                </UndoProvider>
               </Launch>
               {devTools}
             </DialogProvider>

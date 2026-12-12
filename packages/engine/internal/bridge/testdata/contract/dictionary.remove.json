@@ -1,0 +1,11 @@
+{
+  "method": "dictionary.remove",
+  "readOnly": false,
+  "params": {
+    "phrase": "k8s"
+  },
+  "result": {
+    "applied": true,
+    "note": ""
+  }
+}

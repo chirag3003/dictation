@@ -48,13 +48,14 @@ func main() {
 	// with Dictation stopped, exactly as the Wails Hub does.
 	var svc hub.Service
 	var cfg hub.ConfigService
+	var dictSvc hub.DictionaryService
 	var ins hub.Inserter
 	var ext hub.Extensions
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
 		c := dbusapi.NewClient(conn)
-		svc, cfg, ins, ext = c, c, dbusapi.NewShell(conn), hub.ShellExtensions{Conn: conn}
+		svc, cfg, dictSvc, ins, ext = c, c, c, dbusapi.NewShell(conn), hub.ShellExtensions{Conn: conn}
 		defer conn.Close()
 	}
 	var hotkey hub.Hotkey
@@ -66,12 +67,15 @@ func main() {
 		func(device string) hub.MicSource { return &audio.Mic{Device: device} })
 	defer setup.StopMicTest() // stdin closing must release the microphone (ADR 0008)
 
+	settings := hub.NewSettings(paths.ConfigFile(), cfg, models.Store{Root: paths.ModelsDir()},
+		hotkey, audio.CaptureDevices)
 	srv := bridge.New(bridge.Hub{
-		History: hub.NewHistory(svc, ins),
-		Settings: hub.NewSettings(paths.ConfigFile(), cfg, models.Store{Root: paths.ModelsDir()},
-			hotkey, audio.CaptureDevices),
-		Setup:   setup,
-		Version: version,
+		History:    hub.NewHistory(svc, ins),
+		Settings:   settings,
+		Setup:      setup,
+		Dictionary: hub.NewDictionary(paths.DictionaryFile(), dictSvc),
+		Models:     settings, // speech models for the Dictionary screen's hint
+		Version:    version,
 	}, os.Stderr)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

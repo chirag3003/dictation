@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -270,4 +271,113 @@ func (b *safeBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+// fakeDictionary is a DictionaryAPI recording the calls it is given.
+type fakeDictionary struct {
+	entries []hub.DictEntry
+	calls   []string
+	err     error
+}
+
+func (f *fakeDictionary) List() ([]hub.DictEntry, error) { return f.entries, f.err }
+
+func (f *fakeDictionary) Add(phrase string, boost float64) (hub.Result, error) {
+	f.calls = append(f.calls, fmt.Sprintf("add %s %g", phrase, boost))
+	return hub.Result{Applied: true}, f.err
+}
+
+func (f *fakeDictionary) Edit(old, phrase string, boost float64) (hub.Result, error) {
+	f.calls = append(f.calls, fmt.Sprintf("edit %s %s %g", old, phrase, boost))
+	return hub.Result{Applied: true}, f.err
+}
+
+func (f *fakeDictionary) Remove(phrase string) (hub.Result, error) {
+	f.calls = append(f.calls, "remove "+phrase)
+	return hub.Result{Applied: true}, f.err
+}
+
+type fakeModels struct {
+	models []hub.Model
+	err    error
+}
+
+func (f fakeModels) Models() ([]hub.Model, error) { return f.models, f.err }
+
+func TestServeDictionaryMethods(t *testing.T) {
+	d := &fakeDictionary{entries: []hub.DictEntry{{Phrase: "Kubernetes", Boost: 0}}}
+	s := testServer(Hub{
+		Dictionary: d,
+		Models:     fakeModels{models: []hub.Model{{ID: "m1", Name: "Model One", Selected: true}}},
+	})
+
+	var entries []hub.DictEntry
+	resp := one(t, s, `{"jsonrpc":"2.0","id":1,"method":"dictionary.list"}`+"\n")
+	if resp.Error != nil {
+		t.Fatalf("unexpected error: %+v", resp.Error)
+	}
+	if err := json.Unmarshal(resp.Result, &entries); err != nil {
+		t.Fatalf("result not a []DictEntry: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Phrase != "Kubernetes" {
+		t.Errorf("entries = %+v, want just Kubernetes", entries)
+	}
+
+	for _, tc := range []struct{ req, want string }{
+		{`{"jsonrpc":"2.0","id":2,"method":"dictionary.add","params":{"phrase":"Wails","boost":3}}`, "add Wails 3"},
+		{`{"jsonrpc":"2.0","id":3,"method":"dictionary.edit","params":{"old":"Wails","phrase":"wails","boost":5}}`, "edit Wails wails 5"},
+		{`{"jsonrpc":"2.0","id":4,"method":"dictionary.remove","params":{"phrase":"wails"}}`, "remove wails"},
+	} {
+		resp := one(t, s, tc.req+"\n")
+		if resp.Error != nil {
+			t.Fatalf("%s: unexpected error: %+v", tc.req, resp.Error)
+		}
+		var r hub.Result
+		if err := json.Unmarshal(resp.Result, &r); err != nil {
+			t.Fatalf("result not a Result: %v", err)
+		}
+		if !r.Applied {
+			t.Errorf("%s: result = %+v, want applied", tc.req, r)
+		}
+		if got := d.calls[len(d.calls)-1]; got != tc.want {
+			t.Errorf("call = %q, want %q", got, tc.want)
+		}
+	}
+
+	var models []hub.Model
+	resp = one(t, s, `{"jsonrpc":"2.0","id":5,"method":"models.list"}`+"\n")
+	if resp.Error != nil {
+		t.Fatalf("unexpected error: %+v", resp.Error)
+	}
+	if err := json.Unmarshal(resp.Result, &models); err != nil {
+		t.Fatalf("result not a []Model: %v", err)
+	}
+	if len(models) != 1 || models[0].Name != "Model One" || !models[0].Selected {
+		t.Errorf("models = %+v, want one selected Model One", models)
+	}
+}
+
+func TestServeDictionaryHandlerError(t *testing.T) {
+	s := testServer(Hub{Dictionary: &fakeDictionary{err: errors.New("dictionary.txt is broken")}})
+	resp := one(t, s, `{"jsonrpc":"2.0","id":1,"method":"dictionary.list"}`+"\n")
+	if resp.Error == nil || resp.Error.Code != CodeInternal {
+		t.Fatalf("error = %+v, want code %d", resp.Error, CodeInternal)
+	}
+	if !strings.Contains(resp.Error.Message, "dictionary.txt is broken") {
+		t.Errorf("message = %q, want the handler's error", resp.Error.Message)
+	}
+}
+
+func TestServeDictionaryBadParams(t *testing.T) {
+	s := testServer(Hub{Dictionary: &fakeDictionary{}})
+	for _, req := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"dictionary.add","params":{"phrase":"x","boost":"3"}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"dictionary.edit","params":{"old":"x","phrase":"y","boost":1,"note":"n"}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"dictionary.remove","params":{"phrase":"x","boost":0}}`,
+	} {
+		resp := one(t, s, req+"\n")
+		if resp.Error == nil || resp.Error.Code != CodeParams {
+			t.Errorf("%s: error = %+v, want code %d", req, resp.Error, CodeParams)
+		}
+	}
 }

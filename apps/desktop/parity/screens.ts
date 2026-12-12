@@ -38,6 +38,16 @@ const confirmModelDelete = async (page: Page) => {
   await page.locator("dialog[open]").waitFor();
 };
 
+/**
+ * Open the Dictionary screen. The mock scenario decides which state it is
+ * in: the list (`ready`), the empty state (`dictionary-empty`) or the
+ * error state (`dictionary-error`).
+ */
+const openDictionary = async (page: Page) => {
+  await page.getByRole("button", { name: "Dictionary", exact: true }).click();
+  await page.getByText(/Names, jargon and product terms|Couldn't load the dictionary/).first().waitFor();
+};
+
 /** Same dialog in the new Hub, through its driver (see `showToast`). */
 const showDialog = async (page: Page) => {
   await page.evaluate((d) => window.__parity?.confirm(d), DIALOG);
@@ -92,6 +102,12 @@ export const screens = {
   "setup-layout": {
     prepare: { legacy: nothing, next: nothing },
     capture: { legacy: { mask: "main" }, next: { mask: "main" } },
+  },
+  // The Personal dictionary: the list, the empty state and the error state
+  // (the states parent spec #38 asks for), each captured in full.
+  dictionary: {
+    prepare: { legacy: openDictionary, next: openDictionary },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
   },
 } satisfies Record<string, Screen>;
 

@@ -15,9 +15,11 @@ const APIVersion = 1
 // platform has none; the methods then report the same "unavailable" the
 // Wails Hub reports.
 type Hub struct {
-	History  HistoryAPI
-	Settings SettingsAPI
-	Setup    SetupAPI
+	History    HistoryAPI
+	Settings   SettingsAPI
+	Setup      SetupAPI
+	Dictionary DictionaryAPI
+	Models     ModelsAPI
 	// Version is the engine's version, reported by platform.info.
 	Version string
 }
@@ -36,6 +38,23 @@ type SettingsAPI interface {
 // SetupAPI is hub.Setup's Status, the part first-run setup opens on.
 type SetupAPI interface {
 	Status() hub.SetupStatus
+}
+
+// DictionaryAPI is hub.Dictionary's List, Add, Edit and Remove, the parts
+// the Personal dictionary screen uses. Add, Edit and Remove return what
+// became of the change (`ChangeResult` in contract.ts): whether the
+// running service applied it, and a note when it did not.
+type DictionaryAPI interface {
+	List() ([]hub.DictEntry, error)
+	Add(phrase string, boost float64) (hub.Result, error)
+	Edit(old, phrase string, boost float64) (hub.Result, error)
+	Remove(phrase string) (hub.Result, error)
+}
+
+// ModelsAPI is hub.Settings's Models, the speech models the Dictionary
+// screen's hint reads. The Models screen's own methods come later.
+type ModelsAPI interface {
+	Models() ([]hub.Model, error)
 }
 
 // Capabilities are the engine features the UI shows or hides by
@@ -70,6 +89,24 @@ type historyListParams struct {
 	Query string `json:"query"`
 }
 
+// dictionaryAddParams is dictionary.add's params (`contract.ts`).
+type dictionaryAddParams struct {
+	Phrase string  `json:"phrase"`
+	Boost  float64 `json:"boost"`
+}
+
+// dictionaryEditParams is dictionary.edit's params (`contract.ts`).
+type dictionaryEditParams struct {
+	Old    string  `json:"old"`
+	Phrase string  `json:"phrase"`
+	Boost  float64 `json:"boost"`
+}
+
+// dictionaryRemoveParams is dictionary.remove's params (`contract.ts`).
+type dictionaryRemoveParams struct {
+	Phrase string `json:"phrase"`
+}
+
 // registerMethods registers the Hub API methods implemented so far. The
 // rest of HubService follows the same three lines each; the golden
 // contract and the e2e smoke test pick new ones up from the Registry.
@@ -100,6 +137,28 @@ func registerMethods(r *Registry, h Hub) {
 			func(_ context.Context, p historyListParams) (hub.Page, error) {
 				return h.History.List(p.Query)
 			})
+	}
+	if h.Dictionary != nil {
+		DeclareVoid(r, "dictionary.list", true, func(context.Context) ([]hub.DictEntry, error) {
+			return h.Dictionary.List()
+		})
+		Declare(r, "dictionary.add", false, dictionaryAddParams{Phrase: "Kubernetes", Boost: 0},
+			func(_ context.Context, p dictionaryAddParams) (hub.Result, error) {
+				return h.Dictionary.Add(p.Phrase, p.Boost)
+			})
+		Declare(r, "dictionary.edit", false, dictionaryEditParams{Old: "Kubernetes", Phrase: "k8s", Boost: 3},
+			func(_ context.Context, p dictionaryEditParams) (hub.Result, error) {
+				return h.Dictionary.Edit(p.Old, p.Phrase, p.Boost)
+			})
+		Declare(r, "dictionary.remove", false, dictionaryRemoveParams{Phrase: "k8s"},
+			func(_ context.Context, p dictionaryRemoveParams) (hub.Result, error) {
+				return h.Dictionary.Remove(p.Phrase)
+			})
+	}
+	if h.Models != nil {
+		DeclareVoid(r, "models.list", true, func(context.Context) ([]hub.Model, error) {
+			return h.Models.Models()
+		})
 	}
 }
 

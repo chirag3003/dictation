@@ -52,6 +52,15 @@ func contractHub() Hub {
 		History:  fixedHistory{page: hub.Page{State: hub.StateOK, Entries: []hub.Entry{entry}}},
 		Settings: fixedSettings{summary: hub.Summary{Hotkey: "<Super>z", CleanupLLM: true}},
 		Setup:    fixedSetup{status: hub.SetupStatus{Done: true, Extension: hub.ExtStatus{State: "enabled"}}},
+		Dictionary: fixedDictionary{entries: []hub.DictEntry{
+			{Phrase: "Kubernetes", Boost: 0},
+			{Phrase: "Wails", Boost: 3},
+			{Phrase: "GNOME", Boost: 5},
+		}},
+		Models: fixedModels{models: []hub.Model{{
+			ID: "nemotron-en-0.6b-560ms-int8", Name: "Nemotron Speech Streaming EN 0.6B (int8, 560 ms)",
+			Size: 463945051, Installed: true, Streaming: true, Selected: true,
+		}}},
 	}
 }
 
@@ -66,6 +75,24 @@ func (f fixedSettings) Summary() (hub.Summary, error) { return f.summary, nil }
 type fixedSetup struct{ status hub.SetupStatus }
 
 func (f fixedSetup) Status() hub.SetupStatus { return f.status }
+
+type fixedDictionary struct{ entries []hub.DictEntry }
+
+func (f fixedDictionary) List() ([]hub.DictEntry, error) { return f.entries, nil }
+
+func (f fixedDictionary) Add(string, float64) (hub.Result, error) {
+	return hub.Result{Applied: true}, nil
+}
+
+func (f fixedDictionary) Edit(string, string, float64) (hub.Result, error) {
+	return hub.Result{Applied: true}, nil
+}
+
+func (f fixedDictionary) Remove(string) (hub.Result, error) { return hub.Result{Applied: true}, nil }
+
+type fixedModels struct{ models []hub.Model }
+
+func (f fixedModels) Models() ([]hub.Model, error) { return f.models, nil }
 
 // TestContractGoldens writes one golden JSON file per implemented method
 // into shared test data. Vitest parses each with its Zod schema; the e2e

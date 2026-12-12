@@ -67,6 +67,18 @@ export function useHistory(query = "") {
   return useQuery({ queryKey: ["history", "list", query], queryFn: () => api.history.list({ query }) });
 }
 
+/** The Personal dictionary, in file order. */
+export function useDictionary() {
+  const api = useHub();
+  return useQuery({ queryKey: ["dictionary", "list"], queryFn: () => api.dictionary.list() });
+}
+
+/** The speech models (the Dictionary screen's hint reads the selected one). */
+export function useModels() {
+  const api = useHub();
+  return useQuery({ queryKey: ["models", "list"], queryFn: () => api.models.list() });
+}
+
 const NONE: Capabilities = {
   hotkeyConfig: false,
   focusedAppDetection: false,

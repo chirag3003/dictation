@@ -1,0 +1,19 @@
+{
+  "method": "models.list",
+  "readOnly": true,
+  "params": null,
+  "result": [
+    {
+      "id": "nemotron-en-0.6b-560ms-int8",
+      "name": "Nemotron Speech Streaming EN 0.6B (int8, 560 ms)",
+      "size": 463945051,
+      "installed": true,
+      "streaming": true,
+      "selected": true,
+      "downloading": false,
+      "done": 0,
+      "total": 0,
+      "error": ""
+    }
+  ]
+}

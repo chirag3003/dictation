@@ -32,6 +32,11 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "setup.status",
     "settings.summary",
     "history.list",
+    "dictionary.list",
+    "dictionary.add",
+    "dictionary.edit",
+    "dictionary.remove",
+    "models.list",
 ];
 
 /// Whether the Hub API lets the frontend call `method`.

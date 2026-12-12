@@ -1,0 +1,19 @@
+{
+  "method": "dictionary.list",
+  "readOnly": true,
+  "params": null,
+  "result": [
+    {
+      "phrase": "Kubernetes",
+      "boost": 0
+    },
+    {
+      "phrase": "Wails",
+      "boost": 3
+    },
+    {
+      "phrase": "GNOME",
+      "boost": 5
+    }
+  ]
+}
