@@ -14,7 +14,6 @@
  * The scenario comes from the page's `?scenario=` query parameter.
  */
 import { createMockAdapter, SCENARIO_NAMES, type ScenarioName } from "../../src/hub/adapters/mock";
-import { MODEL_NAME } from "../constants.ts";
 
 const wanted = new URLSearchParams(location.search).get("scenario") ?? "ready";
 const name: ScenarioName = (SCENARIO_NAMES as readonly string[]).includes(wanted)
@@ -43,21 +42,6 @@ const SETTINGS_STUB = {
   historyDays: 90,
 };
 
-const MODEL_STUB = {
-  id: "parakeet-tdt-0-6b",
-  name: MODEL_NAME,
-  size: 465_000_000,
-  vram: 1 << 30,
-  speed: "fast",
-  streaming: true,
-  installed: true,
-  selected: false,
-  downloading: false,
-  error: "",
-  done: 0,
-  total: 0,
-};
-
 const handlers: Record<string, Handler> = {
   // -- from the new Hub's mock fixtures -------------------------------------
   Summary: () => api.settings.summary(),
@@ -71,12 +55,17 @@ const handlers: Record<string, Handler> = {
     const { entries } = await api.history.list({ query: "" });
     return entries.find((e) => e.id === id)?.transcript ?? "";
   },
+  Dictionary: () => api.dictionary.list(),
+  AddWord: (phrase, boost) => api.dictionary.add({ phrase: String(phrase), boost: Number(boost) }),
+  EditWord: (old, phrase, boost) =>
+    api.dictionary.edit({ old: String(old), phrase: String(phrase), boost: Number(boost) }),
+  RemoveWord: (phrase) => api.dictionary.remove({ phrase: String(phrase) }),
+  Models: () => api.models.list(),
 
   // -- stubs -----------------------------------------------------------------
   Settings: () => SETTINGS_STUB,
   SetSetting: () => ({}),
   SetHotkey: () => null,
-  Models: () => [MODEL_STUB],
   CleanupModels: () => [],
   DownloadModel: () => ({}),
   DeleteModel: () => ({}),
@@ -92,10 +81,6 @@ const handlers: Record<string, Handler> = {
   StartMicTest: () => ({}),
   StopMicTest: () => ({}),
   MicLevel: () => 0.12,
-  Dictionary: () => ({ words: [] }),
-  AddWord: () => ({}),
-  EditWord: () => ({}),
-  RemoveWord: () => ({}),
   Styles: () => ({
     active: true,
     styles: [

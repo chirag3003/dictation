@@ -1,4 +1,4 @@
-import type { HistoryEntry, Summary } from "../../contract";
+import type { ChangeResult, DictEntry, HistoryEntry, SpeechModel, Summary } from "../../contract";
 
 export const SUMMARY: Summary = { hotkey: "<Super>z", cleanupLLM: true };
 
@@ -45,3 +45,56 @@ export function historyFixture(now: number): HistoryEntry[] {
     },
   ];
 }
+
+/** The Personal dictionary: one entry at each Recognition strength. */
+export function dictionaryFixture(): DictEntry[] {
+  return [
+    { phrase: "Kubernetes", boost: 0 },
+    { phrase: "Wails", boost: 3 },
+    { phrase: "GNOME", boost: 5 },
+  ];
+}
+
+/**
+ * The speech models. "Parakeet TDT 0.6B" is downloaded but not the one in
+ * use (see `MODEL_NAME` in parity/constants.ts, which deletes it in the
+ * dialog scenario); Nemotron is the selected one the Dictionary screen's
+ * hint names.
+ */
+export function modelsFixture(): SpeechModel[] {
+  return [
+    {
+      id: "parakeet-tdt-0-6b",
+      name: "Parakeet TDT 0.6B",
+      size: 465_000_000,
+      installed: true,
+      streaming: true,
+      selected: false,
+      downloading: false,
+      done: 0,
+      total: 0,
+      error: "",
+    },
+    {
+      id: "nemotron-en-0.6b-560ms-int8",
+      name: "Nemotron Speech Streaming EN 0.6B (int8, 560 ms)",
+      size: 463_945_051,
+      installed: true,
+      streaming: true,
+      selected: true,
+      downloading: false,
+      done: 0,
+      total: 0,
+      error: "",
+    },
+  ];
+}
+
+/** A change the running service applied at once. */
+export const APPLIED: ChangeResult = { applied: true, note: "" };
+
+/** A change saved while the service is down, as the engine words it. */
+export const SAVED_LATER: ChangeResult = {
+  applied: false,
+  note: "Saved; it applies when the service starts",
+};

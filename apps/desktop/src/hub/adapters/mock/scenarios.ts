@@ -10,6 +10,9 @@ export interface Scenario {
   connection: ConnectionState;
   capabilities: Capabilities;
   apiVersion: number;
+  /** The Personal dictionary's state on the Dictionary screen: no entries,
+   *  or a file the engine can't read. Omitted is the normal fixture. */
+  dictionary?: "empty" | "error";
 }
 
 export const ALL_CAPABILITIES: Capabilities = {
@@ -52,6 +55,8 @@ export const SCENARIOS = {
   "setup-status-fails": { ...ready, label: "SetupStatus fails", setupStatusFails: true },
   "bridge-unavailable": { ...ready, label: "Helper crashed", connection: "bridge-unavailable" },
   incompatible: { ...ready, label: "Incompatible engine", apiVersion: HUB_API_VERSION + 1 },
+  "dictionary-empty": { ...ready, label: "Dictionary empty", dictionary: "empty" },
+  "dictionary-error": { ...ready, label: "Dictionary unreadable", dictionary: "error" },
 } as const satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

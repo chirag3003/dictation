@@ -43,4 +43,12 @@ export const scenarios: ParityScenario[] = [
   // Setup fills the window with no sidebar (parent spec story 16).
   { screen: "setup-layout", theme: "light", mock: "first-run" },
   { screen: "setup-layout", theme: "dark", mock: "first-run" },
+
+  // The Personal dictionary: its list, the empty state and the error state.
+  { screen: "dictionary", theme: "light", mock: "ready" },
+  { screen: "dictionary", theme: "dark", mock: "ready" },
+  { screen: "dictionary", theme: "light", mock: "dictionary-empty" },
+  { screen: "dictionary", theme: "dark", mock: "dictionary-empty" },
+  { screen: "dictionary", theme: "light", mock: "dictionary-error" },
+  { screen: "dictionary", theme: "dark", mock: "dictionary-error" },
 ];

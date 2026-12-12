@@ -8,7 +8,7 @@
  */
 import { HubError, createHubApi, type HubApi, type HubTransport } from "../../api";
 import type { HubEvent, MethodName } from "../../contract";
-import { historyFixture, SUMMARY } from "./fixtures";
+import { APPLIED, SAVED_LATER, dictionaryFixture, historyFixture, modelsFixture, SUMMARY } from "./fixtures";
 import { SCENARIOS, type Scenario, type ScenarioName } from "./scenarios";
 
 export { SCENARIOS, SCENARIO_NAMES, type ScenarioName } from "./scenarios";
@@ -42,6 +42,9 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
 
   const sc = () => SCENARIOS[name];
   const history = historyFixture(now);
+  // The Personal dictionary is live state: the handlers below change it.
+  let words = initial === "dictionary-empty" ? [] : dictionaryFixture();
+  const changeResult = () => (sc().connection === "service-down" ? SAVED_LATER : APPLIED);
 
   const handlers: Handlers = {
     "platform.info": () => ({
@@ -64,6 +67,31 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
         : history;
       return { state: "ok", entries };
     },
+    "dictionary.list": () => {
+      if (sc().dictionary === "error") throw new HubError("engine", "The dictionary file couldn't be read.");
+      return words;
+    },
+    "dictionary.add": ({ phrase, boost }: { phrase: string; boost: number }) => {
+      const at = words.findIndex((w) => w.phrase === phrase);
+      words = at < 0 ? [...words, { phrase, boost }] : words.map((w, i) => (i === at ? { phrase, boost } : w));
+      return changeResult();
+    },
+    "dictionary.edit": ({ old, phrase, boost }: { old: string; phrase: string; boost: number }) => {
+      // Like the engine: the new entry is saved first, then the old is dropped.
+      const entry = { phrase, boost };
+      const at = words.findIndex((w) => w.phrase === phrase);
+      let next = at < 0 ? [...words, entry] : words.map((w, i) => (i === at ? entry : w));
+      if (old !== phrase) next = next.filter((w) => w.phrase !== old);
+      words = next;
+      return changeResult();
+    },
+    "dictionary.remove": ({ phrase }: { phrase: string }) => {
+      const at = words.findIndex((w) => w.phrase === phrase);
+      if (at < 0) throw new HubError("engine", `“${phrase}” isn't in the dictionary`);
+      words = words.filter((w) => w.phrase !== phrase);
+      return changeResult();
+    },
+    "models.list": () => modelsFixture(),
   };
 
   const transport: HubTransport = {

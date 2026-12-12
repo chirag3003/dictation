@@ -87,6 +87,42 @@ export const HistoryPage = z.object({
 });
 export type HistoryPage = z.infer<typeof HistoryPage>;
 
+// ---- dictionary ------------------------------------------------------------
+
+/** One Personal dictionary entry. Boost zero means the default. */
+export const DictEntry = z.object({
+  phrase: z.string(),
+  boost: z.number(),
+});
+export type DictEntry = z.infer<typeof DictEntry>;
+
+// ---- models ----------------------------------------------------------------
+
+/** A speech model as the screens see it (`hub.Model` in the engine). */
+export const SpeechModel = z.object({
+  id: z.string(),
+  name: z.string(),
+  size: z.number(),
+  installed: z.boolean(),
+  streaming: z.boolean(),
+  selected: z.boolean(),
+  downloading: z.boolean(),
+  done: z.number(),
+  total: z.number(),
+  error: z.string(),
+});
+export type SpeechModel = z.infer<typeof SpeechModel>;
+
+// ---- changes ---------------------------------------------------------------
+
+/** What became of a change (`hub.Result` in the engine): whether the
+ *  running service applied it, and the note to show when it did not. */
+export const ChangeResult = z.object({
+  applied: z.boolean(),
+  note: z.string(),
+});
+export type ChangeResult = z.infer<typeof ChangeResult>;
+
 // ---- methods ---------------------------------------------------------------
 
 /** Declares one method. Use `z.void()` for "no parameters". */
@@ -104,6 +140,14 @@ export const contract = {
   "setup.status": method(z.void(), SetupStatus),
   "settings.summary": method(z.void(), Summary),
   "history.list": method(z.object({ query: z.string() }), HistoryPage),
+  "dictionary.list": method(z.void(), z.array(DictEntry)),
+  "dictionary.add": method(z.object({ phrase: z.string(), boost: z.number() }), ChangeResult),
+  "dictionary.edit": method(
+    z.object({ old: z.string(), phrase: z.string(), boost: z.number() }),
+    ChangeResult,
+  ),
+  "dictionary.remove": method(z.object({ phrase: z.string() }), ChangeResult),
+  "models.list": method(z.void(), z.array(SpeechModel)),
 } as const;
 
 export type Contract = typeof contract;
