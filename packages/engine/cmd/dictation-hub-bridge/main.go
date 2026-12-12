@@ -37,6 +37,9 @@ const (
 	// stateEvery is how often the sidecar re-checks whether Dictation's
 	// background service is there, so the status card recovers by itself.
 	stateEvery = 2 * time.Second
+	// downloadEvery is how often download progress is polled and pushed
+	// as models.progress, as the Wails Hub polls it.
+	downloadEvery = 700 * time.Millisecond
 )
 
 func main() {
@@ -75,7 +78,7 @@ func main() {
 		Settings:      settings,
 		Setup:         setup,
 		Dictionary:    hub.NewDictionary(paths.DictionaryFile(), dictSvc),
-		Models:        settings, // speech models for the Dictionary screen's hint
+		Models:        settings, // Speech and Cleanup models
 		Styles:        hub.NewStyles(paths.StylesFile(), paths.ConfigFile(), styleSvc),
 		InstalledApps: hub.InstalledApps,
 		Version:       version,
@@ -84,6 +87,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go srv.WatchState(ctx, stateEvery)
+	go srv.WatchDownloads(ctx, downloadEvery)
 
 	// Serve returns nil when the Hub closes its stdin: clean exit.
 	if err := srv.Serve(ctx, os.Stdin, os.Stdout); err != nil {

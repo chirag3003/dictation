@@ -63,10 +63,19 @@ type DictionaryAPI interface {
 	Remove(phrase string) (hub.Result, error)
 }
 
-// ModelsAPI is hub.Settings's Models, the speech models the Dictionary
-// screen's hint reads. The Models screen's own methods come later.
+// ModelsAPI is hub.Settings's model methods: the Speech and Cleanup model
+// lists (the Dictionary screen's hint reads the first) and the Models
+// screen's download, delete and use for each. Downloads run in the
+// background; the lists report their progress.
 type ModelsAPI interface {
 	Models() ([]hub.Model, error)
+	CleanupModels() ([]hub.CleanupModel, error)
+	Download(id string) error
+	Delete(id string) error
+	Use(id string) error
+	DownloadCleanup(id string) error
+	DeleteCleanup(id string) error
+	UseCleanup(id string) error
 }
 
 // StylesAPI is hub.Styles, the part the Styles screen uses.
@@ -161,6 +170,12 @@ type historyIDParams struct {
 	ID int64 `json:"id"`
 }
 
+// modelIDParams is the params of every models.* action on one model
+// (`ModelId` in contract.ts).
+type modelIDParams struct {
+	ID string `json:"id"`
+}
+
 // registerMethods registers the Hub API methods implemented so far. The
 // rest of HubService follows the same three lines each; the golden
 // contract and the e2e smoke test pick new ones up from the Registry.
@@ -229,6 +244,20 @@ func registerMethods(r *Registry, h Hub) {
 		DeclareVoid(r, "models.list", true, func(context.Context) ([]hub.Model, error) {
 			return h.Models.Models()
 		})
+		DeclareVoid(r, "models.cleanupList", true, func(context.Context) ([]hub.CleanupModel, error) {
+			return h.Models.CleanupModels()
+		})
+		model := func(name, id string, call func(string) error) {
+			Declare(r, name, false, modelIDParams{ID: id}, func(_ context.Context, p modelIDParams) (any, error) {
+				return nil, call(p.ID)
+			})
+		}
+		model("models.download", "parakeet-tdt-0.6b-v2-int8", h.Models.Download)
+		model("models.delete", "parakeet-tdt-0.6b-v2-int8", h.Models.Delete)
+		model("models.use", "parakeet-tdt-0.6b-v2-int8", h.Models.Use)
+		model("models.cleanupDownload", "qwen3.5-2b-q4_k_m", h.Models.DownloadCleanup)
+		model("models.cleanupDelete", "qwen3.5-2b-q4_k_m", h.Models.DeleteCleanup)
+		model("models.cleanupUse", "qwen3.5-2b-q4_k_m", h.Models.UseCleanup)
 	}
 	if h.Styles != nil {
 		DeclareVoid(r, "styles.list", true, func(context.Context) (hub.StylesPage, error) {
