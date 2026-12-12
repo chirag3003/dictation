@@ -44,6 +44,32 @@ export const scenarios: ParityScenario[] = [
   { screen: "setup-layout", theme: "light", mock: "first-run" },
   { screen: "setup-layout", theme: "dark", mock: "first-run" },
 
+  // Every step of first-run Setup, in both themes (issue #49), in the
+  // states the steps can be walked in: a fresh install with nothing
+  // downloaded, a download under way, Speech already in the Cloud, the
+  // Cloud options with and without a Provider, and an extension that
+  // can't be enabled from here.
+  { screen: "setup-welcome", theme: "light", mock: "first-run" },
+  { screen: "setup-welcome", theme: "dark", mock: "first-run" },
+  { screen: "setup-mic", theme: "light", mock: "first-run" },
+  { screen: "setup-mic", theme: "dark", mock: "first-run" },
+  { screen: "setup-model", theme: "light", mock: "first-run" },
+  { screen: "setup-model", theme: "dark", mock: "first-run" },
+  { screen: "setup-model", theme: "light", mock: "setup-downloading" },
+  { screen: "setup-model", theme: "dark", mock: "setup-downloading" },
+  { screen: "setup-model", theme: "light", mock: "setup-speech-cloud" },
+  { screen: "setup-model", theme: "dark", mock: "setup-speech-cloud" },
+  { screen: "setup-model-cloud", theme: "light", mock: "setup-no-providers" },
+  { screen: "setup-model-cloud", theme: "dark", mock: "setup-no-providers" },
+  { screen: "setup-model-cloud", theme: "light", mock: "setup-model-ready" },
+  { screen: "setup-model-cloud", theme: "dark", mock: "setup-model-ready" },
+  { screen: "setup-integration", theme: "light", mock: "setup-model-ready" },
+  { screen: "setup-integration", theme: "dark", mock: "setup-model-ready" },
+  { screen: "setup-integration", theme: "light", mock: "setup-extension-missing" },
+  { screen: "setup-integration", theme: "dark", mock: "setup-extension-missing" },
+  { screen: "setup-practice", theme: "light", mock: "setup-model-ready" },
+  { screen: "setup-practice", theme: "dark", mock: "setup-model-ready" },
+
   // The Personal dictionary: its list, the empty state and the error state.
   { screen: "dictionary", theme: "light", mock: "ready" },
   { screen: "dictionary", theme: "dark", mock: "ready" },
