@@ -1,0 +1,9 @@
+{
+  "method": "settings.summary",
+  "readOnly": true,
+  "params": null,
+  "result": {
+    "hotkey": "\u003cSuper\u003ez",
+    "cleanupLLM": true
+  }
+}

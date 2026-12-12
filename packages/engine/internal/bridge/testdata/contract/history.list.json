@@ -1,0 +1,25 @@
+{
+  "method": "history.list",
+  "readOnly": true,
+  "params": {
+    "query": ""
+  },
+  "result": {
+    "state": "ok",
+    "entries": [
+      {
+        "id": 1,
+        "timeMs": 1767323045000,
+        "text": "Remember to renew the domain.",
+        "model": "Parakeet TDT 0.6B",
+        "latencyMs": 640,
+        "insertionMethod": "paste",
+        "targetApp": "Notes",
+        "transcript": "remember to renew the domain",
+        "style": "Default",
+        "speechCloud": "",
+        "cleanupCloud": ""
+      }
+    ]
+  }
+}

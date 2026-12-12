@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { HubError, createHubApi } from "./api";
 import { HUB_API_VERSION } from "./contract";
 import { createMockAdapter } from "./adapters/mock";
-import { createTauriTransport } from "./adapters/tauri";
 
 describe("platform.info", () => {
   it("reports version, apiVersion and capabilities", async () => {
@@ -92,12 +91,5 @@ describe("validation at the adapter boundary", () => {
     off();
     controller.emit({ type: "mic.level", level: 0.9 });
     expect(seen).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("tauri adapter stub", () => {
-  it("reports bridge-unavailable", async () => {
-    const api = createHubApi(createTauriTransport());
-    await expect(api.platform.info()).rejects.toMatchObject({ code: "bridge-unavailable" });
   });
 });

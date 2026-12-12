@@ -8,6 +8,15 @@
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-start-dragging",
-    "core:window:allow-destroy"
+    "core:window:allow-destroy",
+    "log:default",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [{ "name": "dictation-hub-bridge", "sidecar": true }]
+    },
+    {
+      "identifier": "shell:allow-spawn",
+      "allow": [{ "name": "dictation-hub-bridge", "sidecar": true }]
+    }
   ]
 }

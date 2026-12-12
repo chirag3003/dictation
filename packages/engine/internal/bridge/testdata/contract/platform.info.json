@@ -1,0 +1,19 @@
+{
+  "method": "platform.info",
+  "readOnly": true,
+  "params": null,
+  "result": {
+    "version": "0.0.0-test",
+    "apiVersion": 1,
+    "capabilities": {
+      "hotkeyConfig": true,
+      "focusedAppDetection": true,
+      "formattedInsertion": true,
+      "insertAgain": true,
+      "gnomeExtension": true,
+      "rightCtrl": true,
+      "installedApps": true,
+      "serviceStartHint": true
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "method": "setup.status",
+  "readOnly": true,
+  "params": null,
+  "result": {
+    "done": true,
+    "extension": {
+      "state": "enabled",
+      "message": ""
+    }
+  }
+}

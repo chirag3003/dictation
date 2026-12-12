@@ -25,6 +25,19 @@ tasks:
     options:
       os: linux
 
+  bridge:
+    command: go build -o bin/dictation-hub-bridge ./cmd/dictation-hub-bridge
+    description: Build the Hub's JSON-RPC sidecar (ADR 0008) for the Tauri Hub.
+    toolchains: [go]
+    inputs:
+      - '**/*.go'
+      - go.mod
+      - go.sum
+    outputs:
+      - bin/dictation-hub-bridge
+    options:
+      os: linux
+
   test:
     command: go test -race ./...
     toolchains: [go]
