@@ -27,6 +27,10 @@ export const Capabilities = z.object({
   rightCtrl: z.boolean(),
   installedApps: z.boolean(),
   serviceStartHint: z.boolean(),
+  /** The window has its own native controls (macOS traffic lights), so the
+   *  Hub hides its buttons. The Hub's Tauri side reports it, since it owns
+   *  the window; an engine that doesn't says false. */
+  nativeWindowControls: z.boolean().default(false),
 });
 export type Capabilities = z.infer<typeof Capabilities>;
 

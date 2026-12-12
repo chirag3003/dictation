@@ -1,4 +1,5 @@
 mod bridge;
+mod chrome;
 mod rpc;
 
 use tauri::Manager;
@@ -28,7 +29,14 @@ async fn hub_call(
     if method == "history.reinsert" {
         return insert_again(&app, &state, params).await;
     }
-    state.call(&method, params).await
+    let result = state.call(&method, params).await?;
+    if method == "platform.info" {
+        return Ok(chrome::with_window_capabilities(
+            result,
+            chrome::NATIVE_WINDOW_CONTROLS,
+        ));
+    }
+    Ok(result)
 }
 
 /// Insert again: hide the Hub so the app the user was in gets focus back,

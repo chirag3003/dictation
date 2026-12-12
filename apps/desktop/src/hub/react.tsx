@@ -100,6 +100,7 @@ const NONE: Capabilities = {
   rightCtrl: false,
   installedApps: false,
   serviceStartHint: false,
+  nativeWindowControls: false,
 };
 
 /** What the engine supports. Everything is off until `platform.info` answers. */
