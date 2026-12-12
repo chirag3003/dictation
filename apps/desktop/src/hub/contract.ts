@@ -113,6 +113,30 @@ export const SpeechModel = z.object({
 });
 export type SpeechModel = z.infer<typeof SpeechModel>;
 
+/** A Cleanup model as the screens see it (`hub.CleanupModel` in the engine). */
+export const CleanupModel = z.object({
+  id: z.string(),
+  name: z.string(),
+  size: z.number(),
+  /** Estimated GPU memory, in bytes. */
+  vram: z.number(),
+  /** fastest, fast, moderate or slow. */
+  speed: z.string(),
+  /** Needs more GPU memory than the Cleanup budget (3 GB). */
+  overBudget: z.boolean(),
+  installed: z.boolean(),
+  selected: z.boolean(),
+  downloading: z.boolean(),
+  done: z.number(),
+  total: z.number(),
+  error: z.string(),
+});
+export type CleanupModel = z.infer<typeof CleanupModel>;
+
+/** The model every `models.*` action works on. */
+export const ModelId = z.object({ id: z.string() });
+export type ModelId = z.infer<typeof ModelId>;
+
 // ---- changes ---------------------------------------------------------------
 
 /** What became of a change (`hub.Result` in the engine): whether the
@@ -239,6 +263,18 @@ export const contract = {
   "history.copy": method(HistoryId, z.string()),
   /** The entry's raw Transcript, likewise returned for the clipboard. */
   "history.copyTranscript": method(HistoryId, z.string()),
+  /** The Cleanup models, smallest first. */
+  "models.cleanupList": method(z.void(), z.array(CleanupModel)),
+  /** Starts a download in the engine and answers at once; progress comes
+   *  from `models.progress` events and the lists. A failure shows up in
+   *  the list's `error`. */
+  "models.download": method(ModelId, z.null()),
+  /** Refused (with the engine's message) for the model in use. */
+  "models.delete": method(ModelId, z.null()),
+  "models.use": method(ModelId, z.null()),
+  "models.cleanupDownload": method(ModelId, z.null()),
+  "models.cleanupDelete": method(ModelId, z.null()),
+  "models.cleanupUse": method(ModelId, z.null()),
   /** Removes an entry. Answers null; there is nothing to say. */
   "history.delete": method(HistoryId, z.null()),
   /** Re-inserts the text into the app the user was in before. Answers the

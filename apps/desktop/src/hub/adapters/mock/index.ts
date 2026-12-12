@@ -14,12 +14,12 @@ import {
   dictionaryFixture,
   historyFixture,
   INSTALLED_APPS,
-  modelsFixture,
   shippedStyle,
   styleView,
   stylesFixture,
   SUMMARY,
 } from "./fixtures";
+import { createModelsMock } from "./models";
 import { SCENARIOS, type Scenario, type ScenarioName } from "./scenarios";
 
 export { SCENARIOS, SCENARIO_NAMES, type ScenarioName } from "./scenarios";
@@ -83,6 +83,13 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
     return e;
   };
 
+  // The Models screen's lists and simulated downloads.
+  const modelsMock = createModelsMock({
+    mode: () => sc().models ?? "idle",
+    failing: () => sc().downloadsFail === true,
+    emit: (event) => controller.emit(event),
+  });
+
   const handlers: Handlers = {
     "platform.info": () => ({
       version: "0.0.0-mock",
@@ -129,7 +136,7 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
       words = words.filter((w) => w.phrase !== phrase);
       return changeResult();
     },
-    "models.list": () => modelsFixture(),
+    ...modelsMock.handlers,
     "styles.list": () => ({ styles, active: SUMMARY.cleanupLLM }),
     "styles.save": ({ styles: next }: { styles: StyleShape[] }) => {
       // The engine refuses a list without the Default Style.
