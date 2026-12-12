@@ -1,0 +1,203 @@
+name: Hub
+
+# CI for the new Hub (apps/desktop, Tauri v2) and its Go sidecar.
+#   linux:   typecheck, Vitest, Go tests, visual parity diffs, Tauri build with the sidecar
+#   desktop: macOS and Windows Tauri build with a stub sidecar, to catch
+#            webview and toolchain problems on those platforms early
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: hub-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  linux:
+    name: Linux (checks, parity, Tauri build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # moon compares against the default branch to find affected projects.
+          fetch-depth: 0
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config patchelf file \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev libssl-dev libxdo-dev \
+            libasound2-dev
+
+      # Installs proto and moon; moon then installs the node, pnpm, go and
+      # rust versions pinned in .moon/toolchains.yml. The action caches
+      # ~/.proto, so those downloads happen once per version bump.
+      - uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+
+      - name: Cache Go modules and build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('packages/engine/go.sum') }}
+          restore-keys: go-${{ runner.os }}-
+
+      - name: Cache Cargo (registry and target)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          cache-on-failure: true
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: moon run desktop:typecheck
+
+      # Includes the golden-JSON contract check against the Go sidecar's fixtures.
+      - name: Vitest
+        run: moon run desktop:test
+
+      - name: Go tests (engine and sidecar)
+        run: moon run engine:test
+
+      - name: Go vet
+        run: moon run engine:vet
+
+      - name: Cargo check
+        run: moon run desktop:cargo-check
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Playwright WebKit
+        working-directory: apps/desktop
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ]; then
+            pnpm exec playwright install-deps webkit
+          else
+            pnpm exec playwright install --with-deps webkit
+          fi
+
+      - name: Visual parity diffs
+        run: moon run desktop:parity
+
+      # The images are the before (legacy Wails Hub), after (new Hub) and diff.
+      - name: Upload parity images
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-diff
+          path: apps/desktop/parity/.artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+      # desktop:sidecar builds the Go bridge and stages it where tauri.conf.json
+      # (bundle > externalBin) expects it, so the bundle contains the sidecar.
+      - name: Stage sidecar
+        run: moon run desktop:sidecar
+
+      - name: Tauri build (with sidecar)
+        run: moon run desktop:tauri -- build --bundles deb
+
+      - name: Check the bundle contains the sidecar
+        run: |
+          deb=$(ls apps/desktop/src-tauri/target/release/bundle/deb/*.deb)
+          dpkg-deb -c "$deb" | grep dictation-hub-bridge
+
+      - name: Upload Linux bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: hub-linux-deb
+          path: apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+          retention-days: 7
+
+  # The Go sidecar is Linux-only (it links the Linux speech runtime), so these
+  # jobs stage a stub in its place. The app is the real Tauri shell and webview;
+  # nothing talks to a sidecar, which is what "mock" means here.
+  desktop:
+    name: ${{ matrix.name }} (mock Tauri build)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+          - name: Windows
+            os: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+
+      - name: Cache Cargo (registry and target)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          cache-on-failure: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Stage stub sidecar
+        working-directory: apps/desktop
+        run: |
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          ext=""
+          case "$triple" in *windows*) ext=".exe" ;; esac
+          mkdir -p src-tauri/binaries
+          echo "stub: the real sidecar is Linux-only" > "src-tauri/binaries/dictation-hub-bridge-$triple$ext"
+
+      - name: Tauri build
+        working-directory: apps/desktop
+        run: pnpm tauri build --no-bundle
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: hub-${{ runner.os }}
+          path: |
+            apps/desktop/src-tauri/target/release/dictation-desktop
+            apps/desktop/src-tauri/target/release/dictation-desktop.exe
+          if-no-files-found: error
+          retention-days: 7
