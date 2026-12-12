@@ -1,0 +1,9 @@
+{
+  "method": "setup.enableExtension",
+  "readOnly": false,
+  "params": null,
+  "result": {
+    "state": "enabled",
+    "message": ""
+  }
+}

@@ -49,11 +49,28 @@ export type ConnectionState = z.infer<typeof ConnectionState>;
 
 // ---- setup -----------------------------------------------------------------
 
+/** The GNOME Shell extension as first-run Setup sees it (`hub.ExtStatus`):
+ *  enabled, disabled, needs-logout, missing or unknown, with the message
+ *  the current Hub shows for everything but enabled. */
+export const ExtStatus = z.object({ state: z.string(), message: z.string().default("") });
+export type ExtStatus = z.infer<typeof ExtStatus>;
+
 export const SetupStatus = z.object({
   done: z.boolean(),
-  extension: z.object({ state: z.string(), message: z.string() }),
+  extension: ExtStatus,
 });
 export type SetupStatus = z.infer<typeof SetupStatus>;
+
+/** What Setup still has to download, given where each stage runs
+ *  (`hub.SetupPlan`). A stage counts as Cloud only when it can run there:
+ *  a Provider, a model and the user's consent. */
+export const SetupPlan = z.object({
+  speechCloud: z.boolean(),
+  cleanupCloud: z.boolean(),
+  /** The Speech model is still needed on this computer. */
+  speechDownload: z.boolean(),
+});
+export type SetupPlan = z.infer<typeof SetupPlan>;
 
 // ---- settings --------------------------------------------------------------
 
@@ -338,6 +355,13 @@ export function method<P extends z.ZodType, R extends z.ZodType>(params: P, resu
 export const contract = {
   "platform.info": method(z.void(), PlatformInfo),
   "setup.status": method(z.void(), SetupStatus),
+  /** What Setup's model step still has to download (issue #49). */
+  "setup.plan": method(z.void(), SetupPlan),
+  /** Records that first-run Setup was completed, so later launches open Home. */
+  "setup.finish": method(z.void(), z.null()),
+  /** Turns the GNOME Shell extension on for this user and answers its new
+   *  state; a state other than `enabled` carries the message to show. */
+  "setup.enableExtension": method(z.void(), ExtStatus),
   "settings.summary": method(z.void(), Summary),
   "history.list": method(z.object({ query: z.string() }), HistoryPage),
   "dictionary.list": method(z.void(), z.array(DictEntry)),

@@ -32,6 +32,9 @@ const handlers: Record<string, Handler> = {
   Summary: () => api.settings.summary(),
   List: (query) => api.history.list({ query: String(query ?? "") }),
   SetupStatus: () => api.setup.status(),
+  SetupPlan: () => api.setup.plan(),
+  FinishSetup: () => api.setup.finish(),
+  EnableExtension: () => api.setup.enableExtension(),
   Copy: async (id) => {
     const { entries } = await api.history.list({ query: "" });
     return entries.find((e) => e.id === id)?.text ?? "";
@@ -70,9 +73,6 @@ const handlers: Record<string, Handler> = {
   DownloadCleanupModel: (id) => api.models.cleanupDownload({ id: String(id) }),
   DeleteCleanupModel: (id) => api.models.cleanupDelete({ id: String(id) }),
   UseCleanupModel: (id) => api.models.cleanupUse({ id: String(id) }),
-  SetupPlan: () => ({ speechCloud: false, cleanupCloud: false, speechDownload: true }),
-  FinishSetup: () => ({}),
-  EnableExtension: () => ({ state: "enabled", message: "" }),
   ProvidersPage: () => api.providers.page(),
   AddProvider: (preset, name, baseUrl, key) =>
     api.providers.add({ preset: String(preset), name: String(name), baseUrl: String(baseUrl ?? ""), key: String(key) }),

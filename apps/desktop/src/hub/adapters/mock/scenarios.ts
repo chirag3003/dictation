@@ -1,5 +1,9 @@
 import { HUB_API_VERSION, type Capabilities, type ConnectionState } from "../../contract";
 
+/** The GNOME Shell extension's state, as first-run Setup sees it
+ *  (`hub.ExtStatus`): only a `disabled` one can be enabled from the Hub. */
+export type ExtensionState = "enabled" | "disabled" | "needs-logout" | "missing" | "unknown";
+
 /** What the mock engine looks like in one situation. */
 export interface Scenario {
   label: string;
@@ -19,6 +23,17 @@ export interface Scenario {
   models?: "downloading";
   /** Downloads started on the Models screen stop with an error. */
   downloadsFail?: boolean;
+  /** The GNOME Shell extension's state in Setup's Desktop integration
+   *  step. Omitted is `enabled`, the state of a working GNOME desktop. */
+  extension?: ExtensionState;
+  /** No Providers are set up yet (Settings › Providers and Setup's
+   *  "Add a Provider"). Omitted is the one Provider of the fixtures. */
+  providers?: "none";
+  /** The Speech stage already runs in the Cloud, with consent: Setup has
+   *  nothing to download for it. */
+  speechCloud?: boolean;
+  /** The Cleanup stage already runs in the Cloud, with consent. */
+  cleanupCloud?: boolean;
 }
 
 export const ALL_CAPABILITIES: Capabilities = {
@@ -54,7 +69,9 @@ const ready: Scenario = {
 
 export const SCENARIOS = {
   ready,
-  "first-run": { ...ready, label: "First run", setupDone: false },
+  // First run: Setup, with the extension installed but still turned off,
+  // which is what a fresh install looks like.
+  "first-run": { ...ready, label: "First run", setupDone: false, extension: "disabled" },
   loading: { ...ready, label: "Loading the model", connection: "loading" },
   "service-down": { ...ready, label: "Service down", connection: "service-down" },
   "capabilities-off": { ...ready, label: "Capabilities off", capabilities: NO_CAPABILITIES },
@@ -70,8 +87,45 @@ export const SCENARIOS = {
   "models-downloading": { ...ready, label: "Models downloading", models: "downloading" },
   "models-download-fails": { ...ready, label: "Model downloads fail", downloadsFail: true },
   // Settings › Providers: nothing set up, and Cleanup already in the Cloud.
-  "providers-none": { ...ready, label: "No Providers" },
-  "stage-cloud": { ...ready, label: "Cleanup in the Cloud" },
+  "providers-none": { ...ready, label: "No Providers", providers: "none" },
+  "stage-cloud": { ...ready, label: "Cleanup in the Cloud", cleanupCloud: true },
+  // First run in the states Setup's own steps can be in: a download part
+  // way through, no Provider to pick yet, Speech already in the Cloud, an
+  // extension that can't be enabled from here, and a desktop with no
+  // GNOME extension at all (the step is dropped).
+  "setup-downloading": {
+    ...ready,
+    label: "Setup, model downloading",
+    setupDone: false,
+    extension: "disabled",
+    models: "downloading",
+  },
+  "setup-no-providers": {
+    ...ready,
+    label: "Setup, no Providers",
+    setupDone: false,
+    extension: "disabled",
+    providers: "none",
+  },
+  "setup-speech-cloud": {
+    ...ready,
+    label: "Setup, Speech in the Cloud",
+    setupDone: false,
+    extension: "disabled",
+    speechCloud: true,
+  },
+  "setup-extension-missing": {
+    ...ready,
+    label: "Setup, extension missing",
+    setupDone: false,
+    extension: "missing",
+  },
+  "setup-no-gnome": {
+    ...ready,
+    label: "Setup without GNOME",
+    setupDone: false,
+    capabilities: { ...ALL_CAPABILITIES, gnomeExtension: false },
+  },
   "service-down-caps-off": {
     ...ready,
     label: "Service down, capabilities off",

@@ -30,6 +30,9 @@ pub const EVENT_CHANNEL: &str = "hub-event";
 pub const ALLOWED_METHODS: &[&str] = &[
     "platform.info",
     "setup.status",
+    "setup.plan",
+    "setup.finish",
+    "setup.enableExtension",
     "settings.summary",
     "history.list",
     "dictionary.list",
