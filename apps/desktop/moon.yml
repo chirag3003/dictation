@@ -26,8 +26,37 @@ tasks:
     command: pnpm run tauri dev
     preset: server
     description: Tauri window on the mock adapter (beforeDevCommand starts `pnpm dev:web`).
+    deps:
+      - ~:sidecar
     options:
       interactive: false
+
+  # Moon task ids can't contain ":", so the issue's `dev:native` is `dev-native`.
+  dev-native:
+    command: pnpm run tauri dev
+    preset: server
+    description: Tauri window on the real Go sidecar, not the mock. VITE_HUB_ADAPTER is a real env var, which Vite prefers over .env.mock.
+    deps:
+      - ~:sidecar
+    env:
+      VITE_HUB_ADAPTER: tauri
+    options:
+      interactive: false
+
+  # tauri-build refuses to compile the crate without the sidecar binary, so
+  # every Rust task stages it first (tauri.conf.json > bundle > externalBin).
+  sidecar:
+    description: Stage the Go bridge next to the Tauri crate as its sidecar binary.
+    script: |
+      set -e
+      triple=$(rustc -vV | sed -n 's/^host: //p')
+      mkdir -p src-tauri/binaries
+      cp ../../packages/engine/bin/dictation-hub-bridge "src-tauri/binaries/dictation-hub-bridge-$triple"
+    deps:
+      - engine:bridge
+    toolchains: [rust]
+    outputs:
+      - src-tauri/binaries/dictation-hub-bridge-*
 
   dev-web:
     command: pnpm run dev:web
@@ -60,6 +89,8 @@ tasks:
     command: cargo check --manifest-path src-tauri/Cargo.toml --locked
     description: Type-check the Tauri crate.
     toolchains: [rust]
+    deps:
+      - ~:sidecar
     inputs:
       - src-tauri/**
       - src-tauri/Cargo.toml
@@ -72,6 +103,8 @@ tasks:
     description: Build the Tauri crate.
     preset: utility
     toolchains: [rust]
+    deps:
+      - ~:sidecar
     inputs:
       - src-tauri/**
       - src-tauri/Cargo.toml
