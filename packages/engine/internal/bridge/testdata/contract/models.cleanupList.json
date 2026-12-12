@@ -1,0 +1,35 @@
+{
+  "method": "models.cleanupList",
+  "readOnly": true,
+  "params": null,
+  "result": [
+    {
+      "id": "qwen3.5-2b-q4_k_m",
+      "name": "Qwen3.5 2B (Q4_K_M)",
+      "size": 1280835840,
+      "vram": 1887436800,
+      "speed": "fast",
+      "overBudget": false,
+      "installed": true,
+      "selected": true,
+      "downloading": false,
+      "done": 0,
+      "total": 0,
+      "error": ""
+    },
+    {
+      "id": "qwen3.5-9b-q4_k_m",
+      "name": "Qwen3.5 9B (Q4_K_M, opt-in, over budget)",
+      "size": 5680000000,
+      "vram": 6442450944,
+      "speed": "slow",
+      "overBudget": true,
+      "installed": false,
+      "selected": false,
+      "downloading": true,
+      "done": 1073741824,
+      "total": 5680000000,
+      "error": ""
+    }
+  ]
+}

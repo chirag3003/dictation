@@ -63,6 +63,7 @@ const handlers: Record<string, Handler> = {
   Reinsert: (id) => api.history.reinsert({ id: Number(id) }),
 
   // -- stubs -----------------------------------------------------------------
+<<<<<<< HEAD
   CleanupModels: () => [],
   DownloadModel: () => ({}),
   DeleteModel: () => ({}),
@@ -70,6 +71,18 @@ const handlers: Record<string, Handler> = {
   DownloadCleanupModel: () => ({}),
   DeleteCleanupModel: () => ({}),
   UseCleanupModel: () => ({}),
+=======
+  Settings: () => SETTINGS_STUB,
+  SetSetting: () => ({}),
+  SetHotkey: () => null,
+  CleanupModels: () => api.models.cleanupList(),
+  DownloadModel: (id) => api.models.download({ id: String(id) }),
+  DeleteModel: (id) => api.models.delete({ id: String(id) }),
+  UseModel: (id) => api.models.use({ id: String(id) }),
+  DownloadCleanupModel: (id) => api.models.cleanupDownload({ id: String(id) }),
+  DeleteCleanupModel: (id) => api.models.cleanupDelete({ id: String(id) }),
+  UseCleanupModel: (id) => api.models.cleanupUse({ id: String(id) }),
+>>>>>>> hub/47
   SetupPlan: () => ({ speechCloud: false, cleanupCloud: false, speechDownload: true }),
   FinishSetup: () => ({}),
   EnableExtension: () => ({ state: "enabled", message: "" }),

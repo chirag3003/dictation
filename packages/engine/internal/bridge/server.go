@@ -23,6 +23,9 @@ type Server struct {
 	// probe reports the connection state the status card shows; it backs
 	// WatchState. May be nil, in which case nothing is watched.
 	probe func(context.Context) (string, error)
+	// models lists the Speech and Cleanup models for WatchDownloads; nil
+	// when the platform has none.
+	models func() ([]downloadState, error)
 
 	// mic is the mic test, nil without a microphone.
 	mic *micTest
@@ -43,6 +46,9 @@ func New(h Hub, logw io.Writer) *Server {
 			}
 			return pageState(p), nil
 		}
+	}
+	if h.Models != nil {
+		s.models = func() ([]downloadState, error) { return downloads(h.Models) }
 	}
 	registerMethods(s.reg, h)
 	var mt *micTest

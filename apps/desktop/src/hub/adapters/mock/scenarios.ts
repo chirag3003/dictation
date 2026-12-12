@@ -15,6 +15,10 @@ export interface Scenario {
   dictionary?: "empty" | "error";
   /** History is turned off in Settings › History & privacy. */
   historyOff?: boolean;
+  /** The Models screen starts with a download frozen part-way. */
+  models?: "downloading";
+  /** Downloads started on the Models screen stop with an error. */
+  downloadsFail?: boolean;
 }
 
 export const ALL_CAPABILITIES: Capabilities = {
@@ -63,6 +67,8 @@ export const SCENARIOS = {
   // ships a Default, so only the mock can be in this state.
   "styles-empty": { ...ready, label: "No Styles" },
   "history-off": { ...ready, label: "History off", historyOff: true },
+  "models-downloading": { ...ready, label: "Models downloading", models: "downloading" },
+  "models-download-fails": { ...ready, label: "Model downloads fail", downloadsFail: true },
   "service-down-caps-off": {
     ...ready,
     label: "Service down, capabilities off",

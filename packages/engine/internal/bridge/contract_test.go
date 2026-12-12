@@ -68,6 +68,13 @@ func contractHub() Hub {
 		Models: fixedModels{models: []hub.Model{{
 			ID: "nemotron-en-0.6b-560ms-int8", Name: "Nemotron Speech Streaming EN 0.6B (int8, 560 ms)",
 			Size: 463945051, Installed: true, Streaming: true, Selected: true,
+		}}, cleanup: []hub.CleanupModel{{
+			ID: "qwen3.5-2b-q4_k_m", Name: "Qwen3.5 2B (Q4_K_M)", Size: 1280835840,
+			VRAM: 1800 << 20, Speed: "fast", Installed: true, Selected: true,
+		}, {
+			ID: "qwen3.5-9b-q4_k_m", Name: "Qwen3.5 9B (Q4_K_M, opt-in, over budget)", Size: 5680000000,
+			VRAM: 6 << 30, Speed: "slow", OverBudget: true, Downloading: true, Done: 1 << 30, Total: 5680000000,
+			Error: "",
 		}}},
 		Styles: fixedStyles{page: hub.StylesPage{Active: true, Styles: []hub.StyleView{
 			{
@@ -124,9 +131,19 @@ func (f fixedDictionary) Edit(string, string, float64) (hub.Result, error) {
 
 func (f fixedDictionary) Remove(string) (hub.Result, error) { return hub.Result{Applied: true}, nil }
 
-type fixedModels struct{ models []hub.Model }
+type fixedModels struct {
+	models  []hub.Model
+	cleanup []hub.CleanupModel
+}
 
-func (f fixedModels) Models() ([]hub.Model, error) { return f.models, nil }
+func (f fixedModels) Models() ([]hub.Model, error)               { return f.models, nil }
+func (f fixedModels) CleanupModels() ([]hub.CleanupModel, error) { return f.cleanup, nil }
+func (fixedModels) Download(string) error                        { return nil }
+func (fixedModels) Delete(string) error                          { return nil }
+func (fixedModels) Use(string) error                             { return nil }
+func (fixedModels) DownloadCleanup(string) error                 { return nil }
+func (fixedModels) DeleteCleanup(string) error                   { return nil }
+func (fixedModels) UseCleanup(string) error                      { return nil }
 
 // fixedStyles answers with a canned Styles page and canned results, so
 // the golden files only change when the contract does.

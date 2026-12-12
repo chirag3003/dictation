@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 /**
  * Settings: the sub-page tabs and the pages. General, History & privacy
  * and Advanced live here (issue #46); Writing, Models and Providers are
@@ -29,9 +30,24 @@ function Page({ section }: { section: SettingsSection }) {
       return <p className="lede" data-section={section} />;
   }
 }
+=======
+import type { SettingsSection } from "../../app/navigation";
+import { ModelsPage } from "./models/ModelsPage";
+>>>>>>> hub/47
 
 export function SettingsScreen({ section }: { section: SettingsSection }) {
+<<<<<<< HEAD
   const { navigate } = useNavigation();
+=======
+  if (section === "models") {
+    return (
+      <>
+        <h1>Settings</h1>
+        <ModelsPage />
+      </>
+    );
+  }
+>>>>>>> hub/47
   return (
     <div className={styles.page}>
       <h1>Settings</h1>

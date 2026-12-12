@@ -464,6 +464,7 @@ func (f *fakeDictionary) Remove(phrase string) (hub.Result, error) {
 }
 
 type fakeModels struct {
+	fixedModels
 	models []hub.Model
 	err    error
 }

@@ -1,0 +1,8 @@
+{
+  "method": "models.cleanupDownload",
+  "readOnly": false,
+  "params": {
+    "id": "qwen3.5-2b-q4_k_m"
+  },
+  "result": null
+}

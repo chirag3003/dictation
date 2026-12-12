@@ -117,3 +117,9 @@ export function useConnection(): Connection {
     pageError: page.error,
   });
 }
+
+/** The Cleanup models, smallest first. */
+export function useCleanupModels() {
+  const api = useHub();
+  return useQuery({ queryKey: ["models", "cleanupList"], queryFn: () => api.models.cleanupList() });
+}
