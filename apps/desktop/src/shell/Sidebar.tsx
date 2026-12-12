@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { useNavigation, type Route } from "../app/navigation";
+import { useCapabilities } from "../hub/react";
+import { windowChrome } from "./chrome";
 import { StatusCard } from "./StatusCard";
 import styles from "./Sidebar.module.css";
 
@@ -17,6 +19,7 @@ const styleItem: Item = { label: "Styles", route: { name: "styles" }, icon: <svg
 const settings: Item = { label: "Settings", route: { name: "settings", section: "general" }, icon: <svg {...svg}><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg> };
 
 export function Sidebar() {
+  const chrome = windowChrome(useCapabilities());
   const { route, navigate } = useNavigation();
   const item = (it: Item) => (
     <button
@@ -31,7 +34,7 @@ export function Sidebar() {
     </button>
   );
   return (
-    <nav className={styles.side} aria-label="Main" data-tauri-drag-region>
+    <nav className={styles.side} aria-label="Main" data-window-chrome={chrome} data-tauri-drag-region>
       <div className={styles.brand}>
         <div className={styles.mark} aria-hidden="true">
           {[5, 10, 7, 11, 4].map((h, i) => (

@@ -7,3 +7,5 @@
 .nav[aria-current="page"] { background: var(--acc-soft); color: var(--acc); font-weight: 600; }
 .nav svg { width: 18px; height: 18px; }
 .spacer { flex: 1; }
+/* macOS: the native traffic lights sit over the top-left; keep the brand clear of them. */
+.side[data-window-chrome="native"] { padding-top: 44px; }

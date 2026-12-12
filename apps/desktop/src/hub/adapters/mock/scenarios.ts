@@ -30,6 +30,7 @@ export const ALL_CAPABILITIES: Capabilities = {
   rightCtrl: true,
   installedApps: true,
   serviceStartHint: true,
+  nativeWindowControls: false,
 };
 
 export const NO_CAPABILITIES: Capabilities = {
@@ -40,6 +41,28 @@ export const NO_CAPABILITIES: Capabilities = {
   gnomeExtension: false,
   rightCtrl: false,
   installedApps: false,
+  serviceStartHint: false,
+  nativeWindowControls: false,
+};
+
+/** Linux/GNOME: everything the engine can do, and our own window buttons. */
+export const LINUX_CAPABILITIES: Capabilities = ALL_CAPABILITIES;
+
+/** macOS: no GNOME extension, no systemd hint, no right-Ctrl choice, and
+ *  native traffic lights instead of our buttons. */
+export const MACOS_CAPABILITIES: Capabilities = {
+  ...ALL_CAPABILITIES,
+  gnomeExtension: false,
+  rightCtrl: false,
+  serviceStartHint: false,
+  nativeWindowControls: true,
+};
+
+/** Windows: as macOS, but with our own window buttons. */
+export const WINDOWS_CAPABILITIES: Capabilities = {
+  ...ALL_CAPABILITIES,
+  gnomeExtension: false,
+  rightCtrl: false,
   serviceStartHint: false,
 };
 
@@ -72,6 +95,12 @@ export const SCENARIOS = {
   // Settings › Providers: nothing set up, and Cleanup already in the Cloud.
   "providers-none": { ...ready, label: "No Providers" },
   "stage-cloud": { ...ready, label: "Cleanup in the Cloud" },
+  // Platform presets: the capabilities a native engine on that platform
+  // reports, so each Hub can be previewed on any machine. Linux is the
+  // fully-featured engine today (ALL_CAPABILITIES).
+  "platform-linux": { ...ready, label: "Platform: Linux/GNOME", capabilities: LINUX_CAPABILITIES },
+  "platform-macos": { ...ready, label: "Platform: macOS", capabilities: MACOS_CAPABILITIES },
+  "platform-windows": { ...ready, label: "Platform: Windows", capabilities: WINDOWS_CAPABILITIES },
   "service-down-caps-off": {
     ...ready,
     label: "Service down, capabilities off",
