@@ -43,4 +43,15 @@ export const scenarios: ParityScenario[] = [
   // Setup fills the window with no sidebar (parent spec story 16).
   { screen: "setup-layout", theme: "light", mock: "first-run" },
   { screen: "setup-layout", theme: "dark", mock: "first-run" },
+
+  // The Styles screen: the list, a Style being edited, Customize open and
+  // the empty list (issue #45).
+  { screen: "styles-list", theme: "light", mock: "ready" },
+  { screen: "styles-list", theme: "dark", mock: "ready" },
+  { screen: "styles-editing", theme: "light", mock: "ready" },
+  { screen: "styles-editing", theme: "dark", mock: "ready" },
+  { screen: "styles-custom-open", theme: "light", mock: "ready" },
+  { screen: "styles-custom-open", theme: "dark", mock: "ready" },
+  { screen: "styles-empty", theme: "light", mock: "styles-empty" },
+  { screen: "styles-empty", theme: "dark", mock: "styles-empty" },
 ];
