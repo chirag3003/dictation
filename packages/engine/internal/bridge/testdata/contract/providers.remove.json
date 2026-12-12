@@ -1,0 +1,8 @@
+{
+  "method": "providers.remove",
+  "readOnly": false,
+  "params": {
+    "id": "openai-1"
+  },
+  "result": null
+}

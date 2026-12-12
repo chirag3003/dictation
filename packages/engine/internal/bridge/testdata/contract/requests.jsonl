@@ -5,9 +5,11 @@
 {"jsonrpc":"2.0","id":12,"method":"models.cleanupList","params":null}
 {"jsonrpc":"2.0","id":16,"method":"models.list","params":null}
 {"jsonrpc":"2.0","id":18,"method":"platform.info","params":null}
-{"jsonrpc":"2.0","id":19,"method":"settings.get","params":null}
-{"jsonrpc":"2.0","id":20,"method":"settings.micLevel","params":null}
-{"jsonrpc":"2.0","id":25,"method":"settings.summary","params":null}
-{"jsonrpc":"2.0","id":26,"method":"setup.status","params":null}
-{"jsonrpc":"2.0","id":29,"method":"styles.installedApps","params":null}
-{"jsonrpc":"2.0","id":30,"method":"styles.list","params":null}
+{"jsonrpc":"2.0","id":22,"method":"providers.page","params":null}
+{"jsonrpc":"2.0","id":26,"method":"providers.stagePage","params":{"stage":"cleanup"}}
+{"jsonrpc":"2.0","id":28,"method":"settings.get","params":null}
+{"jsonrpc":"2.0","id":29,"method":"settings.micLevel","params":null}
+{"jsonrpc":"2.0","id":34,"method":"settings.summary","params":null}
+{"jsonrpc":"2.0","id":35,"method":"setup.status","params":null}
+{"jsonrpc":"2.0","id":38,"method":"styles.installedApps","params":null}
+{"jsonrpc":"2.0","id":39,"method":"styles.list","params":null}

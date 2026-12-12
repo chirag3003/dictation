@@ -1,0 +1,14 @@
+{
+  "method": "providers.add",
+  "readOnly": false,
+  "params": {
+    "preset": "custom",
+    "name": "Ollama",
+    "baseUrl": "http://localhost:11434/v1",
+    "key": "sk-example"
+  },
+  "result": {
+    "id": "custom-1",
+    "note": "Key saved; it works"
+  }
+}

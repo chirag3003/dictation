@@ -1,0 +1,11 @@
+{
+  "method": "providers.test",
+  "readOnly": false,
+  "params": {
+    "id": "openai-1"
+  },
+  "result": {
+    "id": "openai-1",
+    "note": "The key works"
+  }
+}

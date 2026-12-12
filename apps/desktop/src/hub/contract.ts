@@ -252,6 +252,76 @@ export const SettingsValues = z.object({
   cleanupStatus: z.string(),
 });
 export type SettingsValues = z.infer<typeof SettingsValues>;
+// ---- providers and stages --------------------------------------------------
+
+/** A Provider preset in the add-a-Provider form. */
+export const PresetInfo = z.object({
+  id: z.string(),
+  name: z.string(),
+  baseUrl: z.string(),
+  /** Custom: the user gives the base URL. */
+  needsUrl: z.boolean(),
+  /** Recommended Speech and Cleanup models; empty for none. */
+  speech: z.string(),
+  cleanup: z.string(),
+});
+export type PresetInfo = z.infer<typeof PresetInfo>;
+
+/** A Provider the user set up. It never carries a key. */
+export const ProviderInfo = z.object({
+  id: z.string(),
+  name: z.string(),
+  preset: z.string(),
+  presetName: z.string(),
+  baseUrl: z.string(),
+});
+export type ProviderInfo = z.infer<typeof ProviderInfo>;
+
+export const ProvidersPage = z.object({
+  presets: z.array(PresetInfo),
+  providers: z.array(ProviderInfo),
+});
+export type ProvidersPage = z.infer<typeof ProvidersPage>;
+
+/** The outcome of saving or testing a key: a note, or a warning when the
+ *  check failed (the key is saved anyway). Empty fields are omitted. */
+export const KeyResult = z.object({
+  id: z.string().default(""),
+  note: z.string().default(""),
+  warning: z.string().default(""),
+});
+export type KeyResult = z.infer<typeof KeyResult>;
+
+export const STAGES = ["speech", "cleanup"] as const;
+export const StageName = z.enum(STAGES);
+export type StageName = z.infer<typeof StageName>;
+
+/** A Provider as a stage's picker sees it. */
+export const StageProvider = z.object({
+  id: z.string(),
+  name: z.string(),
+  presetName: z.string(),
+  /** The preset's model for the stage; empty for none. */
+  recommended: z.string(),
+  /** The user agreed to send the stage's data to it. */
+  consented: z.boolean(),
+});
+export type StageProvider = z.infer<typeof StageProvider>;
+
+/** One stage's Local/Cloud switch, the same for Speech and Cleanup. */
+export const StagePage = z.object({
+  stage: StageName,
+  label: z.string(),
+  mode: z.enum(["local", "cloud"]),
+  provider: z.string(),
+  model: z.string(),
+  /** For the consent dialog. */
+  whatIsSent: z.string(),
+  /** "ready (…)" or "error: …" while Cloud. */
+  status: z.string(),
+  providers: z.array(StageProvider),
+});
+export type StagePage = z.infer<typeof StagePage>;
 
 // ---- methods ---------------------------------------------------------------
 
@@ -317,6 +387,26 @@ export const contract = {
   "settings.startMicTest": method(z.object({ device: z.string() }), z.null()),
   "settings.micLevel": method(z.void(), z.number()),
   "settings.stopMicTest": method(z.void(), z.null()),
+  // Providers and the Local/Cloud stage switches (issue #48). Keys go in
+  // once (add, replaceKey) and are never read back.
+  "providers.page": method(z.void(), ProvidersPage),
+  "providers.add": method(
+    z.object({ preset: z.string(), name: z.string(), baseUrl: z.string(), key: z.string() }),
+    KeyResult,
+  ),
+  "providers.replaceKey": method(z.object({ id: z.string(), key: z.string() }), KeyResult),
+  "providers.test": method(z.object({ id: z.string() }), KeyResult),
+  /** Refused while a stage uses the Provider. */
+  "providers.remove": method(z.object({ id: z.string() }), z.null()),
+  /** The Provider's model list for a stage; fails when it can't be fetched. */
+  "providers.models": method(z.object({ id: z.string(), stage: StageName }), z.array(z.string())),
+  "providers.stagePage": method(z.object({ stage: StageName }), StagePage),
+  "providers.setStage": method(
+    z.object({ stage: StageName, mode: z.enum(["local", "cloud"]), provider: z.string(), model: z.string() }),
+    ChangeResult,
+  ),
+  /** The one-time consent to send a stage's data to a Provider. */
+  "providers.giveConsent": method(z.object({ stage: StageName, provider: z.string() }), z.null()),
 } as const;
 
 export type Contract = typeof contract;

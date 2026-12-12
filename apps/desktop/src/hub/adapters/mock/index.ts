@@ -19,11 +19,9 @@ import {
   stylesFixture,
   SUMMARY,
 } from "./fixtures";
-<<<<<<< HEAD
 import { createSettingsMock } from "./settings";
-=======
 import { createModelsMock } from "./models";
->>>>>>> hub/47
+import { createProvidersMock } from "./providers";
 import { SCENARIOS, type Scenario, type ScenarioName } from "./scenarios";
 
 export { SCENARIOS, SCENARIO_NAMES, type ScenarioName } from "./scenarios";
@@ -89,16 +87,16 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
     return e;
   };
 
-<<<<<<< HEAD
   // The Settings screen's live values and mic test (settings.ts).
   const { micRunning, ...settingsHandlers } = createSettingsMock({
     connection: () => sc().connection,
-=======
+    emit: (event) => controller.emit(event),
+  });
+
   // The Models screen's lists and simulated downloads.
   const modelsMock = createModelsMock({
     mode: () => sc().models ?? "idle",
     failing: () => sc().downloadsFail === true,
->>>>>>> hub/47
     emit: (event) => controller.emit(event),
   });
 
@@ -207,6 +205,8 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
     },
     "history.reinsert": ({ id }: { id: number }) => actionEntry(id).insertionMethod,
     ...settingsHandlers,
+    ...modelsMock,
+    ...createProvidersMock(sc, name),
   };
 
   const transport: HubTransport = {

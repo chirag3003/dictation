@@ -69,6 +69,9 @@ export const SCENARIOS = {
   "history-off": { ...ready, label: "History off", historyOff: true },
   "models-downloading": { ...ready, label: "Models downloading", models: "downloading" },
   "models-download-fails": { ...ready, label: "Model downloads fail", downloadsFail: true },
+  // Settings › Providers: nothing set up, and Cleanup already in the Cloud.
+  "providers-none": { ...ready, label: "No Providers" },
+  "stage-cloud": { ...ready, label: "Cleanup in the Cloud" },
   "service-down-caps-off": {
     ...ready,
     label: "Service down, capabilities off",

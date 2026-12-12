@@ -24,8 +24,10 @@ type Hub struct {
 	Styles     StylesAPI
 	// Config backs the Settings screen's values and changes; Mic its
 	// microphone test.
-	Config ConfigAPI
-	Mic    MicAPI
+	Config    ConfigAPI
+	Mic       MicAPI
+	Providers ProvidersAPI
+	Stages    StagesAPI
 	// InstalledApps lists the desktop apps for the Styles screen's App
 	// picker; in practice hub.InstalledApps.
 	InstalledApps func() []hub.InstalledApp
@@ -289,6 +291,7 @@ func registerMethods(r *Registry, h Hub) {
 				return h.Styles.Try(p.Style, p.Text)
 			})
 	}
+	registerProviderMethods(r, h)
 	if h.InstalledApps != nil {
 		DeclareVoid(r, "styles.installedApps", true, func(context.Context) ([]hub.InstalledApp, error) {
 			return h.InstalledApps(), nil

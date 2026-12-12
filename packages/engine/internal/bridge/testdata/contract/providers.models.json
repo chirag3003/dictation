@@ -1,0 +1,12 @@
+{
+  "method": "providers.models",
+  "readOnly": false,
+  "params": {
+    "id": "openai-1",
+    "stage": "cleanup"
+  },
+  "result": [
+    "gpt-4.1-nano",
+    "gpt-4.1-mini"
+  ]
+}

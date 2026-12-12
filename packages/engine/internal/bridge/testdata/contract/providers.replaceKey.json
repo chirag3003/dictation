@@ -1,0 +1,12 @@
+{
+  "method": "providers.replaceKey",
+  "readOnly": false,
+  "params": {
+    "id": "openai-1",
+    "key": "sk-new"
+  },
+  "result": {
+    "id": "openai-1",
+    "warning": "Key saved, but the check failed: 401 Unauthorized"
+  }
+}

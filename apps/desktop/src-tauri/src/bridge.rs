@@ -61,6 +61,15 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "settings.startMicTest",
     "settings.micLevel",
     "settings.stopMicTest",
+    "providers.page",
+    "providers.add",
+    "providers.replaceKey",
+    "providers.test",
+    "providers.remove",
+    "providers.models",
+    "providers.stagePage",
+    "providers.setStage",
+    "providers.giveConsent",
 ];
 
 /// Whether the Hub API lets the frontend call `method`.
