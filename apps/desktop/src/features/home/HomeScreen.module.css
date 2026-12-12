@@ -1,0 +1,37 @@
+/* Home, ported rule for rule from the current Hub's app.css ("Home" and
+   the shared controls it uses), so the screen is pixel-identical. */
+.hotkey { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 16px 18px; border-radius: var(--r-card); background: var(--acc-soft); margin: 18px 0 26px; }
+.hotkey .keys { display: flex; gap: 4px; }
+.keys kbd { font: 500 12px var(--font-mono); padding: 3px 8px; border-radius: 6px; background: var(--card); border: 1px solid var(--line2); border-bottom-width: 2px; }
+.hotkey p { flex: 1 1 300px; margin: 0; }
+
+.btn { height: 34px; padding: 0 14px; border-radius: var(--r-control); border: 1px solid var(--line2); background: var(--card); font-weight: 500; font-size: 13px; white-space: nowrap; }
+.btn:hover { border-color: var(--faint); }
+
+.field { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line2); background: var(--card); color: var(--faint); }
+.field input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); }
+
+.group { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); margin: 22px 4px 10px; }
+.card { border-radius: var(--r-card); border: 1px solid var(--line); background: var(--card); box-shadow: var(--sh); overflow: hidden; }
+
+.entry { display: flex; gap: 14px; padding: 16px 18px; }
+.entry + .entry { border-top: 1px solid var(--line); }
+.appIcon { flex: 0 0 30px; height: 30px; border-radius: 8px; background: var(--sunk); color: var(--muted); font-weight: 600; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.entry .body { flex: 1; min-width: 0; }
+.meta { display: flex; gap: 8px; align-items: baseline; font-size: 13px; margin-bottom: 4px; }
+.meta b { font-weight: 600; }
+.faint { color: var(--faint); }
+.text { white-space: pre-wrap; word-break: break-word; font-size: 14.5px; line-height: 1.55; }
+.details { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--sunk); font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+.acts { display: flex; gap: 4px; margin: 10px 0 0 -8px; opacity: .75; }
+.entry:hover .acts, .entry:focus-within .acts { opacity: 1; }
+.acts .del { margin-left: auto; }
+
+.ghost { height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.ghost:hover { background: var(--sunk); color: var(--text); }
+.ghost svg { width: 14px; height: 14px; }
+
+.empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+.empty strong { display: block; font: 400 26px var(--font-display); color: var(--text); margin-bottom: 6px; }
+.stateActions { margin-top: 16px; display: flex; gap: 8px; justify-content: center; }

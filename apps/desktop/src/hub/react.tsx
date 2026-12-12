@@ -4,7 +4,7 @@
  * hooks; they never touch an adapter.
  */
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import type { HubApi } from "./api";
 import type { Capabilities } from "./contract";
 import type { MockController } from "./adapters/mock";
@@ -64,7 +64,13 @@ export function useSummary() {
 
 export function useHistory(query = "") {
   const api = useHub();
-  return useQuery({ queryKey: ["history", "list", query], queryFn: () => api.history.list({ query }) });
+  // The previous results stay on screen while a search refetches, so
+  // History never flickers (the current Hub behaves the same).
+  return useQuery({
+    queryKey: ["history", "list", query],
+    queryFn: () => api.history.list({ query }),
+    placeholderData: keepPreviousData,
+  });
 }
 
 const NONE: Capabilities = {
