@@ -1,0 +1,8 @@
+{
+  "method": "history.copyTranscript",
+  "readOnly": true,
+  "params": {
+    "id": 1
+  },
+  "result": "remember to renew the domain"
+}

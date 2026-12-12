@@ -23,9 +23,16 @@ type Hub struct {
 }
 
 // HistoryAPI is hub.History's List, the part the History screen and the
-// status card's recovery probe use.
+// status card's recovery probe use, and the per-entry actions of Home:
+// Copy and CopyTranscript return the text (the Hub's clipboard write is on
+// its side), Delete removes an entry and Reinsert places its text in the
+// previously focused app, returning the Insertion method.
 type HistoryAPI interface {
 	List(query string) (hub.Page, error)
+	Delete(id int64) error
+	Text(id int64) (string, error)
+	Transcript(id int64) (string, error)
+	Reinsert(id int64) (string, error)
 }
 
 // SettingsAPI is hub.Settings's Summary, the part the status card shows.
@@ -70,6 +77,12 @@ type historyListParams struct {
 	Query string `json:"query"`
 }
 
+// historyIDParams is the params of history.copy, history.copyTranscript,
+// history.delete and history.reinsert (`HistoryId` in contract.ts).
+type historyIDParams struct {
+	ID int64 `json:"id"`
+}
+
 // registerMethods registers the Hub API methods implemented so far. The
 // rest of HubService follows the same three lines each; the golden
 // contract and the e2e smoke test pick new ones up from the Registry.
@@ -99,6 +112,22 @@ func registerMethods(r *Registry, h Hub) {
 		Declare(r, "history.list", true, historyListParams{},
 			func(_ context.Context, p historyListParams) (hub.Page, error) {
 				return h.History.List(p.Query)
+			})
+		Declare(r, "history.copy", true, historyIDParams{ID: 1},
+			func(_ context.Context, p historyIDParams) (string, error) {
+				return h.History.Text(p.ID)
+			})
+		Declare(r, "history.copyTranscript", true, historyIDParams{ID: 1},
+			func(_ context.Context, p historyIDParams) (string, error) {
+				return h.History.Transcript(p.ID)
+			})
+		Declare(r, "history.delete", false, historyIDParams{ID: 1},
+			func(_ context.Context, p historyIDParams) (any, error) {
+				return nil, h.History.Delete(p.ID)
+			})
+		Declare(r, "history.reinsert", false, historyIDParams{ID: 1},
+			func(_ context.Context, p historyIDParams) (string, error) {
+				return h.History.Reinsert(p.ID)
 			})
 	}
 }

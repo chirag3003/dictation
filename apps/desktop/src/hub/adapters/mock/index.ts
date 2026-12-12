@@ -43,6 +43,14 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
   const sc = () => SCENARIOS[name];
   const history = historyFixture(now);
 
+  /** The entry an action works on: the service must be up, the entry there. */
+  const actionEntry = (id: number) => {
+    if (sc().connection === "service-down") throw new HubError("engine", "Dictation isn't running.");
+    const e = history.find((x) => x.id === id);
+    if (!e) throw new HubError("engine", "That dictation no longer exists.");
+    return e;
+  };
+
   const handlers: Handlers = {
     "platform.info": () => ({
       version: "0.0.0-mock",
@@ -56,6 +64,7 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
     "settings.summary": () => SUMMARY,
     "history.list": ({ query }: { query: string }) => {
       const { connection } = sc();
+      if (sc().historyOff) return { state: "history-off", entries: [] };
       if (connection === "service-down") return { state: "service-down", entries: [] };
       if (connection === "loading") return { state: "loading", entries: [] };
       const q = query.trim().toLowerCase();
@@ -64,6 +73,14 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
         : history;
       return { state: "ok", entries };
     },
+    "history.copy": ({ id }: { id: number }) => actionEntry(id).text,
+    "history.copyTranscript": ({ id }: { id: number }) => actionEntry(id).transcript,
+    "history.delete": ({ id }: { id: number }) => {
+      const e = actionEntry(id);
+      history.splice(history.indexOf(e), 1);
+      return null;
+    },
+    "history.reinsert": ({ id }: { id: number }) => actionEntry(id).insertionMethod,
   };
 
   const transport: HubTransport = {

@@ -32,6 +32,10 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "setup.status",
     "settings.summary",
     "history.list",
+    "history.copy",
+    "history.copyTranscript",
+    "history.delete",
+    "history.reinsert",
 ];
 
 /// Whether the Hub API lets the frontend call `method`.
@@ -313,7 +317,7 @@ mod tests {
         for method in ALLOWED_METHODS {
             assert!(is_allowed(method), "{method} must be allowed");
         }
-        for method in ["history.delete", "settings.set", "rpc.methods", "", "platform.Info"] {
+        for method in ["history.export", "settings.set", "rpc.methods", "", "platform.Info"] {
             assert!(!is_allowed(method), "{method} must be refused");
         }
     }

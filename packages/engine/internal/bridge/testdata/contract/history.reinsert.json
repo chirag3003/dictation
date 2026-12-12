@@ -1,0 +1,8 @@
+{
+  "method": "history.reinsert",
+  "readOnly": false,
+  "params": {
+    "id": 1
+  },
+  "result": "paste"
+}

@@ -10,6 +10,8 @@ export interface Scenario {
   connection: ConnectionState;
   capabilities: Capabilities;
   apiVersion: number;
+  /** History is turned off in Settings › History & privacy. */
+  historyOff?: boolean;
 }
 
 export const ALL_CAPABILITIES: Capabilities = {
@@ -52,6 +54,13 @@ export const SCENARIOS = {
   "setup-status-fails": { ...ready, label: "SetupStatus fails", setupStatusFails: true },
   "bridge-unavailable": { ...ready, label: "Helper crashed", connection: "bridge-unavailable" },
   incompatible: { ...ready, label: "Incompatible engine", apiVersion: HUB_API_VERSION + 1 },
+  "history-off": { ...ready, label: "History off", historyOff: true },
+  "service-down-caps-off": {
+    ...ready,
+    label: "Service down, capabilities off",
+    connection: "service-down",
+    capabilities: NO_CAPABILITIES,
+  },
 } as const satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

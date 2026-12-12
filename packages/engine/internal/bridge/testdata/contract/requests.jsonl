@@ -1,4 +1,6 @@
-{"jsonrpc":"2.0","id":1,"method":"history.list","params":{"query":""}}
-{"jsonrpc":"2.0","id":2,"method":"platform.info","params":null}
-{"jsonrpc":"2.0","id":3,"method":"settings.summary","params":null}
-{"jsonrpc":"2.0","id":4,"method":"setup.status","params":null}
+{"jsonrpc":"2.0","id":1,"method":"history.copy","params":{"id":1}}
+{"jsonrpc":"2.0","id":2,"method":"history.copyTranscript","params":{"id":1}}
+{"jsonrpc":"2.0","id":4,"method":"history.list","params":{"query":""}}
+{"jsonrpc":"2.0","id":6,"method":"platform.info","params":null}
+{"jsonrpc":"2.0","id":7,"method":"settings.summary","params":null}
+{"jsonrpc":"2.0","id":8,"method":"setup.status","params":null}

@@ -1,0 +1,8 @@
+{
+  "method": "history.delete",
+  "readOnly": false,
+  "params": {
+    "id": 1
+  },
+  "result": null
+}
