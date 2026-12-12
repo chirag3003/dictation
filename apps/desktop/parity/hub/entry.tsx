@@ -3,9 +3,9 @@
  * mock adapter, without the dev panel, in a page the harness can drive.
  *
  * The scenario comes from `?scenario=`. A tiny driver installed on `window`
- * opens the toasts and dialogs the current Hub opens from its own UI, since
- * the new Hub's screens don't trigger them yet; when they do, the screen
- * drivers in `screens.ts` switch to the real interactions.
+ * opens the toasts and dialogs the current Hub opens from its own UI; the
+ * screen drivers in `screens.ts` use real interactions wherever the new Hub
+ * now triggers them itself, and the driver for the rest.
  */
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";

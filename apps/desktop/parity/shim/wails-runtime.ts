@@ -71,6 +71,8 @@ const handlers: Record<string, Handler> = {
     const { entries } = await api.history.list({ query: "" });
     return entries.find((e) => e.id === id)?.transcript ?? "";
   },
+  Delete: (id) => api.history.delete({ id: Number(id) }),
+  Reinsert: (id) => api.history.reinsert({ id: Number(id) }),
 
   // -- stubs -----------------------------------------------------------------
   Settings: () => SETTINGS_STUB,
@@ -84,8 +86,6 @@ const handlers: Record<string, Handler> = {
   DownloadCleanupModel: () => ({}),
   DeleteCleanupModel: () => ({}),
   UseCleanupModel: () => ({}),
-  Delete: () => ({}),
-  Reinsert: () => ({}),
   SetupPlan: () => ({ speechCloud: false, cleanupCloud: false, speechDownload: true }),
   FinishSetup: () => ({}),
   EnableExtension: () => ({ state: "enabled", message: "" }),

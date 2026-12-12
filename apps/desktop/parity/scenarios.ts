@@ -43,4 +43,18 @@ export const scenarios: ParityScenario[] = [
   // Setup fills the window with no sidebar (parent spec story 16).
   { screen: "setup-layout", theme: "light", mock: "first-run" },
   { screen: "setup-layout", theme: "dark", mock: "first-run" },
+
+  // Home: the populated history, an empty search, and every state that
+  // explains an empty list (parent spec: service-down, history-off,
+  // loading — the wording of the current Hub).
+  { screen: "home", theme: "light", mock: "ready" },
+  { screen: "home", theme: "dark", mock: "ready" },
+  { screen: "home-empty-search", theme: "light", mock: "ready" },
+  { screen: "home-empty-search", theme: "dark", mock: "ready" },
+  { screen: "home", theme: "light", mock: "service-down" },
+  { screen: "home", theme: "dark", mock: "service-down" },
+  { screen: "home", theme: "light", mock: "history-off" },
+  { screen: "home", theme: "dark", mock: "history-off" },
+  { screen: "home", theme: "light", mock: "loading" },
+  { screen: "home", theme: "dark", mock: "loading" },
 ];
