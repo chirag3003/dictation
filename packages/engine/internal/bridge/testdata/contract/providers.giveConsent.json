@@ -1,0 +1,9 @@
+{
+  "method": "providers.giveConsent",
+  "readOnly": false,
+  "params": {
+    "stage": "cleanup",
+    "provider": "openai-1"
+  },
+  "result": null
+}

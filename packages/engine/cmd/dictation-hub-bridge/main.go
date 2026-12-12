@@ -50,13 +50,15 @@ func main() {
 	var cfg hub.ConfigService
 	var dictSvc hub.DictionaryService
 	var styleSvc hub.StyleService
+	var provSvc hub.ProviderService
+	var stageSvc hub.StageService
 	var ins hub.Inserter
 	var ext hub.Extensions
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
 		c := dbusapi.NewClient(conn)
-		svc, cfg, dictSvc, styleSvc, ins, ext = c, c, c, c, dbusapi.NewShell(conn), hub.ShellExtensions{Conn: conn}
+		svc, cfg, dictSvc, styleSvc, provSvc, stageSvc, ins, ext = c, c, c, c, c, c, dbusapi.NewShell(conn), hub.ShellExtensions{Conn: conn}
 		defer conn.Close()
 	}
 	var hotkey hub.Hotkey
@@ -77,6 +79,8 @@ func main() {
 		Dictionary:    hub.NewDictionary(paths.DictionaryFile(), dictSvc),
 		Models:        settings, // speech models for the Dictionary screen's hint
 		Styles:        hub.NewStyles(paths.StylesFile(), paths.ConfigFile(), styleSvc),
+		Providers:     hub.NewProviders(provSvc),
+		Stages:        hub.NewStages(stageSvc),
 		InstalledApps: hub.InstalledApps,
 		Version:       version,
 	}, os.Stderr)

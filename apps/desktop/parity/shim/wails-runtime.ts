@@ -14,7 +14,7 @@
  * The scenario comes from the page's `?scenario=` query parameter.
  */
 import { createMockAdapter, SCENARIO_NAMES, type ScenarioName } from "../../src/hub/adapters/mock";
-import type { StyleShape } from "../../src/hub/contract";
+import type { StageName, StyleShape } from "../../src/hub/contract";
 
 const wanted = new URLSearchParams(location.search).get("scenario") ?? "ready";
 const name: ScenarioName = (SCENARIO_NAMES as readonly string[]).includes(wanted)
@@ -89,22 +89,23 @@ const handlers: Record<string, Handler> = {
   StartMicTest: () => ({}),
   StopMicTest: () => ({}),
   MicLevel: () => 0.12,
-  ProvidersPage: () => ({ providers: [] }),
-  AddProvider: () => ({}),
-  ReplaceProviderKey: () => ({}),
-  TestProvider: () => ({ ok: true, note: "" }),
-  RemoveProvider: () => ({}),
-  ProviderModels: () => ({ models: [] }),
-  StagePage: (stage) => ({
-    label: stage === "cleanup" ? "Cleanup" : "Speech",
-    mode: "local",
-    provider: "",
-    model: "",
-    providers: [],
-    whatIsSent: "Your transcript is sent",
-  }),
-  SetStage: () => ({ note: "" }),
-  GiveStageConsent: () => ({}),
+  ProvidersPage: () => api.providers.page(),
+  AddProvider: (preset, name, baseUrl, key) =>
+    api.providers.add({ preset: String(preset), name: String(name), baseUrl: String(baseUrl ?? ""), key: String(key) }),
+  ReplaceProviderKey: (id, key) => api.providers.replaceKey({ id: String(id), key: String(key) }),
+  TestProvider: (id) => api.providers.test({ id: String(id) }),
+  RemoveProvider: (id) => api.providers.remove({ id: String(id) }),
+  ProviderModels: (id, stage) => api.providers.models({ id: String(id), stage: stage as StageName }),
+  StagePage: (stage) => api.providers.stagePage({ stage: stage as StageName }),
+  SetStage: (stage, mode, provider, model) =>
+    api.providers.setStage({
+      stage: stage as StageName,
+      mode: mode as "local" | "cloud",
+      provider: String(provider ?? ""),
+      model: String(model ?? ""),
+    }),
+  GiveStageConsent: (stage, provider) =>
+    api.providers.giveConsent({ stage: stage as StageName, provider: String(provider) }),
 };
 
 const CALL_PREFIX = "main.HubService.";

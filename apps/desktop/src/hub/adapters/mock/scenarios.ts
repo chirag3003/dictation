@@ -63,6 +63,9 @@ export const SCENARIOS = {
   // ships a Default, so only the mock can be in this state.
   "styles-empty": { ...ready, label: "No Styles" },
   "history-off": { ...ready, label: "History off", historyOff: true },
+  // Settings › Providers: nothing set up, and Cleanup already in the Cloud.
+  "providers-none": { ...ready, label: "No Providers" },
+  "stage-cloud": { ...ready, label: "Cleanup in the Cloud" },
   "service-down-caps-off": {
     ...ready,
     label: "Service down, capabilities off",

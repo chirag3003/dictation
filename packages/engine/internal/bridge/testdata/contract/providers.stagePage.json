@@ -1,0 +1,25 @@
+{
+  "method": "providers.stagePage",
+  "readOnly": true,
+  "params": {
+    "stage": "cleanup"
+  },
+  "result": {
+    "stage": "cleanup",
+    "label": "Cleanup",
+    "mode": "cloud",
+    "provider": "openai-1",
+    "model": "gpt-4.1-nano",
+    "whatIsSent": "The Transcript text of every Dictation, and the Style's instructions, are sent to the Provider to clean up.",
+    "status": "ready (gpt-4.1-nano)",
+    "providers": [
+      {
+        "id": "openai-1",
+        "name": "OpenAI",
+        "presetName": "OpenAI",
+        "recommended": "gpt-4.1-nano",
+        "consented": true
+      }
+    ]
+  }
+}

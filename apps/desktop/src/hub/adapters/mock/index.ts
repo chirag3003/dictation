@@ -20,6 +20,7 @@ import {
   stylesFixture,
   SUMMARY,
 } from "./fixtures";
+import { createProvidersMock } from "./providers";
 import { SCENARIOS, type Scenario, type ScenarioName } from "./scenarios";
 
 export { SCENARIOS, SCENARIO_NAMES, type ScenarioName } from "./scenarios";
@@ -187,6 +188,7 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
       return null;
     },
     "history.reinsert": ({ id }: { id: number }) => actionEntry(id).insertionMethod,
+    ...createProvidersMock(sc, name),
   };
 
   const transport: HubTransport = {

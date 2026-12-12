@@ -1,0 +1,14 @@
+{
+  "method": "providers.setStage",
+  "readOnly": false,
+  "params": {
+    "stage": "cleanup",
+    "mode": "cloud",
+    "provider": "openai-1",
+    "model": "gpt-4.1-nano"
+  },
+  "result": {
+    "applied": true,
+    "note": "Applies from your next dictation"
+  }
+}

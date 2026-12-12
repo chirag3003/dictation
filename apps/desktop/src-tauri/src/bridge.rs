@@ -48,6 +48,15 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "history.copyTranscript",
     "history.delete",
     "history.reinsert",
+    "providers.page",
+    "providers.add",
+    "providers.replaceKey",
+    "providers.test",
+    "providers.remove",
+    "providers.models",
+    "providers.stagePage",
+    "providers.setStage",
+    "providers.giveConsent",
 ];
 
 /// Whether the Hub API lets the frontend call `method`.

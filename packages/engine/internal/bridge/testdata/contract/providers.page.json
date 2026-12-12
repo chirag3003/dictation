@@ -1,0 +1,34 @@
+{
+  "method": "providers.page",
+  "readOnly": true,
+  "params": null,
+  "result": {
+    "presets": [
+      {
+        "id": "openai",
+        "name": "OpenAI",
+        "baseUrl": "https://api.openai.com/v1",
+        "needsUrl": false,
+        "speech": "gpt-live-transcribe",
+        "cleanup": "gpt-4.1-nano"
+      },
+      {
+        "id": "custom",
+        "name": "Custom",
+        "baseUrl": "",
+        "needsUrl": true,
+        "speech": "",
+        "cleanup": ""
+      }
+    ],
+    "providers": [
+      {
+        "id": "openai-1",
+        "name": "OpenAI",
+        "preset": "openai",
+        "presetName": "OpenAI",
+        "baseUrl": "https://api.openai.com/v1"
+      }
+    ]
+  }
+}

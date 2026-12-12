@@ -77,6 +77,8 @@ func contractHub() Hub {
 			// empties come out as [].
 			{Style: style.Style{ID: style.DefaultID, Name: "Default", Matches: []style.Match{}, Examples: []style.Example{}, Formatting: true}, Builtin: true, Warnings: []string{}},
 		}}},
+		Providers: fixedProviders{},
+		Stages:    fixedStages{},
 		InstalledApps: func() []hub.InstalledApp {
 			return []hub.InstalledApp{{ID: "thunderbird", Name: "Thunderbird", WMClass: "thunderbird"}}
 		},
