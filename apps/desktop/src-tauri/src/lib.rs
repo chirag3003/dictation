@@ -51,7 +51,7 @@ async fn insert_again(
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
-    std::thread::sleep(INSERT_AGAIN_DELAY);
+    tokio::time::sleep(INSERT_AGAIN_DELAY).await;
     match state.call("history.reinsert", params).await {
         Ok(result) => {
             log::info!("re-inserted; quitting the Hub");
