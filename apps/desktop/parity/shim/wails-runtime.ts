@@ -26,22 +26,6 @@ type Handler = (...args: unknown[]) => unknown;
 
 // Hand-written stubs, not fixtures: the contract doesn't know these methods
 // yet. Keep them boring and complete enough that every screen renders.
-const SETTINGS_STUB = {
-  hotkey: "<Super>z",
-  hotkeyError: "",
-  devices: [],
-  device: "",
-  devicesError: "",
-  sounds: true,
-  cleanupLLM: true,
-  cleanupStatus: "ready",
-  liveTextInApp: false,
-  tapThresholdMs: 250,
-  warmMicSeconds: 0,
-  rightCtrl: false,
-  history: true,
-  historyDays: 90,
-};
 
 const handlers: Record<string, Handler> = {
   // -- from the new Hub's mock fixtures -------------------------------------
@@ -69,13 +53,16 @@ const handlers: Record<string, Handler> = {
   ResetStyle: (id) => api.styles.reset({ id: String(id ?? "") }),
   TryStyle: (style, text) => api.styles.try({ style: style as StyleShape, text: String(text ?? "") }),
   InstalledApps: () => api.styles.installedApps(),
+  Settings: () => api.settings.get(),
+  SetSetting: (key, value) => api.settings.set({ key: String(key), value: String(value) }),
+  SetHotkey: (accel) => api.settings.setHotkey({ accel: String(accel) }),
+  StartMicTest: (device) => api.settings.startMicTest({ device: String(device ?? "") }),
+  StopMicTest: () => api.settings.stopMicTest(),
+  MicLevel: () => api.settings.micLevel(),
   Delete: (id) => api.history.delete({ id: Number(id) }),
   Reinsert: (id) => api.history.reinsert({ id: Number(id) }),
 
   // -- stubs -----------------------------------------------------------------
-  Settings: () => SETTINGS_STUB,
-  SetSetting: () => ({}),
-  SetHotkey: () => null,
   CleanupModels: () => [],
   DownloadModel: () => ({}),
   DeleteModel: () => ({}),
@@ -86,9 +73,6 @@ const handlers: Record<string, Handler> = {
   SetupPlan: () => ({ speechCloud: false, cleanupCloud: false, speechDownload: true }),
   FinishSetup: () => ({}),
   EnableExtension: () => ({ state: "enabled", message: "" }),
-  StartMicTest: () => ({}),
-  StopMicTest: () => ({}),
-  MicLevel: () => 0.12,
   ProvidersPage: () => ({ providers: [] }),
   AddProvider: () => ({}),
   ReplaceProviderKey: () => ({}),

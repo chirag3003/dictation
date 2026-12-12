@@ -79,6 +79,12 @@ export function useDictionary() {
   return useQuery({ queryKey: ["dictionary", "list"], queryFn: () => api.dictionary.list() });
 }
 
+/** Every setting the Settings screen shows. */
+export function useSettings() {
+  const api = useHub();
+  return useQuery({ queryKey: ["settings", "values"], queryFn: () => api.settings.get() });
+}
+
 /** The speech models (the Dictionary screen's hint reads the selected one). */
 export function useModels() {
   const api = useHub();

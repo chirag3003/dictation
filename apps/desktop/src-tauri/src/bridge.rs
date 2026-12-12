@@ -48,6 +48,12 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "history.copyTranscript",
     "history.delete",
     "history.reinsert",
+    "settings.get",
+    "settings.set",
+    "settings.setHotkey",
+    "settings.startMicTest",
+    "settings.micLevel",
+    "settings.stopMicTest",
 ];
 
 /// Whether the Hub API lets the frontend call `method`.
@@ -329,7 +335,7 @@ mod tests {
         for method in ALLOWED_METHODS {
             assert!(is_allowed(method), "{method} must be allowed");
         }
-        for method in ["history.export", "settings.set", "rpc.methods", "", "platform.Info"] {
+        for method in ["history.export", "settings.export", "rpc.methods", "", "platform.Info"] {
             assert!(!is_allowed(method), "{method} must be refused");
         }
     }

@@ -1,0 +1,57 @@
+/* Settings (General, History & privacy, Advanced), ported rule for rule
+   from the current Hub's app.css: the shared controls, cards and rows it
+   uses, scoped to this screen. */
+.hint { font-size: 13px; color: var(--muted); }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+.page kbd { font: 500 12px var(--font-mono); padding: 3px 8px; border-radius: 6px; background: var(--card); border: 1px solid var(--line2); border-bottom-width: 2px; }
+.keys { display: flex; gap: 4px; }
+.inline { display: flex; gap: 12px; align-items: center; }
+.inlineWrap { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
+.btn { height: 34px; padding: 0 14px; border-radius: var(--r-control); border: 1px solid var(--line2); background: var(--card); font-weight: 500; font-size: 13px; white-space: nowrap; }
+.btn:hover { border-color: var(--faint); }
+.sm { height: 28px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; }
+.rec[aria-pressed="true"] { border-color: var(--acc-fill); color: var(--acc); }
+.page select { height: 34px; padding: 0 10px; width: auto; max-width: 280px; border-radius: 10px; border: 1px solid var(--line2); background: var(--card); }
+
+.seg { display: inline-flex; flex-wrap: wrap; padding: 3px; gap: 2px; border-radius: 10px; background: var(--sunk); }
+.seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; }
+.seg button[aria-pressed="true"] { background: var(--seg); color: var(--text); box-shadow: var(--seg-sh); font-weight: 600; }
+.seg.small button { height: 26px; padding: 0 10px; font-size: 12.5px; }
+
+.switch { width: 38px; height: 22px; flex: 0 0 38px; border-radius: 11px; border: 0; padding: 2px; background: var(--line2); display: flex; }
+.switch::after { content: ""; width: 18px; height: 18px; border-radius: 9px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.switch[aria-checked="true"] { background: var(--acc-fill); }
+.switch[aria-checked="true"]::after { transform: translateX(16px); }
+
+.page input[type=range] { width: 180px; accent-color: var(--acc-fill); }
+.slider { display: flex; align-items: center; gap: 12px; }
+.slider output { width: 56px; text-align: right; font: 500 12.5px var(--font-mono); }
+
+.note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
+.plain { background: var(--sunk); color: var(--muted); }
+
+.card { border-radius: var(--r-card); border: 1px solid var(--line); background: var(--card); box-shadow: var(--sh); overflow: hidden; }
+.row { display: flex; align-items: center; gap: 24px; padding: 16px 20px; flex-wrap: wrap; }
+.row + .row { border-top: 1px solid var(--line); }
+.label { flex: 1 1 280px; min-width: 0; }
+.label > div:first-child { font-weight: 500; }
+.label .hint { margin-top: 3px; }
+.label .rose { color: var(--rose); }
+
+.empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+.empty strong { display: block; font: 400 26px var(--font-display); color: var(--text); margin-bottom: 6px; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 11px; background: var(--sunk); margin: 10px 0 22px; width: fit-content; }
+.tabs button { height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-weight: 500; font-size: 13px; }
+.tabs button[aria-selected="true"] { background: var(--seg); color: var(--text); box-shadow: var(--seg-sh); font-weight: 600; }
+
+.meter { display: flex; align-items: center; gap: 3px; height: 24px; }
+.meter i { width: 3px; border-radius: 2px; background: var(--line2); height: 4px; transition: height .08s; }
+.meter i.on { background: var(--acc-fill); }
+
+.sec { font-size: 15px; font-weight: 600; margin: 28px 0 4px; }
+.diag { padding: 6px 20px; font-size: 13px; }
+.diag > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; }
+.diag > div + div { border-top: 1px solid var(--line); }
+.diag > div > span:first-child { color: var(--muted); }

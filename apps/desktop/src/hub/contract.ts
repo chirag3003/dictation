@@ -200,6 +200,35 @@ export type InstalledApp = z.infer<typeof InstalledApp>;
 export const HistoryId = z.object({ id: z.number().int() });
 export type HistoryId = z.infer<typeof HistoryId>;
 
+// ---- settings screen (General, History & privacy, Advanced) ----------------
+
+/** Every setting the Settings screen shows (`hub.Values` in the engine). */
+export const SettingsValues = z.object({
+  /** The capture device's name; empty is the system default. */
+  device: z.string(),
+  /** Capture device names, for the picker. */
+  devices: z.array(z.string()),
+  /** Why the microphones can't be listed. */
+  devicesError: z.string(),
+  sounds: z.boolean(),
+  history: z.boolean(),
+  /** Days to keep history; zero is forever. */
+  historyDays: z.number().int(),
+  warmMicSeconds: z.number().int(),
+  tapThresholdMs: z.number().int(),
+  rightCtrl: z.boolean(),
+  liveTextInApp: z.boolean(),
+  /** GTK accelerator such as `<Super>z`. */
+  hotkey: z.string(),
+  /** Why the hotkey can't be shown (no extension). */
+  hotkeyError: z.string(),
+  cleanupLLM: z.boolean(),
+  cleanupModel: z.string(),
+  /** The Cleanup LLM's state while `cleanupLLM` is on. */
+  cleanupStatus: z.string(),
+});
+export type SettingsValues = z.infer<typeof SettingsValues>;
+
 // ---- methods ---------------------------------------------------------------
 
 /** Declares one method. Use `z.void()` for "no parameters". */
@@ -244,6 +273,14 @@ export const contract = {
   /** Re-inserts the text into the app the user was in before. Answers the
    *  Insertion method; the Hub quits itself on success (see the spec). */
   "history.reinsert": method(HistoryId, z.string()),
+  "settings.get": method(z.void(), SettingsValues),
+  /** Changes one setting by its config key (`sounds`, `history_days`, …); the value is always a string. */
+  "settings.set": method(z.object({ key: z.string(), value: z.string() }), ChangeResult),
+  "settings.setHotkey": method(z.object({ accel: z.string() }), z.null()),
+  /** Opens a microphone ("" for the default); the engine then pushes `mic.level` events. */
+  "settings.startMicTest": method(z.object({ device: z.string() }), z.null()),
+  "settings.micLevel": method(z.void(), z.number()),
+  "settings.stopMicTest": method(z.void(), z.null()),
 } as const;
 
 export type Contract = typeof contract;
