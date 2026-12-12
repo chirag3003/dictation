@@ -22,6 +22,10 @@ type Hub struct {
 	Dictionary DictionaryAPI
 	Models     ModelsAPI
 	Styles     StylesAPI
+	// Config backs the Settings screen's values and changes; Mic its
+	// microphone test.
+	Config ConfigAPI
+	Mic    MicAPI
 	// InstalledApps lists the desktop apps for the Styles screen's App
 	// picker; in practice hub.InstalledApps.
 	InstalledApps func() []hub.InstalledApp

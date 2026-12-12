@@ -20,6 +20,7 @@ import {
   stylesFixture,
   SUMMARY,
 } from "./fixtures";
+import { createSettingsMock } from "./settings";
 import { SCENARIOS, type Scenario, type ScenarioName } from "./scenarios";
 
 export { SCENARIOS, SCENARIO_NAMES, type ScenarioName } from "./scenarios";
@@ -41,6 +42,8 @@ export interface MockAdapter {
   controller: MockController;
   /** Raw transport, exposed so tests can feed it bad data. */
   transport: HubTransport;
+  /** Whether the mock's mic test is running (the microphone is "open"). */
+  micRunning(): boolean;
 }
 
 type Handlers = { [K in MethodName]: (params: any) => unknown };
@@ -82,6 +85,12 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
     if (!e) throw new HubError("engine", "That dictation no longer exists.");
     return e;
   };
+
+  // The Settings screen's live values and mic test (settings.ts).
+  const { micRunning, ...settingsHandlers } = createSettingsMock({
+    connection: () => sc().connection,
+    emit: (event) => controller.emit(event),
+  });
 
   const handlers: Handlers = {
     "platform.info": () => ({
@@ -187,6 +196,7 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
       return null;
     },
     "history.reinsert": ({ id }: { id: number }) => actionEntry(id).insertionMethod,
+    ...settingsHandlers,
   };
 
   const transport: HubTransport = {
@@ -219,5 +229,5 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
     },
   };
 
-  return { api: createHubApi(transport), controller, transport };
+  return { api: createHubApi(transport), controller, transport, micRunning };
 }

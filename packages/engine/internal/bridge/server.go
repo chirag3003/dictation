@@ -24,6 +24,9 @@ type Server struct {
 	// WatchState. May be nil, in which case nothing is watched.
 	probe func(context.Context) (string, error)
 
+	// mic is the mic test, nil without a microphone.
+	mic *micTest
+
 	mu  sync.Mutex
 	out io.Writer
 }
@@ -42,6 +45,12 @@ func New(h Hub, logw io.Writer) *Server {
 		}
 	}
 	registerMethods(s.reg, h)
+	var mt *micTest
+	if h.Mic != nil {
+		mt = &micTest{mic: h.Mic, emit: s.Emit, interval: micEvery}
+		s.mic = mt
+	}
+	registerSettingsMethods(s.reg, h, mt)
 	return s
 }
 
@@ -58,6 +67,11 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	s.mu.Lock()
 	s.out = out
 	s.mu.Unlock()
+	if s.mic != nil {
+		// Leaving, however it happens (stdin closed, cancelled), must
+		// release the microphone (ADR 0008).
+		defer s.mic.stop()
+	}
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 0, 64*1024), maxLine)
 	for sc.Scan() {

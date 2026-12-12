@@ -77,6 +77,15 @@ const stylesEmpty = async (page: Page) => {
   await page.getByRole("button", { name: "+ New Style" }).waitFor();
 };
 
+/** Open Settings › `tab` (General, History & privacy or Advanced) in either Hub. */
+const settingsTab = (tab: string) => async (page: Page) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: tab, exact: true }).click();
+  // Each page's first row title is there once the settings have loaded.
+  const first = ({ General: "Shortcut", "History & privacy": "Keep history", Advanced: "Tap or hold" } as Record<string, string>)[tab]!;
+  await page.getByText(first, { exact: true }).first().waitFor();
+};
+
 interface Capture {
   /** CSS selector of the element to screenshot; absent means the window. */
   target?: string;
@@ -160,6 +169,20 @@ export const screens = {
   },
   "home-empty-search": {
     prepare: { legacy: searchNothing, next: searchNothing },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
+  },
+  // Settings' three sub-pages of issue #46 (Writing, Models and Providers
+  // come with their own tickets).
+  "settings-general": {
+    prepare: { legacy: settingsTab("General"), next: settingsTab("General") },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
+  },
+  "settings-history": {
+    prepare: { legacy: settingsTab("History & privacy"), next: settingsTab("History & privacy") },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
+  },
+  "settings-advanced": {
+    prepare: { legacy: settingsTab("Advanced"), next: settingsTab("Advanced") },
     capture: { legacy: { target: "main" }, next: { target: "main" } },
   },
 } satisfies Record<string, Screen>;

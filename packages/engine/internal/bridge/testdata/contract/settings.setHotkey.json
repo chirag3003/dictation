@@ -1,0 +1,8 @@
+{
+  "method": "settings.setHotkey",
+  "readOnly": false,
+  "params": {
+    "accel": "\u003cSuper\u003ez"
+  },
+  "result": null
+}

@@ -74,4 +74,11 @@ export const scenarios: ParityScenario[] = [
   { screen: "home", theme: "dark", mock: "history-off" },
   { screen: "home", theme: "light", mock: "loading" },
   { screen: "home", theme: "dark", mock: "loading" },
+  // Settings: General, History & privacy and Advanced (issue #46).
+  { screen: "settings-general", theme: "light", mock: "ready" },
+  { screen: "settings-general", theme: "dark", mock: "ready" },
+  { screen: "settings-history", theme: "light", mock: "ready" },
+  { screen: "settings-history", theme: "dark", mock: "ready" },
+  { screen: "settings-advanced", theme: "light", mock: "ready" },
+  { screen: "settings-advanced", theme: "dark", mock: "ready" },
 ];

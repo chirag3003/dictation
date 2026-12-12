@@ -1,0 +1,8 @@
+{
+  "method": "settings.startMicTest",
+  "readOnly": false,
+  "params": {
+    "device": ""
+  },
+  "result": null
+}

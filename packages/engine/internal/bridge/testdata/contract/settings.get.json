@@ -1,0 +1,25 @@
+{
+  "method": "settings.get",
+  "readOnly": true,
+  "params": null,
+  "result": {
+    "device": "",
+    "devices": [
+      "Built-in Audio",
+      "USB Microphone"
+    ],
+    "devicesError": "",
+    "sounds": true,
+    "history": true,
+    "historyDays": 90,
+    "warmMicSeconds": 0,
+    "tapThresholdMs": 250,
+    "rightCtrl": false,
+    "liveTextInApp": false,
+    "hotkey": "\u003cSuper\u003ez",
+    "hotkeyError": "",
+    "cleanupLLM": true,
+    "cleanupModel": "qwen3-4b",
+    "cleanupStatus": "ready"
+  }
+}
