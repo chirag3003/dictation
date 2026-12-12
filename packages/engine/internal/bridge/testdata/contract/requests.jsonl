@@ -10,6 +10,7 @@
 {"jsonrpc":"2.0","id":28,"method":"settings.get","params":null}
 {"jsonrpc":"2.0","id":29,"method":"settings.micLevel","params":null}
 {"jsonrpc":"2.0","id":34,"method":"settings.summary","params":null}
-{"jsonrpc":"2.0","id":35,"method":"setup.status","params":null}
-{"jsonrpc":"2.0","id":38,"method":"styles.installedApps","params":null}
-{"jsonrpc":"2.0","id":39,"method":"styles.list","params":null}
+{"jsonrpc":"2.0","id":37,"method":"setup.plan","params":null}
+{"jsonrpc":"2.0","id":38,"method":"setup.status","params":null}
+{"jsonrpc":"2.0","id":41,"method":"styles.installedApps","params":null}
+{"jsonrpc":"2.0","id":42,"method":"styles.list","params":null}

@@ -18,11 +18,13 @@ type ProvidersAPI interface {
 }
 
 // StagesAPI is hub.Stages, the Local/Cloud switch of the Speech and
-// Cleanup stages.
+// Cleanup stages. It also tells first-run Setup what is left to download
+// (SetupPlanAPI, setup.go), which follows from where the stages run.
 type StagesAPI interface {
 	Page(stage string) (hub.StagePage, error)
 	Set(stage, mode, providerID, model string) (hub.Result, error)
 	Consent(stage, providerID string) error
+	SetupPlanAPI
 }
 
 // providerAddParams is providers.add's params (`contract.ts`).

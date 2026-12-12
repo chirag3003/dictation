@@ -77,6 +77,43 @@ const stylesEmpty = async (page: Page) => {
   await page.getByRole("button", { name: "+ New Style" }).waitFor();
 };
 
+/**
+ * First-run Setup, step by step. Both Hubs open on the welcome (the mock
+ * scenario says Setup isn't done) and are walked with the same clicks:
+ * the buttons carry the same wording in both.
+ */
+const setupWelcome = async (page: Page) => {
+  await page.getByRole("heading", { name: /^Speak\./ }).waitFor();
+};
+
+/** The button that leaves a step: "Next", or "Continue anyway" when the
+ *  step wasn't completed (the extension is still off). */
+const onwards = (page: Page) => page.getByRole("button", { name: /^(Next|Continue anyway)$/ });
+
+/** Walk to a step: 0 Microphone, 1 Speech model, 2 Desktop integration, 3 Try it. */
+const setupStep = (stop: 0 | 1 | 2 | 3) => async (page: Page) => {
+  await setupWelcome(page);
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.getByRole("heading", { name: "Check your microphone" }).waitFor();
+  if (stop === 0) return;
+  await onwards(page).click();
+  await page.getByRole("heading", { name: /^(Download a speech model|Your speech model runs in the Cloud)$/ }).waitFor();
+  if (stop === 1) return;
+  await onwards(page).click();
+  await page.getByRole("heading", { name: "Connect to your desktop" }).waitFor();
+  if (stop === 2) return;
+  await onwards(page).click();
+  await page.getByRole("heading", { name: "Try it" }).waitFor();
+};
+
+/** The model step with the Cloud options open: a Provider to add, or the
+ *  stage switches once there is one. */
+const setupCloud = async (page: Page) => {
+  await setupStep(1)(page);
+  await page.getByRole("button", { name: "Use a cloud Provider" }).click();
+  await page.getByRole("heading", { name: /^(Add a Provider|Choose where each stage runs)$/ }).waitFor();
+};
+
 /** Open Settings › `tab` (General, History & privacy or Advanced) in either Hub. */
 const settingsTab = (tab: string) => async (page: Page) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
@@ -135,6 +172,32 @@ export const screens = {
   "setup-layout": {
     prepare: { legacy: nothing, next: nothing },
     capture: { legacy: { mask: "main" }, next: { mask: "main" } },
+  },
+  // First-run Setup, step by step (issue #49). The level meter is painted
+  // over: it follows the microphone, which no two runs agree on.
+  "setup-welcome": {
+    prepare: { legacy: setupWelcome, next: setupWelcome },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
+  },
+  "setup-mic": {
+    prepare: { legacy: setupStep(0), next: setupStep(0) },
+    capture: { legacy: { target: "main", mask: ".meter" }, next: { target: "main", mask: "[data-testid='meter']" } },
+  },
+  "setup-model": {
+    prepare: { legacy: setupStep(1), next: setupStep(1) },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
+  },
+  "setup-model-cloud": {
+    prepare: { legacy: setupCloud, next: setupCloud },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
+  },
+  "setup-integration": {
+    prepare: { legacy: setupStep(2), next: setupStep(2) },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
+  },
+  "setup-practice": {
+    prepare: { legacy: setupStep(3), next: setupStep(3) },
+    capture: { legacy: { target: "main" }, next: { target: "main" } },
   },
   // The Personal dictionary: the list, the empty state and the error state
   // (the states parent spec #38 asks for), each captured in full.

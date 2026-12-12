@@ -115,9 +115,26 @@ type fixedSettings struct{ summary hub.Summary }
 
 func (f fixedSettings) Summary() (hub.Summary, error) { return f.summary, nil }
 
-type fixedSetup struct{ status hub.SetupStatus }
+// fixedSetup answers with a canned setup state; MarkDone records that it
+// was called, so tests can see the flag being written.
+type fixedSetup struct {
+	status hub.SetupStatus
+	done   *bool
+	err    error
+}
 
 func (f fixedSetup) Status() hub.SetupStatus { return f.status }
+
+func (f fixedSetup) MarkDone() error {
+	if f.done != nil {
+		*f.done = true
+	}
+	return f.err
+}
+
+func (f fixedSetup) EnableExtension() (hub.ExtStatus, error) {
+	return f.status.Extension, f.err
+}
 
 type fixedDictionary struct{ entries []hub.DictEntry }
 

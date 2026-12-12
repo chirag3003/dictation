@@ -22,6 +22,7 @@ import {
 import { createSettingsMock } from "./settings";
 import { createModelsMock } from "./models";
 import { createProvidersMock } from "./providers";
+import { createSetupMock } from "./setup";
 import { SCENARIOS, type Scenario, type ScenarioName } from "./scenarios";
 
 export { SCENARIOS, SCENARIO_NAMES, type ScenarioName } from "./scenarios";
@@ -100,16 +101,18 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
     emit: (event) => controller.emit(event),
   });
 
+  // Providers and the stage switches, and first-run Setup on top of them:
+  // what is left to download follows from where each stage runs.
+  const { setupPlan, ...providerHandlers } = createProvidersMock(sc);
+  const setupHandlers = createSetupMock({ scenario: sc, plan: setupPlan });
+
   const handlers: Handlers = {
     "platform.info": () => ({
       version: "0.0.0-mock",
       apiVersion: sc().apiVersion,
       capabilities: sc().capabilities,
     }),
-    "setup.status": () => {
-      if (sc().setupStatusFails) throw new HubError("engine", "Couldn't read setup status.");
-      return { done: sc().setupDone, extension: { state: "unknown", message: "" } };
-    },
+    ...setupHandlers,
     "settings.summary": () => SUMMARY,
     "history.list": ({ query }: { query: string }) => {
       const { connection } = sc();
@@ -206,7 +209,7 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
     "history.reinsert": ({ id }: { id: number }) => actionEntry(id).insertionMethod,
     ...settingsHandlers,
     ...modelsMock,
-    ...createProvidersMock(sc, name),
+    ...providerHandlers,
   };
 
   const transport: HubTransport = {

@@ -36,6 +36,10 @@ func (f fakeHub) Reinsert(int64) (string, error) { return "paste", f.err }
 func (f fakeHub) Status() hub.SetupStatus {
 	return hub.SetupStatus{Done: true, Extension: hub.ExtStatus{State: "enabled"}}
 }
+func (f fakeHub) MarkDone() error { return f.err }
+func (f fakeHub) EnableExtension() (hub.ExtStatus, error) {
+	return hub.ExtStatus{State: "enabled"}, f.err
+}
 
 func testServer(h Hub) *Server {
 	h.Version = "0.0.0-test"

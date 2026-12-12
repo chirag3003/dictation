@@ -8,7 +8,7 @@
  * - Cleanup can only go Cloud on a Provider with consent first.
  */
 import { HubError } from "../../api";
-import type { ProviderInfo, StageName, StagePage, StageProvider } from "../../contract";
+import type { ProviderInfo, SetupPlan, StageName, StagePage, StageProvider } from "../../contract";
 import type { Scenario } from "./scenarios";
 
 const PRESETS = [
@@ -41,20 +41,28 @@ const openai = (): ProviderInfo => ({
   id: "openai-1", name: "OpenAI", preset: "openai", presetName: "OpenAI", baseUrl: "https://api.openai.com/v1",
 });
 
-export function createProvidersMock(scenario: () => Scenario, initial: string) {
+export function createProvidersMock(scenario: () => Scenario) {
   const down = () => {
     if (scenario().connection === "service-down") {
       throw new HubError("engine", "the background service isn't running; start it to manage Providers");
     }
   };
-  let providers: ProviderInfo[] = initial === "providers-none" ? [] : [openai()];
+  // The scenario the mock started in decides what is set up; the handlers
+  // below take it from there, so switching scenario starts over.
+  const start = scenario();
+  let providers: ProviderInfo[] = start.providers === "none" ? [] : [openai()];
   const keys = new Map<string, string>(providers.map((p) => [p.id, "sk-mock"]));
-  const cloud = initial === "stage-cloud";
+  /** A stage already in the Cloud on the fixtures' Provider, with consent. */
+  const inCloud = (model: string): StageState => ({
+    mode: "cloud",
+    provider: "openai-1",
+    model,
+    consented: new Set(["openai-1"]),
+  });
+  const local = (): StageState => ({ mode: "local", provider: "", model: "", consented: new Set() });
   const stages: Record<StageName, StageState> = {
-    speech: { mode: "local", provider: "", model: "", consented: new Set() },
-    cleanup: cloud
-      ? { mode: "cloud", provider: "openai-1", model: "gpt-4.1-nano", consented: new Set(["openai-1"]) }
-      : { mode: "local", provider: "", model: "", consented: new Set() },
+    speech: start.speechCloud ? inCloud("gpt-live-transcribe") : local(),
+    cleanup: start.cleanupCloud ? inCloud("gpt-4.1-nano") : local(),
   };
   let counter = providers.length;
 
@@ -69,7 +77,19 @@ export function createProvidersMock(scenario: () => Scenario, initial: string) {
     return p;
   };
 
+  /** hub.Stages.SetupPlan: a stage runs in the Cloud only when it can —
+   *  a Provider, a model and the user's consent — and Setup must download
+   *  the Speech model unless Speech is in the Cloud. */
+  const setupPlan = (): SetupPlan => {
+    const cloud = (s: StageState) =>
+      s.mode === "cloud" && s.provider !== "" && s.model.trim() !== "" && s.consented.has(s.provider);
+    const speechCloud = cloud(stages.speech);
+    return { speechCloud, cleanupCloud: cloud(stages.cleanup), speechDownload: !speechCloud };
+  };
+
   return {
+    /** Where each stage runs, for the mock's `setup.plan` (setup.ts). */
+    setupPlan,
     "providers.page": () => {
       down();
       return { presets: PRESETS, providers };

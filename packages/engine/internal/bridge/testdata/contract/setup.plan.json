@@ -1,0 +1,10 @@
+{
+  "method": "setup.plan",
+  "readOnly": true,
+  "params": null,
+  "result": {
+    "speechCloud": false,
+    "cleanupCloud": true,
+    "speechDownload": true
+  }
+}

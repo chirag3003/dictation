@@ -53,11 +53,6 @@ type SettingsAPI interface {
 	Summary() (hub.Summary, error)
 }
 
-// SetupAPI is hub.Setup's Status, the part first-run setup opens on.
-type SetupAPI interface {
-	Status() hub.SetupStatus
-}
-
 // DictionaryAPI is hub.Dictionary's List, Add, Edit and Remove, the parts
 // the Personal dictionary screen uses. Add, Edit and Remove return what
 // became of the change (`ChangeResult` in contract.ts): whether the
@@ -197,11 +192,7 @@ func registerMethods(r *Registry, h Hub) {
 			},
 		}, nil
 	})
-	if h.Setup != nil {
-		DeclareVoid(r, "setup.status", true, func(context.Context) (hub.SetupStatus, error) {
-			return h.Setup.Status(), nil
-		})
-	}
+	registerSetupMethods(r, h)
 	if h.Settings != nil {
 		DeclareVoid(r, "settings.summary", true, func(context.Context) (hub.Summary, error) {
 			return h.Settings.Summary()

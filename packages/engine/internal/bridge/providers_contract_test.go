@@ -60,6 +60,12 @@ func (fixedStages) Set(string, string, string, string) (hub.Result, error) {
 
 func (fixedStages) Consent(string, string) error { return nil }
 
+// SetupPlan is the plan of the stage above: Cleanup in the Cloud, Speech
+// still on this computer, so Setup must download the Speech model.
+func (fixedStages) SetupPlan() (hub.SetupPlan, error) {
+	return hub.SetupPlan{SpeechCloud: false, CleanupCloud: true, SpeechDownload: true}, nil
+}
+
 // inUseProviders refuses to remove a Provider a stage uses, with the
 // message the current Hub shows.
 type inUseProviders struct{ fixedProviders }
