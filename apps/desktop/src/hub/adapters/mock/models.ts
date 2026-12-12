@@ -8,9 +8,14 @@ import { HubError } from "../../api";
 import type { CleanupModel, HubEvent, SpeechModel } from "../../contract";
 import { SUMMARY } from "./fixtures";
 
-/** How the model lists start: nothing under way, or a download frozen
- *  part-way (the parity shots need a still picture of it). */
-export type ModelsMode = "idle" | "downloading";
+/**
+ * How the model lists start: nothing under way, a download frozen part-way
+ * (the parity shots need a still picture of it), or a fresh install with
+ * nothing downloaded yet, which is what first-run Setup walks into. The
+ * model the config points at is still the selected one there, as the
+ * engine reports it (hub.Settings.Models).
+ */
+export type ModelsMode = "idle" | "downloading" | "none";
 
 /** The simulated downloads tick like the sidecar's progress poll. */
 export const DOWNLOAD_TICK_MS = 700;
@@ -47,6 +52,7 @@ const MiB = 1 << 20;
  * hint names.
  */
 export function speechModels(mode: ModelsMode = "idle"): SpeechModel[] {
+  if (mode === "none") return speechModels("idle").map((m) => ({ ...m, installed: false, done: 0, total: 0 }));
   return [
     speech({ id: "parakeet-tdt-0-6b", name: "Parakeet TDT 0.6B", size: 465_000_000, installed: true, streaming: true }),
     speech({
@@ -75,6 +81,7 @@ export function speechModels(mode: ModelsMode = "idle"): SpeechModel[] {
 
 /** The Cleanup models, smallest first; the 9B is the opt-in, over-budget one. */
 export function cleanupModels(mode: ModelsMode = "idle"): CleanupModel[] {
+  if (mode === "none") return cleanupModels("idle").map((m) => ({ ...m, installed: false, done: 0, total: 0 }));
   return [
     cleanup({ id: "qwen3.5-0.8b-q8_0", name: "Qwen3.5 0.8B (Q8_0)", size: 811_843_840, vram: 1150 * MiB, speed: "fastest" }),
     cleanup({

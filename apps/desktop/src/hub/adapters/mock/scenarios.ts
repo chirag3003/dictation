@@ -19,8 +19,9 @@ export interface Scenario {
   dictionary?: "empty" | "error";
   /** History is turned off in Settings › History & privacy. */
   historyOff?: boolean;
-  /** The Models screen starts with a download frozen part-way. */
-  models?: "downloading";
+  /** The model lists start with a download frozen part-way, or with
+   *  nothing downloaded at all (a fresh install). */
+  models?: "downloading" | "none";
   /** Downloads started on the Models screen stop with an error. */
   downloadsFail?: boolean;
   /** The GNOME Shell extension's state in Setup's Desktop integration
@@ -69,9 +70,9 @@ const ready: Scenario = {
 
 export const SCENARIOS = {
   ready,
-  // First run: Setup, with the extension installed but still turned off,
-  // which is what a fresh install looks like.
-  "first-run": { ...ready, label: "First run", setupDone: false, extension: "disabled" },
+  // First run: Setup, with nothing downloaded and the extension installed
+  // but still turned off, which is what a fresh install looks like.
+  "first-run": { ...ready, label: "First run", setupDone: false, extension: "disabled", models: "none" },
   loading: { ...ready, label: "Loading the model", connection: "loading" },
   "service-down": { ...ready, label: "Service down", connection: "service-down" },
   "capabilities-off": { ...ready, label: "Capabilities off", capabilities: NO_CAPABILITIES },
@@ -93,6 +94,12 @@ export const SCENARIOS = {
   // way through, no Provider to pick yet, Speech already in the Cloud, an
   // extension that can't be enabled from here, and a desktop with no
   // GNOME extension at all (the step is dropped).
+  "setup-model-ready": {
+    ...ready,
+    label: "Setup, model ready",
+    setupDone: false,
+    extension: "disabled",
+  },
   "setup-downloading": {
     ...ready,
     label: "Setup, model downloading",
@@ -105,6 +112,7 @@ export const SCENARIOS = {
     label: "Setup, no Providers",
     setupDone: false,
     extension: "disabled",
+    models: "none",
     providers: "none",
   },
   "setup-speech-cloud": {
@@ -112,6 +120,7 @@ export const SCENARIOS = {
     label: "Setup, Speech in the Cloud",
     setupDone: false,
     extension: "disabled",
+    models: "none",
     speechCloud: true,
   },
   "setup-extension-missing": {
