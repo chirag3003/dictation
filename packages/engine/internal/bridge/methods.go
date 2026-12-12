@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/chirag3003/dictation/internal/hub"
 	"github.com/chirag3003/dictation/internal/style"
@@ -114,6 +115,26 @@ type PlatformInfo struct {
 type EngineStatus struct {
 	Type       string `json:"type"`
 	Connection string `json:"connection"`
+}
+
+// HistoryChanged is the history.changed Hub event (`HubEvent` in
+// contract.ts).
+type HistoryChanged struct {
+	Type string `json:"type"`
+}
+
+// SettingsChanged is the settings.changed Hub event.
+type SettingsChanged struct {
+	Type string `json:"type"`
+}
+
+// pageSignature fingerprints a history page so the watcher can tell that
+// it changed: the entry count, newest id and oldest id. It is never empty.
+func pageSignature(p hub.Page) string {
+	if len(p.Entries) == 0 {
+		return "0"
+	}
+	return fmt.Sprintf("%d:%d:%d", len(p.Entries), p.Entries[0].ID, p.Entries[len(p.Entries)-1].ID)
 }
 
 // historyListParams is history.list's params (`contract.ts`).

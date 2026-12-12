@@ -63,7 +63,12 @@ func serve(t *testing.T, s *Server, in string) []string {
 // one decodes the single response of a one-request exchange.
 func one(t *testing.T, s *Server, req string) response {
 	t.Helper()
-	lines := serve(t, s, req)
+	var lines []string
+	for _, l := range serve(t, s, req) {
+		if !strings.Contains(l, `"method":"`+EventMethod+`"`) { // pushed events are not answers
+			lines = append(lines, l)
+		}
+	}
 	if len(lines) != 1 {
 		t.Fatalf("got %d response lines, want 1: %q", len(lines), lines)
 	}

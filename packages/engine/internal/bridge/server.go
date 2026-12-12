@@ -22,7 +22,7 @@ type Server struct {
 	log *log.Logger
 	// probe reports the connection state the status card shows; it backs
 	// WatchState. May be nil, in which case nothing is watched.
-	probe func(context.Context) (string, error)
+	probe func(context.Context) (string, string, error)
 	// models lists the Speech and Cleanup models for WatchDownloads; nil
 	// when the platform has none.
 	models func() ([]downloadState, error)
@@ -39,12 +39,12 @@ type Server struct {
 func New(h Hub, logw io.Writer) *Server {
 	s := &Server{reg: NewRegistry(), log: log.New(logw, "bridge: ", log.LstdFlags)}
 	if h.History != nil {
-		s.probe = func(context.Context) (string, error) {
+		s.probe = func(context.Context) (string, string, error) {
 			p, err := h.History.List("")
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
-			return pageState(p), nil
+			return pageState(p), pageSignature(p), nil
 		}
 	}
 	if h.Models != nil {
@@ -57,7 +57,29 @@ func New(h Hub, logw io.Writer) *Server {
 		s.mic = mt
 	}
 	registerSettingsMethods(s.reg, h, mt)
+	s.emitAfter(HistoryChanged{Type: "history.changed"}, "history.delete", "history.reinsert")
+	s.emitAfter(SettingsChanged{Type: "settings.changed"}, "settings.set", "settings.setHotkey")
 	return s
+}
+
+// emitAfter makes the named methods push event once they succeed, so the
+// Hub's queries refetch. Methods that are not registered are skipped.
+func (s *Server) emitAfter(event any, names ...string) {
+	for _, name := range names {
+		m, ok := s.reg.Lookup(name)
+		if !ok {
+			continue
+		}
+		inner := m.Handle
+		m.Handle = func(ctx context.Context, params json.RawMessage) (any, error) {
+			res, err := inner(ctx, params)
+			if err == nil {
+				s.Emit(event)
+			}
+			return res, err
+		}
+		s.reg.Add(m)
+	}
 }
 
 // Registry returns the methods this server serves. The golden contract
@@ -166,17 +188,23 @@ func (s *Server) Emit(event any) {
 
 // WatchState probes the connection state every interval and emits an
 // engine.status event whenever it changes. The first probe always emits,
-// so a restarted sidecar re-syncs the Hub. It returns when ctx is done.
+// so a restarted sidecar re-syncs the Hub. It also emits history.changed
+// when the history differs from the previous probe (never for the first). It returns when ctx is done.
 func (s *Server) WatchState(ctx context.Context, interval time.Duration) {
 	if s.probe == nil {
 		return
 	}
-	last := ""
+	last, lastSig := "", ""
 	for {
-		state, err := s.probe(ctx)
+		state, sig, err := s.probe(ctx)
 		if err != nil {
 			s.log.Printf("probing service state: %v", err)
 			state = "" // forget the last state; re-emit when it comes back
+		} else if state == "connected" {
+			if lastSig != "" && sig != lastSig {
+				s.Emit(HistoryChanged{Type: "history.changed"})
+			}
+			lastSig = sig
 		}
 		if state != last {
 			last = state
