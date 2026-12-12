@@ -53,6 +53,13 @@ func contractHub() Hub {
 		History:  fixedHistory{page: hub.Page{State: hub.StateOK, Entries: []hub.Entry{entry}}},
 		Settings: fixedSettings{summary: hub.Summary{Hotkey: "<Super>z", CleanupLLM: true}},
 		Setup:    fixedSetup{status: hub.SetupStatus{Done: true, Extension: hub.ExtStatus{State: "enabled"}}},
+		Config: fixedConfig{values: hub.Values{
+			Device: "", Devices: []string{"Built-in Audio", "USB Microphone"}, Sounds: true,
+			History: true, HistoryDays: 90, WarmMicSeconds: 0, TapThresholdMs: 250,
+			RightCtrl: false, LiveTextInApp: false, Hotkey: "<Super>z",
+			CleanupLLM: true, CleanupModel: "qwen3-4b", CleanupStatus: "ready",
+		}},
+		Mic: &fakeMic{level: 0.12},
 		Dictionary: fixedDictionary{entries: []hub.DictEntry{
 			{Phrase: "Kubernetes", Boost: 0},
 			{Phrase: "Wails", Boost: 3},
@@ -198,3 +205,10 @@ func checkGolden(t *testing.T, path string, data []byte) {
 		t.Errorf("%s is out of date; run: go test ./internal/bridge -update", path)
 	}
 }
+
+// fixedConfig answers with canned settings and results.
+type fixedConfig struct{ values hub.Values }
+
+func (f fixedConfig) Get() (hub.Values, error)               { return f.values, nil }
+func (f fixedConfig) Set(string, string) (hub.Result, error) { return hub.Result{Applied: true}, nil }
+func (f fixedConfig) SetHotkey(string) error                 { return nil }

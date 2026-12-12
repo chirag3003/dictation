@@ -1,0 +1,12 @@
+{
+  "method": "settings.set",
+  "readOnly": false,
+  "params": {
+    "key": "sounds",
+    "value": "true"
+  },
+  "result": {
+    "applied": true,
+    "note": ""
+  }
+}

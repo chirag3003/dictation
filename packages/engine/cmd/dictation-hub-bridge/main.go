@@ -73,6 +73,8 @@ func main() {
 	srv := bridge.New(bridge.Hub{
 		History:       hub.NewHistory(svc, ins),
 		Settings:      settings,
+		Config:        settings,
+		Mic:           setup,
 		Setup:         setup,
 		Dictionary:    hub.NewDictionary(paths.DictionaryFile(), dictSvc),
 		Models:        settings, // speech models for the Dictionary screen's hint

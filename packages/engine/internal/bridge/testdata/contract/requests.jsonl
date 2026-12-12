@@ -4,7 +4,9 @@
 {"jsonrpc":"2.0","id":8,"method":"history.list","params":{"query":""}}
 {"jsonrpc":"2.0","id":10,"method":"models.list","params":null}
 {"jsonrpc":"2.0","id":11,"method":"platform.info","params":null}
-{"jsonrpc":"2.0","id":12,"method":"settings.summary","params":null}
-{"jsonrpc":"2.0","id":13,"method":"setup.status","params":null}
-{"jsonrpc":"2.0","id":16,"method":"styles.installedApps","params":null}
-{"jsonrpc":"2.0","id":17,"method":"styles.list","params":null}
+{"jsonrpc":"2.0","id":12,"method":"settings.get","params":null}
+{"jsonrpc":"2.0","id":13,"method":"settings.micLevel","params":null}
+{"jsonrpc":"2.0","id":18,"method":"settings.summary","params":null}
+{"jsonrpc":"2.0","id":19,"method":"setup.status","params":null}
+{"jsonrpc":"2.0","id":22,"method":"styles.installedApps","params":null}
+{"jsonrpc":"2.0","id":23,"method":"styles.list","params":null}

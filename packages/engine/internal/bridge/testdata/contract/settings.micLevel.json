@@ -1,0 +1,6 @@
+{
+  "method": "settings.micLevel",
+  "readOnly": true,
+  "params": null,
+  "result": 0.12
+}
