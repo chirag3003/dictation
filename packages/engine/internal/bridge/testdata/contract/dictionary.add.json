@@ -1,0 +1,12 @@
+{
+  "method": "dictionary.add",
+  "readOnly": false,
+  "params": {
+    "phrase": "Kubernetes",
+    "boost": 0
+  },
+  "result": {
+    "applied": true,
+    "note": ""
+  }
+}

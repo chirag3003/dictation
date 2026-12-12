@@ -1,0 +1,13 @@
+{
+  "method": "dictionary.edit",
+  "readOnly": false,
+  "params": {
+    "old": "Kubernetes",
+    "phrase": "k8s",
+    "boost": 3
+  },
+  "result": {
+    "applied": true,
+    "note": ""
+  }
+}
