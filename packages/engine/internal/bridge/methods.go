@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/chirag3003/dictation/internal/hub"
+	"github.com/chirag3003/dictation/internal/style"
 )
 
 // APIVersion is the Hub contract version this sidecar serves; it must
@@ -18,6 +19,10 @@ type Hub struct {
 	History  HistoryAPI
 	Settings SettingsAPI
 	Setup    SetupAPI
+	Styles   StylesAPI
+	// InstalledApps lists the desktop apps for the Styles screen's App
+	// picker; in practice hub.InstalledApps.
+	InstalledApps func() []hub.InstalledApp
 	// Version is the engine's version, reported by platform.info.
 	Version string
 }
@@ -36,6 +41,16 @@ type SettingsAPI interface {
 // SetupAPI is hub.Setup's Status, the part first-run setup opens on.
 type SetupAPI interface {
 	Status() hub.SetupStatus
+}
+
+// StylesAPI is hub.Styles, the part the Styles screen uses.
+type StylesAPI interface {
+	List() (hub.StylesPage, error)
+	Save(styles []style.Style) (hub.Result, error)
+	Add(name string) (string, error)
+	Delete(id string) (hub.Result, error)
+	Reset(id string) (hub.Result, error)
+	Try(style.Style, string) (hub.TryResult, error)
 }
 
 // Capabilities are the engine features the UI shows or hides by
@@ -70,6 +85,32 @@ type historyListParams struct {
 	Query string `json:"query"`
 }
 
+// stylesSaveParams is styles.save's params (`contract.ts`).
+type stylesSaveParams struct {
+	Styles []style.Style `json:"styles"`
+}
+
+// styleAddParams is styles.add's params (`contract.ts`).
+type styleAddParams struct {
+	Name string `json:"name"`
+}
+
+// styleIDParams is styles.delete's and styles.reset's params (`contract.ts`).
+type styleIDParams struct {
+	ID string `json:"id"`
+}
+
+// stylesTryParams is styles.try's params (`contract.ts`).
+type stylesTryParams struct {
+	Style style.Style `json:"style"`
+	Text  string      `json:"text"`
+}
+
+// styleID is styles.add's result (`contract.ts`).
+type styleID struct {
+	ID string `json:"id"`
+}
+
 // registerMethods registers the Hub API methods implemented so far. The
 // rest of HubService follows the same three lines each; the golden
 // contract and the e2e smoke test pick new ones up from the Registry.
@@ -101,7 +142,53 @@ func registerMethods(r *Registry, h Hub) {
 				return h.History.List(p.Query)
 			})
 	}
+	if h.Styles != nil {
+		DeclareVoid(r, "styles.list", true, func(context.Context) (hub.StylesPage, error) {
+			return h.Styles.List()
+		})
+		Declare(r, "styles.save", false, stylesSaveParams{Styles: []style.Style{exampleStyle, exampleDefault}},
+			func(_ context.Context, p stylesSaveParams) (hub.Result, error) {
+				return h.Styles.Save(p.Styles)
+			})
+		Declare(r, "styles.add", false, styleAddParams{Name: "New Style"},
+			func(_ context.Context, p styleAddParams) (styleID, error) {
+				id, err := h.Styles.Add(p.Name)
+				return styleID{ID: id}, err
+			})
+		Declare(r, "styles.delete", false, styleIDParams{ID: "custom-1"},
+			func(_ context.Context, p styleIDParams) (hub.Result, error) {
+				return h.Styles.Delete(p.ID)
+			})
+		Declare(r, "styles.reset", false, styleIDParams{ID: "email"},
+			func(_ context.Context, p styleIDParams) (hub.Result, error) {
+				return h.Styles.Reset(p.ID)
+			})
+		Declare(r, "styles.try", false, stylesTryParams{Style: exampleStyle, Text: "um so i think we should ship it on friday"},
+			func(_ context.Context, p stylesTryParams) (hub.TryResult, error) {
+				return h.Styles.Try(p.Style, p.Text)
+			})
+	}
+	if h.InstalledApps != nil {
+		DeclareVoid(r, "styles.installedApps", true, func(context.Context) ([]hub.InstalledApp, error) {
+			return h.InstalledApps(), nil
+		})
+	}
 }
+
+// exampleStyle is the golden contract's full Style: it carries every
+// optional field, so the contract files pin them down. exampleDefault is
+// the bare shape the engine marshals for an untouched Style, with the
+// optional fields omitted.
+var (
+	exampleStyle = style.Style{
+		ID: "custom-1", Name: "Standup",
+		Matches:      []style.Match{{App: "slack", Title: "standup"}},
+		Instructions: "Short sentences, one thought per line.",
+		Examples:     []style.Example{{Spoken: "um we shipped it", Expected: "We shipped it."}},
+		Formatting:   true, MayRewrite: true, ShortParagraphs: true,
+	}
+	exampleDefault = style.Style{ID: style.DefaultID, Name: "Default", Matches: []style.Match{}, Examples: []style.Example{}, Formatting: true}
+)
 
 // pageState maps a History page to the connection state the status card
 // shows: History being off is still Dictation working.

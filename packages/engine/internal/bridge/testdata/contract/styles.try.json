@@ -1,0 +1,31 @@
+{
+  "method": "styles.try",
+  "readOnly": false,
+  "params": {
+    "style": {
+      "id": "custom-1",
+      "name": "Standup",
+      "matches": [
+        {
+          "app": "slack",
+          "title": "standup"
+        }
+      ],
+      "instructions": "Short sentences, one thought per line.",
+      "examples": [
+        {
+          "spoken": "um we shipped it",
+          "expected": "We shipped it."
+        }
+      ],
+      "formatting": true,
+      "mayRewrite": true,
+      "shortParagraphs": true
+    },
+    "text": "um so i think we should ship it on friday"
+  },
+  "result": {
+    "text": "We should ship it on Friday.",
+    "verdict": "accepted"
+  }
+}

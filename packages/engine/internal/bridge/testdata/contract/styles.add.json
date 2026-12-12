@@ -1,0 +1,10 @@
+{
+  "method": "styles.add",
+  "readOnly": false,
+  "params": {
+    "name": "New Style"
+  },
+  "result": {
+    "id": "custom-1"
+  }
+}

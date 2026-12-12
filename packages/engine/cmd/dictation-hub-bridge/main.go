@@ -48,13 +48,14 @@ func main() {
 	// with Dictation stopped, exactly as the Wails Hub does.
 	var svc hub.Service
 	var cfg hub.ConfigService
+	var styleSvc hub.StyleService
 	var ins hub.Inserter
 	var ext hub.Extensions
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
 		c := dbusapi.NewClient(conn)
-		svc, cfg, ins, ext = c, c, dbusapi.NewShell(conn), hub.ShellExtensions{Conn: conn}
+		svc, cfg, styleSvc, ins, ext = c, c, c, dbusapi.NewShell(conn), hub.ShellExtensions{Conn: conn}
 		defer conn.Close()
 	}
 	var hotkey hub.Hotkey
@@ -70,8 +71,10 @@ func main() {
 		History: hub.NewHistory(svc, ins),
 		Settings: hub.NewSettings(paths.ConfigFile(), cfg, models.Store{Root: paths.ModelsDir()},
 			hotkey, audio.CaptureDevices),
-		Setup:   setup,
-		Version: version,
+		Setup:         setup,
+		Styles:        hub.NewStyles(paths.StylesFile(), paths.ConfigFile(), styleSvc),
+		InstalledApps: hub.InstalledApps,
+		Version:       version,
 	}, os.Stderr)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

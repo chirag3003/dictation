@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/chirag3003/dictation/internal/hub"
+	"github.com/chirag3003/dictation/internal/style"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden contract files")
@@ -52,6 +53,24 @@ func contractHub() Hub {
 		History:  fixedHistory{page: hub.Page{State: hub.StateOK, Entries: []hub.Entry{entry}}},
 		Settings: fixedSettings{summary: hub.Summary{Hotkey: "<Super>z", CleanupLLM: true}},
 		Setup:    fixedSetup{status: hub.SetupStatus{Done: true, Extension: hub.ExtStatus{State: "enabled"}}},
+		Styles: fixedStyles{page: hub.StylesPage{Active: true, Styles: []hub.StyleView{
+			{
+				Style: style.Style{
+					ID: "custom-1", Name: "Standup",
+					Matches:      []style.Match{{App: "slack", Title: "standup"}},
+					Instructions: "Short sentences, one thought per line.",
+					Examples:     []style.Example{{Spoken: "um we shipped it", Expected: "We shipped it."}},
+					Formatting:   true, MayRewrite: true, ShortParagraphs: true,
+				},
+				Warnings: []string{"Long instructions slow Cleanup and can confuse small models; aim for under 150 words."},
+			},
+			// The engine's List never marshals a null slice; its
+			// empties come out as [].
+			{Style: style.Style{ID: style.DefaultID, Name: "Default", Matches: []style.Match{}, Examples: []style.Example{}, Formatting: true}, Builtin: true, Warnings: []string{}},
+		}}},
+		InstalledApps: func() []hub.InstalledApp {
+			return []hub.InstalledApp{{ID: "thunderbird", Name: "Thunderbird", WMClass: "thunderbird"}}
+		},
 	}
 }
 
@@ -66,6 +85,19 @@ func (f fixedSettings) Summary() (hub.Summary, error) { return f.summary, nil }
 type fixedSetup struct{ status hub.SetupStatus }
 
 func (f fixedSetup) Status() hub.SetupStatus { return f.status }
+
+// fixedStyles answers with a canned Styles page and canned results, so
+// the golden files only change when the contract does.
+type fixedStyles struct{ page hub.StylesPage }
+
+func (f fixedStyles) List() (hub.StylesPage, error)          { return f.page, nil }
+func (f fixedStyles) Save([]style.Style) (hub.Result, error) { return hub.Result{Applied: true}, nil }
+func (f fixedStyles) Add(string) (string, error)             { return "custom-1", nil }
+func (f fixedStyles) Delete(string) (hub.Result, error)      { return hub.Result{Applied: true}, nil }
+func (f fixedStyles) Reset(string) (hub.Result, error)       { return hub.Result{Applied: true}, nil }
+func (f fixedStyles) Try(style.Style, string) (hub.TryResult, error) {
+	return hub.TryResult{Text: "We should ship it on Friday.", Verdict: "accepted"}, nil
+}
 
 // TestContractGoldens writes one golden JSON file per implemented method
 // into shared test data. Vitest parses each with its Zod schema; the e2e

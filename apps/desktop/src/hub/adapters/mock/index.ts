@@ -7,8 +7,8 @@
  * against the same Zod schemas the Tauri adapter uses.
  */
 import { HubError, createHubApi, type HubApi, type HubTransport } from "../../api";
-import type { HubEvent, MethodName } from "../../contract";
-import { historyFixture, SUMMARY } from "./fixtures";
+import type { HubEvent, MethodName, StyleShape, StyleView } from "../../contract";
+import { historyFixture, INSTALLED_APPS, shippedStyle, styleView, stylesFixture, SUMMARY } from "./fixtures";
 import { SCENARIOS, type Scenario, type ScenarioName } from "./scenarios";
 
 export { SCENARIOS, SCENARIO_NAMES, type ScenarioName } from "./scenarios";
@@ -34,6 +34,12 @@ export interface MockAdapter {
 
 type Handlers = { [K in MethodName]: (params: any) => unknown };
 
+/** The mock's Cleanup pass: one sentence, tidied up. */
+function cleanupText(text: string): string {
+  const t = text.trim().replace(/^\w/, (c) => c.toUpperCase());
+  return t && !/[.!?]$/.test(t) ? `${t}.` : t;
+}
+
 export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter {
   let name = initial;
   const eventHandlers = new Set<(raw: unknown) => void>();
@@ -42,6 +48,17 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
 
   const sc = () => SCENARIOS[name];
   const history = historyFixture(now);
+  // The "styles-empty" scenario is the Styles screen's empty state: no
+  // Styles at all. The engine always ships a Default, so only the mock
+  // can be there; every other scenario shares one editable Styles list.
+  let styles: StyleView[] = name === "styles-empty" ? [] : stylesFixture();
+
+  // What becomes of a save: applied at once, or pending until the
+  // service is back (hub.Styles.apply).
+  const saved = (): { applied: boolean; note: string } =>
+    sc().connection === "service-down"
+      ? { applied: false, note: "Saved; it applies when the service starts" }
+      : { applied: true, note: "" };
 
   const handlers: Handlers = {
     "platform.info": () => ({
@@ -64,6 +81,55 @@ export function createMockAdapter(initial: ScenarioName = "ready"): MockAdapter 
         : history;
       return { state: "ok", entries };
     },
+    "styles.list": () => ({ styles, active: SUMMARY.cleanupLLM }),
+    "styles.save": ({ styles: next }: { styles: StyleShape[] }) => {
+      // The engine refuses a list without the Default Style.
+      if (!next.some((s) => s.id === "default")) {
+        throw new HubError("engine", "the Default Style can't be removed");
+      }
+      styles = next.map(styleView);
+      return saved();
+    },
+    "styles.add": ({ name }: { name: string }) => {
+      let id = "";
+      for (let n = 1; !id || styles.some((s) => s.id === id); n++) id = `custom-${n}`;
+      const fresh: StyleShape = {
+        id,
+        name: name.trim() || "New Style",
+        matches: [],
+        instructions: "",
+        examples: [],
+        formatting: false,
+        mayRewrite: false,
+        shortParagraphs: false,
+      };
+      // Add puts the new Style before Default, like the engine.
+      const at = styles.findIndex((s) => s.id === "default");
+      const pos = at < 0 ? styles.length : at;
+      styles = [...styles.slice(0, pos), styleView(fresh), ...styles.slice(pos)];
+      return { id };
+    },
+    "styles.delete": ({ id }: { id: string }) => {
+      const doomed = styles.find((s) => s.id === id);
+      if (doomed?.builtin) {
+        throw new HubError("engine", "built-in Styles can be reset but not deleted");
+      }
+      styles = styles.filter((s) => s.id !== id);
+      return saved();
+    },
+    "styles.reset": ({ id }: { id: string }) => {
+      const fresh = shippedStyle(id);
+      if (!fresh) throw new HubError("engine", `"${id}" is not a built-in Style`);
+      styles = styles.map((s) => (s.id === id ? fresh : s));
+      return saved();
+    },
+    "styles.try": ({ text }: { text: string }) => ({
+      // The mock's Cleanup pass: one sentence, tidied. It never rewords,
+      // so the divergence guard always accepts.
+      text: cleanupText(text),
+      verdict: "accepted",
+    }),
+    "styles.installedApps": () => INSTALLED_APPS,
   };
 
   const transport: HubTransport = {

@@ -52,6 +52,9 @@ export const SCENARIOS = {
   "setup-status-fails": { ...ready, label: "SetupStatus fails", setupStatusFails: true },
   "bridge-unavailable": { ...ready, label: "Helper crashed", connection: "bridge-unavailable" },
   incompatible: { ...ready, label: "Incompatible engine", apiVersion: HUB_API_VERSION + 1 },
+  // The Styles screen's empty state: no Styles at all. The engine always
+  // ships a Default, so only the mock can be in this state.
+  "styles-empty": { ...ready, label: "No Styles" },
 } as const satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

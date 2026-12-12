@@ -1,0 +1,11 @@
+{
+  "method": "styles.reset",
+  "readOnly": false,
+  "params": {
+    "id": "email"
+  },
+  "result": {
+    "applied": true,
+    "note": ""
+  }
+}

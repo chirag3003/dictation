@@ -1,4 +1,10 @@
-import type { HistoryEntry, Summary } from "../../contract";
+import type {
+  HistoryEntry,
+  InstalledApp,
+  StyleShape,
+  StyleView,
+  Summary,
+} from "../../contract";
 
 export const SUMMARY: Summary = { hotkey: "<Super>z", cleanupLLM: true };
 
@@ -44,4 +50,103 @@ export function historyFixture(now: number): HistoryEntry[] {
       style: "Email",
     },
   ];
+}
+
+// ---- styles ----------------------------------------------------------------
+
+/** The desktop Apps a Style's match picker offers, by name like the engine. */
+export const INSTALLED_APPS: InstalledApp[] = [
+  { id: "org.gnome.Nautilus", name: "Files", wmClass: "org.gnome.Nautilus" },
+  { id: "firefox", name: "Firefox", wmClass: "firefox" },
+  { id: "slack", name: "Slack", wmClass: "Slack" },
+  { id: "thunderbird", name: "Thunderbird", wmClass: "thunderbird" },
+  { id: "code", name: "Visual Studio Code", wmClass: "Code" },
+];
+
+/** The built-ins as Dictation ships them; Reset restores these. */
+const SHIPPED: Record<string, StyleShape> = {
+  email: {
+    id: "email",
+    name: "Email",
+    matches: [
+      { app: "thunderbird", title: "" },
+      { app: "firefox", title: "Gmail" },
+    ],
+    instructions:
+      "Email. Use complete sentences. When dictated, end the greeting with a comma and put a signature name below the closing. Separate greeting, body and closing with blank lines. Keep brief replies brief. Never supply a subject, greeting, pleasantries or signature.",
+    examples: [
+      {
+        spoken: "Hi Lee I got your message I'll call tonight best Mia.",
+        expected: "Hi Lee,\n\nI got your message. I'll call tonight.\n\nBest,\nMia",
+      },
+    ],
+    formatting: true,
+    mayRewrite: false,
+    shortParagraphs: false,
+  },
+  default: {
+    id: "default",
+    name: "Default",
+    matches: [],
+    instructions: "",
+    examples: [],
+    formatting: true,
+    mayRewrite: false,
+    shortParagraphs: false,
+  },
+};
+
+/** A Style as the Styles screen sees it, the way hub.Styles.List computes it. */
+export function styleView(s: StyleShape): StyleView {
+  const shipped = SHIPPED[s.id];
+  const builtin = shipped !== undefined;
+  return {
+    ...s,
+    matches: s.matches.map((m) => ({ ...m })),
+    examples: s.examples.map((e) => ({ ...e })),
+    builtin,
+    modified: builtin && JSON.stringify(s) !== JSON.stringify(shipped),
+    warnings: warningsFor(s),
+  };
+}
+
+/** The soft warnings the engine shows past its limits (style.Warnings). */
+function warningsFor(s: StyleShape): string[] {
+  const w: string[] = [];
+  if (s.instructions.trim().split(/\s+/).filter(Boolean).length > 150) {
+    w.push("Long instructions slow Cleanup and can confuse small models; aim for under 150 words.");
+  }
+  if (s.examples.length > 4) {
+    w.push("More than 4 examples slow Cleanup; keep the ones that matter most.");
+  }
+  return w;
+}
+
+/** What the mock engine has in styles.toml when it starts. */
+export function stylesFixture(): StyleView[] {
+  return [
+    // A built-in the user has edited: the list shows "Email ·".
+    styleView({
+      ...SHIPPED.email,
+      instructions: "Email. Short and polite; paragraphs for long replies.",
+      examples: [{ spoken: "Hi Lee I got your message I'll call tonight best Mia.", expected: "Hi Lee,\n\nI got your message. I'll call tonight.\n\nBest,\nMia" }],
+    }),
+    styleView({
+      id: "standup",
+      name: "Standup",
+      matches: [{ app: "slack", title: "standup" }],
+      instructions: "Short sentences, one thought per line.",
+      examples: [{ spoken: "um we shipped it", expected: "We shipped it." }],
+      formatting: true,
+      mayRewrite: true,
+      shortParagraphs: true,
+    }),
+    styleView(SHIPPED.default),
+  ];
+}
+
+/** The built-in Style id as the engine ships it, for Reset. */
+export function shippedStyle(id: string): StyleView | null {
+  const s = SHIPPED[id];
+  return s ? styleView(s) : null;
 }
