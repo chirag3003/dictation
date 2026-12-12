@@ -7,18 +7,17 @@
  * pending deletion — unless an input has focus. It is the only query that
  * refetches on focus.
  */
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { onCloseRequested } from "../../app/lifecycle";
-import { useBeforeLeave, useNavigation } from "../../app/navigation";
+import { useNavigation } from "../../app/navigation";
 import { Icon } from "../../components/ui/Icon";
 import { useToast } from "../../components/ui/Toast";
+import { useUndo } from "../../components/ui/Undo";
 import type { HistoryEntry } from "../../hub/contract";
 import { useCapabilities, useHistory, useHub, useSummary } from "../../hub/react";
 import { stagesLine } from "../../lib/hub-logic/logic";
 import { copyToClipboard } from "./clipboard";
 import { greeting, groupByDay, hotkeyKeys, SEARCH_DEBOUNCE_MS } from "./logic";
-import { createPendingDelete } from "./pendingDelete";
 import styles from "./HomeScreen.module.css";
 
 /** The explanatory states, with the current wording. The systemctl hint
@@ -61,11 +60,10 @@ export function HomeScreen() {
   const [showHint, setShowHint] = useState(false);
   const [hidden, setHidden] = useState<ReadonlySet<number>>(() => new Set());
 
-  // At most one deletion is ever pending: a new one, leaving the screen or
-  // closing the Hub commits it. Refreshing never does (below).
-  const pending = useRef(createPendingDelete()).current;
-  useBeforeLeave(() => pending.flush());
-  useEffect(() => onCloseRequested(() => pending.flush()), [pending]);
+  // The shared Undo provider keeps at most one deletion pending: a new
+  // one, leaving the screen or closing the Hub commits it. Refreshing
+  // never does (below).
+  const undo = useUndo();
 
   // Refresh the history when the window regains focus, unless the user is
   // typing; the pending deletion stays pending and Undo keeps working.
@@ -100,7 +98,7 @@ export function HomeScreen() {
   };
 
   const remove = (e: HistoryEntry) => {
-    const undo = pending.defer({
+    undo.defer("Deleted dictation", {
       hide: () => setHidden((h) => new Set(h).add(e.id)),
       restore: () =>
         setHidden((h) => {
@@ -123,7 +121,6 @@ export function HomeScreen() {
         }
       },
     });
-    toast.show("Deleted dictation", { undo });
   };
 
   const entryView = (e: HistoryEntry) => {

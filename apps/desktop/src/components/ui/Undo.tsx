@@ -80,8 +80,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       pending.current = p;
       toast.show(message, {
         undo: () => {
+          // Only while this removal is still the pending one: once it has
+          // been committed (flushed), a lingering toast must not resurrect it.
+          if (pending.current !== p) return;
           clearTimeout(p.timer);
-          if (pending.current === p) pending.current = null;
+          pending.current = null;
           restore();
         },
       });
