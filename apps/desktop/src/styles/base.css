@@ -1,0 +1,15 @@
+/* Global base styles ported from the current Hub (app.css): reset, type,
+   and the typography shared by every screen. Component styles live in
+   CSS Modules next to their components. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.45 var(--font-ui); color: var(--text); background: var(--app); -webkit-font-smoothing: antialiased; overflow: hidden; }
+#root { height: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--acc-fill); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+h1 { font: 400 40px/1.1 var(--font-display); letter-spacing: -.01em; margin: 0 0 6px; }
+.lede { margin: 0 0 22px; color: var(--muted); font-size: 14.5px; }

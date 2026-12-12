@@ -20,12 +20,33 @@ tasks:
     preset: server
     description: Vite preview server.
 
-  test:
-    command: pnpm run test
-    description: Run the Vitest suite once.
+  # Moon task ids can't contain ":", so the issue's `dev:web` is `dev-web` here.
+  # `dev` and `test` shadow package scripts of the same name on purpose.
+  dev:
+    command: pnpm run tauri dev
+    preset: server
+    description: Tauri window on the mock adapter (beforeDevCommand starts `pnpm dev:web`).
+    options:
+      interactive: false
+
+  dev-web:
+    command: pnpm run dev:web
+    preset: server
+    description: Hub in a browser on the mock adapter (http://localhost:1420).
+
+  typecheck:
+    command: pnpm run typecheck
+    description: Type-check the frontend.
     inputs:
       - src/**
-      - package.json
+      - tsconfig*.json
+      - vite.config.ts
+
+  test:
+    command: pnpm run test
+    description: Vitest at the Hub API seam.
+    inputs:
+      - src/**
       - vite.config.ts
 
   tauri:
