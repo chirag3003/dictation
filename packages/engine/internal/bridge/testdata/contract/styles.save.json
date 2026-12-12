@@ -1,0 +1,42 @@
+{
+  "method": "styles.save",
+  "readOnly": false,
+  "params": {
+    "styles": [
+      {
+        "id": "custom-1",
+        "name": "Standup",
+        "matches": [
+          {
+            "app": "slack",
+            "title": "standup"
+          }
+        ],
+        "instructions": "Short sentences, one thought per line.",
+        "examples": [
+          {
+            "spoken": "um we shipped it",
+            "expected": "We shipped it."
+          }
+        ],
+        "formatting": true,
+        "mayRewrite": true,
+        "shortParagraphs": true
+      },
+      {
+        "id": "default",
+        "name": "Default",
+        "matches": [],
+        "instructions": "",
+        "examples": [],
+        "formatting": true,
+        "mayRewrite": false,
+        "shortParagraphs": false
+      }
+    ]
+  },
+  "result": {
+    "applied": true,
+    "note": ""
+  }
+}

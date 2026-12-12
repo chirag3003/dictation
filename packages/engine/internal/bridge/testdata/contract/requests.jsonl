@@ -4,3 +4,5 @@
 {"jsonrpc":"2.0","id":7,"method":"platform.info","params":null}
 {"jsonrpc":"2.0","id":8,"method":"settings.summary","params":null}
 {"jsonrpc":"2.0","id":9,"method":"setup.status","params":null}
+{"jsonrpc":"2.0","id":12,"method":"styles.installedApps","params":null}
+{"jsonrpc":"2.0","id":13,"method":"styles.list","params":null}

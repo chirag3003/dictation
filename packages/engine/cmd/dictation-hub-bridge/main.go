@@ -49,13 +49,14 @@ func main() {
 	var svc hub.Service
 	var cfg hub.ConfigService
 	var dictSvc hub.DictionaryService
+	var styleSvc hub.StyleService
 	var ins hub.Inserter
 	var ext hub.Extensions
 	if conn, err := dbus.ConnectSessionBus(); err != nil {
 		log.Printf("session bus: %v", err)
 	} else {
 		c := dbusapi.NewClient(conn)
-		svc, cfg, dictSvc, ins, ext = c, c, c, dbusapi.NewShell(conn), hub.ShellExtensions{Conn: conn}
+		svc, cfg, dictSvc, styleSvc, ins, ext = c, c, c, c, dbusapi.NewShell(conn), hub.ShellExtensions{Conn: conn}
 		defer conn.Close()
 	}
 	var hotkey hub.Hotkey
@@ -70,12 +71,14 @@ func main() {
 	settings := hub.NewSettings(paths.ConfigFile(), cfg, models.Store{Root: paths.ModelsDir()},
 		hotkey, audio.CaptureDevices)
 	srv := bridge.New(bridge.Hub{
-		History:    hub.NewHistory(svc, ins),
-		Settings:   settings,
-		Setup:      setup,
-		Dictionary: hub.NewDictionary(paths.DictionaryFile(), dictSvc),
-		Models:     settings, // speech models for the Dictionary screen's hint
-		Version:    version,
+		History:       hub.NewHistory(svc, ins),
+		Settings:      settings,
+		Setup:         setup,
+		Dictionary:    hub.NewDictionary(paths.DictionaryFile(), dictSvc),
+		Models:        settings, // speech models for the Dictionary screen's hint
+		Styles:        hub.NewStyles(paths.StylesFile(), paths.ConfigFile(), styleSvc),
+		InstalledApps: hub.InstalledApps,
+		Version:       version,
 	}, os.Stderr)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -51,4 +51,14 @@ export const scenarios: ParityScenario[] = [
   { screen: "dictionary", theme: "dark", mock: "dictionary-empty" },
   { screen: "dictionary", theme: "light", mock: "dictionary-error" },
   { screen: "dictionary", theme: "dark", mock: "dictionary-error" },
+  // The Styles screen: the list, a Style being edited, Customize open and
+  // the empty list (issue #45).
+  { screen: "styles-list", theme: "light", mock: "ready" },
+  { screen: "styles-list", theme: "dark", mock: "ready" },
+  { screen: "styles-editing", theme: "light", mock: "ready" },
+  { screen: "styles-editing", theme: "dark", mock: "ready" },
+  { screen: "styles-custom-open", theme: "light", mock: "ready" },
+  { screen: "styles-custom-open", theme: "dark", mock: "ready" },
+  { screen: "styles-empty", theme: "light", mock: "styles-empty" },
+  { screen: "styles-empty", theme: "dark", mock: "styles-empty" },
 ];

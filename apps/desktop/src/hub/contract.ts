@@ -122,6 +122,80 @@ export const ChangeResult = z.object({
   note: z.string(),
 });
 export type ChangeResult = z.infer<typeof ChangeResult>;
+// ---- styles ----------------------------------------------------------------
+
+/** An App (or window title) a Style applies to. */
+export const StyleMatch = z.object({
+  app: z.string(),
+  /** Narrowed to windows whose title contains this; any window when empty. */
+  title: z.string().default(""),
+});
+export type StyleMatch = z.infer<typeof StyleMatch>;
+
+/** One spoken → expected pair shown to the Cleanup model. */
+export const StyleExample = z.object({
+  spoken: z.string(),
+  expected: z.string(),
+});
+export type StyleExample = z.infer<typeof StyleExample>;
+
+/**
+ * A Style: named Cleanup instructions for the Apps it matches. Every field
+ * travels on the wire (the engine encodes them all); fields are defaulted
+ * so partial shapes, like the ones the parity shim sends, still parse.
+ */
+export const StyleShape = z.object({
+  id: z.string(),
+  name: z.string(),
+  matches: z.array(StyleMatch).default([]),
+  instructions: z.string().default(""),
+  examples: z.array(StyleExample).default([]),
+  formatting: z.boolean(),
+  mayRewrite: z.boolean(),
+  shortParagraphs: z.boolean().default(false),
+});
+export type StyleShape = z.infer<typeof StyleShape>;
+
+/** A Style as the Styles screen sees it. */
+export const StyleView = StyleShape.extend({
+  builtin: z.boolean(),
+  /** A built-in that differs from its shipped version. */
+  modified: z.boolean(),
+  warnings: z.array(z.string()).default([]),
+});
+export type StyleView = z.infer<typeof StyleView>;
+
+export const StylesPage = z.object({
+  styles: z.array(StyleView),
+  /** False with rules-only Cleanup, when Styles are ignored. */
+  active: z.boolean(),
+});
+export type StylesPage = z.infer<typeof StylesPage>;
+
+/** What became of a saved Style list or a Style. */
+export const StyleResult = z.object({
+  applied: z.boolean(),
+  /** Shown to the user, e.g. "Saved; it applies when the service starts". */
+  note: z.string().default(""),
+});
+export type StyleResult = z.infer<typeof StyleResult>;
+
+/** The outcome of "Run through this Style". */
+export const TryResult = z.object({
+  text: z.string(),
+  /** The divergence guard's verdict: "accepted" or "rejected". */
+  verdict: z.string(),
+});
+export type TryResult = z.infer<typeof TryResult>;
+
+/** A desktop App for a Style's match picker. */
+export const InstalledApp = z.object({
+  /** Desktop app id, without .desktop. */
+  id: z.string(),
+  name: z.string(),
+  wmClass: z.string().default(""),
+});
+export type InstalledApp = z.infer<typeof InstalledApp>;
 
 // ---- methods ---------------------------------------------------------------
 
@@ -148,6 +222,16 @@ export const contract = {
   ),
   "dictionary.remove": method(z.object({ phrase: z.string() }), ChangeResult),
   "models.list": method(z.void(), z.array(SpeechModel)),
+  "styles.list": method(z.void(), StylesPage),
+  "styles.save": method(z.object({ styles: z.array(StyleShape) }), StyleResult),
+  "styles.add": method(z.object({ name: z.string().default("") }), z.object({ id: z.string() })),
+  "styles.delete": method(z.object({ id: z.string() }), StyleResult),
+  "styles.reset": method(z.object({ id: z.string() }), StyleResult),
+  "styles.try": method(
+    z.object({ style: StyleShape, text: z.string().default("") }),
+    TryResult,
+  ),
+  "styles.installedApps": method(z.void(), z.array(InstalledApp)),
 } as const;
 
 export type Contract = typeof contract;

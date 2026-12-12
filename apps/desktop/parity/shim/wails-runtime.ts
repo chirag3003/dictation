@@ -14,6 +14,7 @@
  * The scenario comes from the page's `?scenario=` query parameter.
  */
 import { createMockAdapter, SCENARIO_NAMES, type ScenarioName } from "../../src/hub/adapters/mock";
+import type { StyleShape } from "../../src/hub/contract";
 
 const wanted = new URLSearchParams(location.search).get("scenario") ?? "ready";
 const name: ScenarioName = (SCENARIO_NAMES as readonly string[]).includes(wanted)
@@ -61,6 +62,13 @@ const handlers: Record<string, Handler> = {
     api.dictionary.edit({ old: String(old), phrase: String(phrase), boost: Number(boost) }),
   RemoveWord: (phrase) => api.dictionary.remove({ phrase: String(phrase) }),
   Models: () => api.models.list(),
+  Styles: () => api.styles.list(),
+  SaveStyles: (styles) => api.styles.save({ styles: styles as StyleShape[] }),
+  AddStyle: async (name) => (await api.styles.add({ name: String(name ?? "") })).id,
+  DeleteStyle: (id) => api.styles.delete({ id: String(id ?? "") }),
+  ResetStyle: (id) => api.styles.reset({ id: String(id ?? "") }),
+  TryStyle: (style, text) => api.styles.try({ style: style as StyleShape, text: String(text ?? "") }),
+  InstalledApps: () => api.styles.installedApps(),
 
   // -- stubs -----------------------------------------------------------------
   Settings: () => SETTINGS_STUB,
@@ -81,43 +89,6 @@ const handlers: Record<string, Handler> = {
   StartMicTest: () => ({}),
   StopMicTest: () => ({}),
   MicLevel: () => 0.12,
-  Styles: () => ({
-    active: true,
-    styles: [
-      {
-        id: "default",
-        name: "Default",
-        builtin: true,
-        modified: false,
-        matches: [],
-        instructions: "",
-        examples: [],
-        formatting: true,
-        shortParagraphs: false,
-        mayRewrite: false,
-        warnings: [],
-      },
-      {
-        id: "email",
-        name: "Email",
-        builtin: false,
-        modified: false,
-        matches: [{ app: "thunderbird", title: "" }],
-        instructions: "",
-        examples: [],
-        formatting: true,
-        shortParagraphs: true,
-        mayRewrite: true,
-        warnings: [],
-      },
-    ],
-  }),
-  SaveStyles: () => ({}),
-  AddStyle: () => "new-style",
-  DeleteStyle: () => ({}),
-  ResetStyle: () => ({}),
-  TryStyle: () => ({ text: "Ship it on Friday.", verdict: "accepted" }),
-  InstalledApps: () => [{ id: "thunderbird", wmClass: "thunderbird", name: "Thunderbird" }],
   ProvidersPage: () => ({ providers: [] }),
   AddProvider: () => ({}),
   ReplaceProviderKey: () => ({}),

@@ -9,7 +9,6 @@
  */
 import type { Page } from "playwright";
 import { DIALOG, TOAST_TEXT } from "./constants.ts";
-
 export type HubName = "legacy" | "next";
 
 const nothing = async () => {};
@@ -52,6 +51,34 @@ const openDictionary = async (page: Page) => {
 const showDialog = async (page: Page) => {
   await page.evaluate((d) => window.__parity?.confirm(d), DIALOG);
   await page.locator("dialog[open]").waitFor();
+};
+
+/** Open the Styles screen in either Hub and wait for the Styles to load. */
+const stylesReady = async (page: Page) => {
+  await page.getByRole("button", { name: "Styles" }).click();
+  await page.getByRole("button", { name: "Email ·" }).waitFor();
+};
+
+/** Mid-edit on a custom Style, with the autosave's "Saved" note showing. */
+const stylesEdit = async (page: Page) => {
+  await stylesReady(page);
+  await page.getByRole("button", { name: "Standup" }).click();
+  await page.getByLabel("Website or window title for Slack").fill("standup!");
+  await page.getByText("Saved", { exact: true }).waitFor();
+};
+
+/** The same Style with its Customize section open. */
+const stylesCustom = async (page: Page) => {
+  await stylesReady(page);
+  await page.getByRole("button", { name: "Standup" }).click();
+  await page.getByRole("button", { name: /Customize/ }).click();
+  await page.getByText("Examples").waitFor();
+};
+
+/** The empty Styles list: nothing to edit, just the add button. */
+const stylesEmpty = async (page: Page) => {
+  await page.getByRole("button", { name: "Styles" }).click();
+  await page.getByRole("button", { name: "+ New Style" }).waitFor();
 };
 
 interface Capture {
@@ -108,6 +135,26 @@ export const screens = {
   dictionary: {
     prepare: { legacy: openDictionary, next: openDictionary },
     capture: { legacy: { target: "main" }, next: { target: "main" } },
+  },
+
+  // The Styles screen's four key states (parent spec): the list, a Style
+  // being edited, Customize open, and the empty list. The window is
+  // captured whole: the screen fills the content column.
+  "styles-list": {
+    prepare: { legacy: stylesReady, next: stylesReady },
+    capture: { legacy: {}, next: {} },
+  },
+  "styles-editing": {
+    prepare: { legacy: stylesEdit, next: stylesEdit },
+    capture: { legacy: {}, next: {} },
+  },
+  "styles-custom-open": {
+    prepare: { legacy: stylesCustom, next: stylesCustom },
+    capture: { legacy: {}, next: {} },
+  },
+  "styles-empty": {
+    prepare: { legacy: stylesEmpty, next: stylesEmpty },
+    capture: { legacy: {}, next: {} },
   },
 } satisfies Record<string, Screen>;
 

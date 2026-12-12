@@ -1,0 +1,48 @@
+{
+  "method": "styles.list",
+  "readOnly": true,
+  "params": null,
+  "result": {
+    "styles": [
+      {
+        "id": "custom-1",
+        "name": "Standup",
+        "matches": [
+          {
+            "app": "slack",
+            "title": "standup"
+          }
+        ],
+        "instructions": "Short sentences, one thought per line.",
+        "examples": [
+          {
+            "spoken": "um we shipped it",
+            "expected": "We shipped it."
+          }
+        ],
+        "formatting": true,
+        "mayRewrite": true,
+        "shortParagraphs": true,
+        "builtin": false,
+        "modified": false,
+        "warnings": [
+          "Long instructions slow Cleanup and can confuse small models; aim for under 150 words."
+        ]
+      },
+      {
+        "id": "default",
+        "name": "Default",
+        "matches": [],
+        "instructions": "",
+        "examples": [],
+        "formatting": true,
+        "mayRewrite": false,
+        "shortParagraphs": false,
+        "builtin": true,
+        "modified": false,
+        "warnings": []
+      }
+    ],
+    "active": true
+  }
+}

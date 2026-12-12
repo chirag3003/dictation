@@ -1,0 +1,12 @@
+{
+  "method": "styles.installedApps",
+  "readOnly": true,
+  "params": null,
+  "result": [
+    {
+      "id": "thunderbird",
+      "name": "Thunderbird",
+      "wmClass": "thunderbird"
+    }
+  ]
+}

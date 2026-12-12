@@ -1,0 +1,11 @@
+{
+  "method": "styles.delete",
+  "readOnly": false,
+  "params": {
+    "id": "custom-1"
+  },
+  "result": {
+    "applied": true,
+    "note": ""
+  }
+}

@@ -57,6 +57,9 @@ export const SCENARIOS = {
   incompatible: { ...ready, label: "Incompatible engine", apiVersion: HUB_API_VERSION + 1 },
   "dictionary-empty": { ...ready, label: "Dictionary empty", dictionary: "empty" },
   "dictionary-error": { ...ready, label: "Dictionary unreadable", dictionary: "error" },
+  // The Styles screen's empty state: no Styles at all. The engine always
+  // ships a Default, so only the mock can be in this state.
+  "styles-empty": { ...ready, label: "No Styles" },
 } as const satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

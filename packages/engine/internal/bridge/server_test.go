@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chirag3003/dictation/internal/hub"
+	"github.com/chirag3003/dictation/internal/style"
 )
 
 // fakeHub is the Go Hub logic with canned answers.
@@ -234,6 +235,131 @@ func TestWatchState(t *testing.T) {
 	cancel()
 	if got := strings.Count(out.String(), "engine.status"); got != 2 {
 		t.Fatalf("emitted %d events, want 2 (a change and a recovery): %s", got, out.String())
+	}
+}
+
+// fakeStyles is a StylesAPI whose Styles the test owns, so every Styles
+// method can be driven through the protocol.
+type fakeStyles struct {
+	styles []style.Style
+	last   []style.Style // what the last save replaced the list with
+}
+
+func (f *fakeStyles) List() (hub.StylesPage, error) {
+	p := hub.StylesPage{Active: true, Styles: []hub.StyleView{}}
+	for _, s := range f.styles {
+		p.Styles = append(p.Styles, hub.StyleView{Style: s, Warnings: []string{}})
+	}
+	return p, nil
+}
+
+func (f *fakeStyles) Save(ss []style.Style) (hub.Result, error) {
+	f.last, f.styles = ss, ss
+	return hub.Result{Applied: true}, nil
+}
+
+func (f *fakeStyles) Add(name string) (string, error) {
+	f.styles = append(f.styles, style.Style{ID: "custom-1", Name: name})
+	return "custom-1", nil
+}
+
+func (f *fakeStyles) Delete(id string) (hub.Result, error) {
+	return f.Save(append(f.styles[:0:0], filterStyles(f.styles, id)...))
+}
+
+func (f *fakeStyles) Reset(id string) (hub.Result, error) {
+	return f.Save(f.styles)
+}
+
+func (f *fakeStyles) Try(style.Style, string) (hub.TryResult, error) {
+	return hub.TryResult{Text: "Ship it on Friday.", Verdict: "accepted"}, nil
+}
+
+func filterStyles(ss []style.Style, drop string) []style.Style {
+	var out []style.Style
+	for _, s := range ss {
+		if s.ID != drop {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func TestServeStylesMethods(t *testing.T) {
+	fs := &fakeStyles{styles: []style.Style{{ID: style.DefaultID, Name: "Default", Formatting: true}}}
+	s := testServer(Hub{Styles: fs, InstalledApps: func() []hub.InstalledApp {
+		return []hub.InstalledApp{{ID: "thunderbird", Name: "Thunderbird", WMClass: "thunderbird"}}
+	}})
+
+	list := one(t, s, `{"jsonrpc":"2.0","id":1,"method":"styles.list"}`+"\n")
+	if list.Error != nil {
+		t.Fatalf("styles.list: %+v", list.Error)
+	}
+	if !bytes.Contains(list.Result, []byte(`"name":"Default"`)) {
+		t.Errorf("styles.list = %s, want the Default Style", list.Result)
+	}
+
+	apps := one(t, s, `{"jsonrpc":"2.0","id":2,"method":"styles.installedApps"}`+"\n")
+	if apps.Error != nil {
+		t.Fatalf("styles.installedApps: %+v", apps.Error)
+	}
+	if !bytes.Contains(apps.Result, []byte(`"wmClass":"thunderbird"`)) {
+		t.Errorf("styles.installedApps = %s, want Thunderbird", apps.Result)
+	}
+
+	save := one(t, s, `{"jsonrpc":"2.0","id":3,"method":"styles.save","params":{"styles":[{"id":"custom-2","name":"Notes","matches":[{"app":"notes","title":""}],"instructions":"","examples":[],"formatting":false,"mayRewrite":false,"shortParagraphs":false}]}}`+"\n")
+	if save.Error != nil {
+		t.Fatalf("styles.save: %+v", save.Error)
+	}
+	if !bytes.Contains(save.Result, []byte(`"applied":true`)) {
+		t.Errorf("styles.save = %s, want applied", save.Result)
+	}
+	if len(fs.last) != 1 || fs.last[0].Name != "Notes" || fs.last[0].Matches[0].App != "notes" {
+		t.Fatalf("saved %+v, want the one Notes Style", fs.last)
+	}
+
+	add := one(t, s, `{"jsonrpc":"2.0","id":4,"method":"styles.add","params":{"name":"Standup"}}`+"\n")
+	if add.Error != nil {
+		t.Fatalf("styles.add: %+v", add.Error)
+	}
+	if !bytes.Contains(add.Result, []byte(`"id":"custom-1"`)) {
+		t.Errorf("styles.add = %s, want the new id", add.Result)
+	}
+
+	del := one(t, s, `{"jsonrpc":"2.0","id":5,"method":"styles.delete","params":{"id":"custom-2"}}`+"\n")
+	if del.Error != nil {
+		t.Fatalf("styles.delete: %+v", del.Error)
+	}
+	if len(fs.last) != 1 || fs.last[0].ID != "custom-1" {
+		t.Errorf("after delete: %+v, want only the added Style left", fs.last)
+	}
+
+	reset := one(t, s, `{"jsonrpc":"2.0","id":6,"method":"styles.reset","params":{"id":"custom-1"}}`+"\n")
+	if reset.Error != nil {
+		t.Fatalf("styles.reset: %+v", reset.Error)
+	}
+
+	try := one(t, s, `{"jsonrpc":"2.0","id":7,"method":"styles.try","params":{"style":{"id":"default","name":"Default","formatting":true,"mayRewrite":false},"text":"um ship it"}}`+"\n")
+	if try.Error != nil {
+		t.Fatalf("styles.try: %+v", try.Error)
+	}
+	if !bytes.Contains(try.Result, []byte(`"verdict":"accepted"`)) {
+		t.Errorf("styles.try = %s, want the verdict", try.Result)
+	}
+}
+
+func TestServeStylesBadParams(t *testing.T) {
+	s := testServer(Hub{Styles: &fakeStyles{}})
+	for _, tc := range []struct{ name, req string }{
+		{"unknown field", `{"jsonrpc":"2.0","id":1,"method":"styles.save","params":{"styles":[],"x":1}}`},
+		{"style as a string", `{"jsonrpc":"2.0","id":1,"method":"styles.try","params":{"style":"default","text":"hi"}}`},
+		{"id not a string", `{"jsonrpc":"2.0","id":1,"method":"styles.delete","params":{"id":7}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if resp := one(t, s, tc.req+"\n"); resp.Error == nil || resp.Error.Code != CodeParams {
+				t.Errorf("error = %+v, want code %d", resp.Error, CodeParams)
+			}
+		})
 	}
 }
 
