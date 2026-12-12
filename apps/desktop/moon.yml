@@ -20,6 +20,14 @@ tasks:
     preset: server
     description: Vite preview server.
 
+  test:
+    command: pnpm run test
+    description: Run the Vitest suite once.
+    inputs:
+      - src/**
+      - package.json
+      - vite.config.ts
+
   tauri:
     command: pnpm run tauri
     preset: utility
