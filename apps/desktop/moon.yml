@@ -34,11 +34,18 @@ tasks:
     preset: server
     description: Hub in a browser on the mock adapter (http://localhost:1420).
 
+  parity:
+    command: pnpm run parity
+    description: Visual parity diffs of the new Hub against the current Wails Hub (WebKit).
+    options:
+      cache: false
+
   typecheck:
     command: pnpm run typecheck
     description: Type-check the frontend.
     inputs:
       - src/**
+      - parity/**
       - tsconfig*.json
       - vite.config.ts
 

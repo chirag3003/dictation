@@ -8,8 +8,9 @@
     "dev:web": "vite --mode mock",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p parity",
     "test": "vitest run",
+    "parity": "node parity/run.ts",
     "tauri": "tauri"
   },
   "dependencies": {
