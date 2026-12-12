@@ -5,8 +5,10 @@ import "./styles/base.css";
 import { App } from "./app/App";
 import { installCloseRequestedHook } from "./app/window";
 import { createHubRuntime } from "./hub/select";
+import { installLogForwarding } from "./lib/logging";
 
 async function start() {
+  installLogForwarding();
   const runtime = await createHubRuntime();
   let root: ReactNode = <App runtime={runtime} />;
 
