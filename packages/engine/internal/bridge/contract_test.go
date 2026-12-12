@@ -1,0 +1,133 @@
+package bridge
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/chirag3003/dictation/internal/hub"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden contract files")
+
+// contractDir is shared test data: the Go side writes it, Vitest parses
+// every file with the matching Zod schema (contract.ts), and the e2e
+// smoke test replays requests.jsonl through the real sidecar.
+const contractDir = "testdata/contract"
+
+// golden is one method's contract file: what the Rust sidecar and the
+// TypeScript Hub must agree on.
+type golden struct {
+	Method   string          `json:"method"`
+	ReadOnly bool            `json:"readOnly"`
+	Params   json.RawMessage `json:"params"`
+	Result   json.RawMessage `json:"result"`
+}
+
+// goldenRequest is one line of requests.jsonl, the e2e smoke test's input.
+type goldenRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      int             `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+// contractHub is the Go Hub logic with deterministic answers, so the
+// golden files only change when the contract does.
+func contractHub() Hub {
+	entry := hub.Entry{
+		ID: 1, TimeMs: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC).UnixMilli(),
+		Text: "Remember to renew the domain.", Model: "Parakeet TDT 0.6B",
+		LatencyMs: 640, InsertionMethod: "paste", TargetApp: "Notes",
+		Transcript: "remember to renew the domain", Style: "Default",
+		SpeechCloud: "", CleanupCloud: "",
+	}
+	return Hub{
+		Version:  "0.0.0-test",
+		History:  fixedHistory{page: hub.Page{State: hub.StateOK, Entries: []hub.Entry{entry}}},
+		Settings: fixedSettings{summary: hub.Summary{Hotkey: "<Super>z", CleanupLLM: true}},
+		Setup:    fixedSetup{status: hub.SetupStatus{Done: true, Extension: hub.ExtStatus{State: "enabled"}}},
+	}
+}
+
+type fixedHistory struct{ page hub.Page }
+
+func (f fixedHistory) List(string) (hub.Page, error) { return f.page, nil }
+
+type fixedSettings struct{ summary hub.Summary }
+
+func (f fixedSettings) Summary() (hub.Summary, error) { return f.summary, nil }
+
+type fixedSetup struct{ status hub.SetupStatus }
+
+func (f fixedSetup) Status() hub.SetupStatus { return f.status }
+
+// TestContractGoldens writes one golden JSON file per implemented method
+// into shared test data. Vitest parses each with its Zod schema; the e2e
+// smoke test replays requests.jsonl, so methods added later are covered
+// there without touching the test.
+func TestContractGoldens(t *testing.T) {
+	s := testServer(contractHub())
+	var requests bytes.Buffer
+	id := 0
+	for _, m := range s.Registry().Methods() {
+		id++
+		params, err := json.Marshal(m.Example) // nil example (no params) becomes null
+		if err != nil {
+			t.Fatalf("%s: encoding example params: %v", m.Name, err)
+		}
+		result, err := m.Handle(context.Background(), params)
+		if err != nil {
+			t.Fatalf("%s: %v", m.Name, err)
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			t.Fatalf("%s: encoding result: %v", m.Name, err)
+		}
+		wire, err := json.MarshalIndent(golden{
+			Method: m.Name, ReadOnly: m.Read, Params: params, Result: raw,
+		}, "", "  ")
+		if err != nil {
+			t.Fatalf("%s: %v", m.Name, err)
+		}
+		checkGolden(t, filepath.Join(contractDir, m.Name+".json"), append(wire, '\n'))
+
+		if m.Read {
+			req, err := json.Marshal(goldenRequest{
+				JSONRPC: "2.0", ID: id, Method: m.Name, Params: params,
+			})
+			if err != nil {
+				t.Fatalf("%s: %v", m.Name, err)
+			}
+			requests.Write(append(req, '\n'))
+		}
+	}
+	checkGolden(t, filepath.Join(contractDir, "requests.jsonl"), requests.Bytes())
+}
+
+// checkGolden compares data with the file at path, rewriting it with
+// -update or when it is missing. Every golden file must be committed.
+func checkGolden(t *testing.T, path string, data []byte) {
+	t.Helper()
+	want, err := os.ReadFile(path)
+	switch {
+	case err == nil && bytes.Equal(want, data):
+		return
+	case err != nil && !os.IsNotExist(err):
+		t.Fatalf("reading %s: %v", path, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("creating %s: %v", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatalf("writing %s: %v", path, err)
+	}
+	if len(want) > 0 && !*update {
+		t.Errorf("%s is out of date; run: go test ./internal/bridge -update", path)
+	}
+}

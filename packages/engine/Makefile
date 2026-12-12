@@ -9,11 +9,14 @@ EXT_DIR     ?= $(HOME)/.local/share/gnome-shell/extensions/$(EXT_UUID)
 # (libgtk-3-dev, libwebkit2gtk-4.1-dev).
 HUB_TAGS := gtk3
 
-.PHONY: build hub test e2e eval vet install install-extension uninstall clean deb llama
+.PHONY: build bridge hub test e2e eval vet install install-extension uninstall clean deb llama
 
 build:
 	go build -o bin/dictation ./cmd/dictation
 	go build -o bin/dictationd ./cmd/dictationd
+
+bridge:
+	go build -o bin/dictation-hub-bridge ./cmd/dictation-hub-bridge
 
 hub:
 	go build -tags $(HUB_TAGS) -o bin/dictation-hub ./cmd/dictation-hub
@@ -25,9 +28,9 @@ test:
 # Hands-free with cancel and the Overlay, and Insertion across apps.
 # Each runs in its own scope with a hard memory cap, so a runaway test is
 # killed instead of the desktop.
-E2E_TESTS ?= hold-to-talk hands-free insertion
+E2E_TESTS ?= bridge hold-to-talk hands-free insertion
 E2E_MEMORY_MAX ?= 4G
-e2e: build
+e2e: build bridge
 	@fails=0; for t in $(E2E_TESTS); do echo "== $$t"; \
 	  systemd-run --user --scope --quiet -p MemoryMax=$(E2E_MEMORY_MAX) -p MemorySwapMax=0 \
 	    dbus-run-session -- test/e2e/harness.sh test/e2e/$$t.sh || fails=1; done; exit $$fails
