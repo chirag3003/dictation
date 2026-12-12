@@ -2,12 +2,19 @@ import { useConnection, useSummary } from "../hub/react";
 import type { Connection } from "../hub/connection";
 import styles from "./StatusCard.module.css";
 
+/** What the Hub says when its own helper has crashed, as opposed to
+ *  Dictation itself not running. Home shows the same words. */
+export const HELPER_DOWN = {
+  title: "The Hub's helper isn't running",
+  detail: "Restart the Hub to try again.",
+} as const;
+
 const CARD: Record<Connection, { tone: string; title: string; detail?: string }> = {
   checking: { tone: "ok", title: "Checking…" },
   connected: { tone: "ok", title: "Ready to dictate" },
   loading: { tone: "loading", title: "Loading the model…" },
   "service-down": { tone: "down", title: "Dictation isn't running", detail: "Open Home for details." },
-  "bridge-unavailable": { tone: "down", title: "The Hub's helper isn't running", detail: "Restart the Hub to try again." },
+  "bridge-unavailable": { tone: "down", ...HELPER_DOWN },
   incompatible: { tone: "down", title: "Hub and engine don't match", detail: "Update Dictation to continue." },
   unknown: { tone: "ok", title: "Status unknown" },
 };

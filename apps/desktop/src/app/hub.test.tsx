@@ -1,6 +1,6 @@
 import { screen, within, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { createMockAdapter } from "../hub/adapters/mock";
 import { renderHub, stubSystemTheme } from "../test/render";
@@ -8,6 +8,10 @@ import { App } from "./App";
 import { useTheme } from "./theme";
 
 const nav = () => screen.queryByRole("navigation", { name: "Main" });
+
+// Faked timers leak past a vitest test timeout (the timeout is a hard
+// abort, so `finally` never runs) and then hang every later test.
+afterEach(() => vi.useRealTimers());
 const status = () => within(nav()!).getByText(/./, { selector: "b" });
 
 describe("launch routing", () => {
@@ -26,6 +30,18 @@ describe("launch routing", () => {
 
   it("opens Home when SetupStatus fails", async () => {
     renderHub("setup-status-fails");
+    expect(await screen.findByRole("heading", { level: 1, name: /Good/ })).toBeInTheDocument();
+    expect(nav()).toBeInTheDocument();
+  });
+
+  it("opens Home when SetupStatus never answers", async () => {
+    // A hung sidecar must not leave a blank window: the launch times out
+    // and Home opens anyway. Real timers are back before findByRole, whose
+    // polling would otherwise never run under faked ones.
+    vi.useFakeTimers();
+    renderHub("ready", { "setup.status": () => new Promise(() => {}) });
+    act(() => vi.advanceTimersByTime(3000));
+    vi.useRealTimers();
     expect(await screen.findByRole("heading", { level: 1, name: /Good/ })).toBeInTheDocument();
     expect(nav()).toBeInTheDocument();
   });

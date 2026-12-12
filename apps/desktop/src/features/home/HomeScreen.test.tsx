@@ -184,6 +184,46 @@ describe("delete with undo", () => {
   });
 });
 
+describe("delete with undo: the other commit triggers", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("commits when the 5 s window ends, and Undo is too late after that", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { api } = renderHub();
+    const remove = vi.spyOn(api.history, "delete");
+    await screen.findByText(TOP_TEXT);
+    await user.click(main().getAllByRole("button", { name: "Delete" })[0]);
+    await screen.findByText("Deleted dictation");
+
+    await act(async () => {
+      vi.advanceTimersByTime(4900);
+    });
+    expect(remove).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    await waitFor(() => expect(remove).toHaveBeenCalledWith({ id: 3 }));
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(TOP_TEXT)).not.toBeInTheDocument();
+  });
+
+  it("does not bring a committed deletion back from a lingering Undo", async () => {
+    const user = userEvent.setup();
+    const { api } = renderHub();
+    const remove = vi.spyOn(api.history, "delete");
+    await screen.findByText(TOP_TEXT);
+    await user.click(main().getAllByRole("button", { name: "Delete" })[0]);
+    const undoButton = await screen.findByRole("button", { name: "Undo" });
+    await act(async () => {
+      await flushBeforeClose();
+    });
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+    fireEvent.click(undoButton);
+    expect(screen.queryByText(TOP_TEXT)).not.toBeInTheDocument();
+  });
+});
+
 describe("refresh on focus", () => {
   it("refetches the history without committing the pending deletion", async () => {
     const user = userEvent.setup();
@@ -237,11 +277,13 @@ describe("states", () => {
     expect(m.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("says so when the history can't be loaded", async () => {
+  it("says the Hub's helper isn't running, apart from Dictation not running", async () => {
     renderHub("bridge-unavailable");
     const m = within(await screen.findByRole("main"));
-    expect(await m.findByText("Couldn't load history")).toBeInTheDocument();
-    expect(m.getByText("The Hub's helper isn't running.")).toBeInTheDocument();
+    expect(await m.findByText("The Hub's helper isn't running")).toBeInTheDocument();
+    expect(m.getByText("Restart the Hub to try again.")).toBeInTheDocument();
+    expect(m.queryByText("Dictation isn't running")).not.toBeInTheDocument();
+    expect(m.queryByText("Couldn't load history")).not.toBeInTheDocument();
   });
 
   it("reveals the systemctl hint behind Show details", async () => {
