@@ -277,11 +277,13 @@ describe("states", () => {
     expect(m.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("says so when the history can't be loaded", async () => {
+  it("says the Hub's helper isn't running, apart from Dictation not running", async () => {
     renderHub("bridge-unavailable");
     const m = within(await screen.findByRole("main"));
-    expect(await m.findByText("Couldn't load history")).toBeInTheDocument();
-    expect(m.getByText("The Hub's helper isn't running.")).toBeInTheDocument();
+    expect(await m.findByText("The Hub's helper isn't running")).toBeInTheDocument();
+    expect(m.getByText("Restart the Hub to try again.")).toBeInTheDocument();
+    expect(m.queryByText("Dictation isn't running")).not.toBeInTheDocument();
+    expect(m.queryByText("Couldn't load history")).not.toBeInTheDocument();
   });
 
   it("reveals the systemctl hint behind Show details", async () => {

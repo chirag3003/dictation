@@ -14,7 +14,8 @@ import { Icon } from "../../components/ui/Icon";
 import { useToast } from "../../components/ui/Toast";
 import { useUndo } from "../../components/ui/Undo";
 import type { HistoryEntry } from "../../hub/contract";
-import { useCapabilities, useHistory, useHub, useSummary } from "../../hub/react";
+import { useCapabilities, useConnection, useHistory, useHub, useSummary } from "../../hub/react";
+import { HELPER_DOWN } from "../../shell/StatusCard";
 import { stagesLine } from "../../lib/hub-logic/logic";
 import { copyToClipboard } from "./clipboard";
 import { greeting, groupByDay, hotkeyKeys, SEARCH_DEBOUNCE_MS } from "./logic";
@@ -48,6 +49,7 @@ export function HomeScreen() {
   const api = useHub();
   const capabilities = useCapabilities();
   const summary = useSummary();
+  const connection = useConnection();
   const toast = useToast();
   const { navigate } = useNavigation();
   const queryClient = useQueryClient();
@@ -197,7 +199,11 @@ export function HomeScreen() {
   };
 
   let body: ReactNode = null;
-  if (error) {
+  if (connection === "bridge-unavailable") {
+    // The Hub's own helper crashed: not the same thing as Dictation being
+    // stopped, and "Try again" can't help; restarting the Hub does.
+    body = <EmptyState title={HELPER_DOWN.title} detail={HELPER_DOWN.detail} />;
+  } else if (error) {
     body = <EmptyState title="Couldn't load history" detail={errText(error)} />;
   } else if (page && page.state !== "ok") {
     const [title, detail, cmd] = STATES[page.state];
