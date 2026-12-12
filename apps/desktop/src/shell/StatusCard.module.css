@@ -1,0 +1,7 @@
+.status { margin: 0 4px 10px; padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.status b { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
+.status b::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--sage-dot); }
+.status[data-tone="loading"] b::before { background: var(--apr); }
+.status[data-tone="down"] b::before { background: var(--rose); }
+.status small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.status small:empty { display: none; }

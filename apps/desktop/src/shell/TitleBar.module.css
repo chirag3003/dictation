@@ -1,0 +1,4 @@
+.titlebar { height: 48px; flex: 0 0 48px; display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 0 14px; }
+.wc { width: 28px; height: 28px; border-radius: 14px; border: 0; background: var(--sunk); color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.wc:hover { color: var(--text); background: var(--line2); }
+.close:hover { background: var(--rose-bg); color: var(--rose); }
