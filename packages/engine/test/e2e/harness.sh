@@ -36,7 +36,7 @@ export E2E_WORK=$WORK E2E_REPO=$R E2E_REAL_DATA_HOME=${XDG_DATA_HOME:-$HOME/.loc
 export HOME=$WORK/home XDG_CONFIG_HOME=$WORK/home/.config XDG_DATA_HOME=$WORK/home/.local/share XDG_CACHE_HOME=$WORK/home/.cache
 export XDG_RUNTIME_DIR=$WORK/run GSETTINGS_BACKEND=dconf
 mkdir -p "$XDG_DATA_HOME/gnome-shell/extensions" "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
-cp -r "$T"/extensions/* "$R"/extension/* "$XDG_DATA_HOME/gnome-shell/extensions/"
+cp -r "$T"/extensions/* "$R"/../../apps/dictation@chirag3003.github.io "$XDG_DATA_HOME/gnome-shell/extensions/"
 glib-compile-schemas "$XDG_DATA_HOME/gnome-shell/extensions/dictation@chirag3003.github.io/schemas"
 unset DISPLAY WAYLAND_DISPLAY GTK_IM_MODULE
 

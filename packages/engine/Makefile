@@ -4,6 +4,8 @@ DBUS_DIR    ?= $(HOME)/.local/share/dbus-1/services
 APPS_DIR    ?= $(HOME)/.local/share/applications
 EXT_UUID    := dictation@chirag3003.github.io
 EXT_DIR     ?= $(HOME)/.local/share/gnome-shell/extensions/$(EXT_UUID)
+# The extension's source lives in its own workspace project.
+EXT_SRC     := ../../apps/$(EXT_UUID)
 
 # The Hub (Wails v3) builds against GTK3 and WebKitGTK 4.1
 # (libgtk-3-dev, libwebkit2gtk-4.1-dev).
@@ -86,8 +88,8 @@ llama:
 install-extension:
 	rm -rf $(EXT_DIR)
 	install -d $(EXT_DIR)/schemas
-	install -m644 extension/$(EXT_UUID)/metadata.json extension/$(EXT_UUID)/*.js extension/$(EXT_UUID)/stylesheet.css $(EXT_DIR)/
-	install -m644 extension/$(EXT_UUID)/schemas/*.gschema.xml $(EXT_DIR)/schemas/
+	install -m644 $(EXT_SRC)/metadata.json $(EXT_SRC)/*.js $(EXT_SRC)/stylesheet.css $(EXT_DIR)/
+	install -m644 $(EXT_SRC)/schemas/*.gschema.xml $(EXT_DIR)/schemas/
 	glib-compile-schemas $(EXT_DIR)/schemas
 	gnome-extensions enable $(EXT_UUID) || echo "log out and back in, then: gnome-extensions enable $(EXT_UUID)"
 
