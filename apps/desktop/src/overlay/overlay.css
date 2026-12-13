@@ -19,16 +19,16 @@ html.overlay-window #root {
   user-select: none;
 }
 
-.overlay-pill {
+.overlay-card {
   max-width: 400px;
   min-width: 220px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(20, 20, 24, 0.92);
-  color: #f4f4f6;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--surface-raised, rgba(20, 20, 24, 0.94));
+  color: var(--ink, #f4f4f6);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-sans, "Inter", sans-serif);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -48,16 +48,16 @@ html.overlay-window #root {
   flex-shrink: 0;
 }
 
-.overlay-pill--finishing .overlay-dot,
-.overlay-pill--inserting .overlay-dot {
+.overlay-card--finishing .overlay-dot,
+.overlay-card--inserting .overlay-dot {
   background: #f59e0b;
 }
 
-.overlay-pill--info .overlay-dot {
+.overlay-card--info .overlay-dot {
   background: #38bdf8;
 }
 
-.overlay-pill--error .overlay-dot {
+.overlay-card--error .overlay-dot {
   background: #f87171;
 }
 

@@ -26,9 +26,21 @@ pub fn ensure_daemon_running() {
         return;
     };
 
+    // Prepend bundled resources dir to PATH so Windows' DLL loader finds
+    // sherpa-onnx runtime DLLs next to dictationd.exe.
+    let mut cmd = Command::new(&bin);
+    let resources_dir = dir.join("resources");
+    if resources_dir.is_dir() {
+        let existing = std::env::var_os("PATH").unwrap_or_default();
+        let mut new_path = resources_dir.into_os_string();
+        new_path.push(";");
+        new_path.push(existing);
+        cmd.env("PATH", new_path);
+    }
+
     // dictationd itself enforces single-instance via its AF_UNIX socket, so
     // spawning it when already running is a safe no-op that exits immediately.
-    match Command::new(&bin)
+    match cmd
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

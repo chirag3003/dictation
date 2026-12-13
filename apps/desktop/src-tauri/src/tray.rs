@@ -146,12 +146,20 @@ pub fn handle_event(app: &AppHandle, event: &Value) {
         if let Some(tray) = app.tray_by_id("dictation-tray") {
             let _ = tray.set_tooltip(Some(format!("Dictation — {label}")));
         }
+    } else if kind == "overlay.error" {
+        let msg = event.get("message").and_then(Value::as_str).unwrap_or("Error");
+        if let Some(tray) = app.tray_by_id("dictation-tray") {
+            let _ = tray.set_tooltip(Some(format!("Dictation — {msg}")));
+        }
     } else if kind == "engine.status" {
         let conn = event.get("connection").and_then(Value::as_str).unwrap_or("");
         if conn == "service-down" || conn == "bridge-unavailable" {
             let label = status_label("down");
             if let Some(item) = state.status_item.lock().unwrap().as_ref() {
                 let _ = item.set_text(label);
+            }
+            if let Some(tray) = app.tray_by_id("dictation-tray") {
+                let _ = tray.set_tooltip(Some(format!("Dictation — {label}")));
             }
         }
     }

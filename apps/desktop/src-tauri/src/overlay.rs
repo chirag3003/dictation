@@ -3,10 +3,27 @@
 //! stealing focus from the user's focused App.
 
 use serde_json::Value;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub const OVERLAY_LABEL: &str = "overlay";
 pub const OVERLAY_EVENT_CHANNEL: &str = "overlay-event";
+const FLASH_DURATION: Duration = Duration::from_millis(2600);
+
+pub struct OverlayState {
+    active: Mutex<bool>,
+    flash_until: Mutex<Option<Instant>>,
+}
+
+impl OverlayState {
+    pub fn new() -> Self {
+        Self {
+            active: Mutex::new(false),
+            flash_until: Mutex::new(None),
+        }
+    }
+}
 
 /// Decides whether the Overlay window should be visible for a given Dictation
 /// state (or flash event).
@@ -61,6 +78,44 @@ pub fn handle_event(app: &AppHandle, event: &Value) {
     }
     #[cfg(target_os = "windows")]
     if let Some(show) = should_show_for_event(event) {
+        let is_flash = event.get("type").and_then(Value::as_str) == Some("overlay.error");
+        if let Some(st) = app.try_state::<OverlayState>() {
+            if is_flash {
+                let until = Instant::now() + FLASH_DURATION;
+                *st.flash_until.lock().unwrap() = Some(until);
+                let handle = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(FLASH_DURATION).await;
+                    if let Some(ost) = handle.try_state::<OverlayState>() {
+                        let active = *ost.active.lock().unwrap();
+                        let still_expired = ost
+                            .flash_until
+                            .lock()
+                            .unwrap()
+                            .map(|t| Instant::now() >= t)
+                            .unwrap_or(true);
+                        if !active && still_expired {
+                            if let Some(win) = handle.get_webview_window(OVERLAY_LABEL) {
+                                let _ = win.hide();
+                            }
+                        }
+                    }
+                });
+            } else {
+                *st.active.lock().unwrap() = show;
+                if !show {
+                    let flash_active = st
+                        .flash_until
+                        .lock()
+                        .unwrap()
+                        .map(|t| Instant::now() < t)
+                        .unwrap_or(false);
+                    if flash_active {
+                        return;
+                    }
+                }
+            }
+        }
         if let Some(win) = app.get_webview_window(OVERLAY_LABEL) {
             if show {
                 position_bottom_center(&win);

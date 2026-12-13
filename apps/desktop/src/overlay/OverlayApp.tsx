@@ -58,12 +58,12 @@ export function OverlayApp() {
   }
 
   const toneClass = state.flash
-    ? `overlay-pill--${state.flash.kind}`
-    : `overlay-pill--${state.phase}`;
+    ? `overlay-card--${state.flash.kind}`
+    : `overlay-card--${state.phase}`;
 
   return (
     <div className="overlay-root">
-      <div className={`overlay-pill ${toneClass}`}>
+      <div className={`overlay-card ${toneClass}`}>
         <div className="overlay-row">
           <span className="overlay-dot" aria-hidden="true" />
           <span className="overlay-label">{overlayStatusLabel(state)}</span>

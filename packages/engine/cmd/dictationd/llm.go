@@ -170,7 +170,12 @@ func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, string)
 				l.report("downloading llama-server (" + rtSpec.Backend + ")")
 				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 				defer cancel()
-				if _, derr := llmserver.DownloadRuntime(ctx, targetDir, rtSpec, nil, nil); derr != nil {
+				if _, derr := llmserver.DownloadRuntime(ctx, targetDir, rtSpec, nil, func(done, total int64) {
+					if total > 0 {
+						pct := done * 100 / total
+						l.report(fmt.Sprintf("downloading llama-server (%d%%)", pct))
+					}
+				}); derr != nil {
 					log.Printf("LLM cleanup: downloading runtime failed: %v", derr)
 					l.report("error: " + derr.Error())
 					return

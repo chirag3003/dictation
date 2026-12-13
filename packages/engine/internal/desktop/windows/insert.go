@@ -69,8 +69,12 @@ func (i *Inserter) InsertFormatted(text, html string) (string, error) {
 		if err := i.os.writeClipboard(text, html); err != nil {
 			return "", err
 		}
-		if focus.Elevated && i.onNotice != nil {
-			i.onNotice("Copied to clipboard — paste in elevated app")
+		if i.onNotice != nil {
+			if focus.Elevated {
+				i.onNotice("Copied to clipboard — paste in elevated app")
+			} else {
+				i.onNotice("Copied to clipboard — no window focused")
+			}
 		}
 		return "clipboard-only", nil
 	}

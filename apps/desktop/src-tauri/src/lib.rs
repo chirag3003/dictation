@@ -116,6 +116,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![hub_call])
         .setup(|app| {
             app.manage(tray::TrayState::new());
+            app.manage(overlay::OverlayState::new());
             let b = Bridge::new(app.handle().clone());
             app.manage(b);
 

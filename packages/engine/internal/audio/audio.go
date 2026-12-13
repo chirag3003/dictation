@@ -6,6 +6,7 @@ package audio
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 
