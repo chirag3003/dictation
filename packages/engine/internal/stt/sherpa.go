@@ -1,3 +1,5 @@
+//go:build cgo && (linux || windows)
+
 package stt
 
 import (
@@ -8,18 +10,8 @@ import (
 	"strings"
 	"sync"
 
-	sherpa "github.com/k2-fsa/sherpa-onnx-go-linux/v2"
+	sherpa "github.com/chirag3003/dictation/internal/stt/sherpabind"
 )
-
-// SherpaConfig locates a streaming transducer model exported for
-// sherpa-onnx.
-type SherpaConfig struct {
-	Name       string // reported by Engine.Name
-	Dir        string // directory holding encoder/decoder/joiner and tokens.txt
-	NumThreads int
-	// Hotwords are favoured during decoding (the Personal dictionary).
-	Hotwords []Hotword
-}
 
 type sherpaEngine struct {
 	name   string

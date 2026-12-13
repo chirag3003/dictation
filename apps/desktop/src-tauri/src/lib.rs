@@ -1,6 +1,9 @@
 mod bridge;
 mod chrome;
+mod daemon;
+mod overlay;
 mod rpc;
+mod tray;
 
 use tauri::Manager;
 use tauri_plugin_log::{Target, TargetKind};
@@ -54,8 +57,16 @@ async fn insert_again(
     tokio::time::sleep(INSERT_AGAIN_DELAY).await;
     match state.call("history.reinsert", params).await {
         Ok(result) => {
-            log::info!("re-inserted; quitting the Hub");
-            app.exit(0);
+            #[cfg(target_os = "windows")]
+            {
+                // On Windows, Tauri stays resident in the tray for Overlay & tray (ADR 0010).
+                log::info!("re-inserted; keeping Hub hidden in tray");
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                log::info!("re-inserted; quitting the Hub");
+                app.exit(0);
+            }
             Ok(result)
         }
         Err(e) => {
@@ -96,16 +107,33 @@ pub fn run() {
         // The close-requested hook lives in the frontend (src/app/window.ts), which
         // flushes pending work and then destroys the window.
         // A second launch brings the open window forward instead of opening another.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // Launching without --background focuses the Hub window.
+            if !args.iter().any(|a| a == "--background") {
+                tray::show_hub(app);
             }
         }))
         .invoke_handler(tauri::generate_handler![hub_call])
         .setup(|app| {
-            app.manage(Bridge::new(app.handle().clone()));
+            app.manage(tray::TrayState::new());
+            let b = Bridge::new(app.handle().clone());
+            app.manage(b);
+
+            #[cfg(target_os = "windows")]
+            {
+                let start_background = std::env::args().any(|a| a == "--background");
+                if start_background {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.hide();
+                    }
+                }
+                daemon::ensure_daemon_running();
+                if let Err(e) = tray::init(app.handle()) {
+                    log::warn!("failed to initialize system tray: {e}");
+                }
+                overlay::init(app.handle());
+                app.state::<Bridge>().ensure_started();
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

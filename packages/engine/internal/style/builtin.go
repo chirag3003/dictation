@@ -9,7 +9,7 @@ const emailInstructions = "Email. Use complete sentences. When dictated, end the
 
 func websites(titles ...string) []Match {
 	var matches []Match
-	for _, app := range []string{"firefox", "google-chrome", zen} {
+	for _, app := range []string{"firefox", "google-chrome", "chrome", "msedge", zen, "zen"} {
 		for _, title := range titles {
 			matches = append(matches, Match{App: app, Title: title})
 		}
@@ -22,12 +22,10 @@ func websites(titles ...string) []Match {
 var builtins = []Style{
 	{
 		ID: "email", Name: "Email",
-		Matches: []Match{
+		Matches: append([]Match{
 			{App: "org.gnome.Evolution"}, {App: "thunderbird"}, {App: "org.mozilla.Thunderbird"}, {App: "geary"},
-			{App: "firefox", Title: "Gmail"}, {App: "firefox", Title: "Outlook"},
-			{App: "google-chrome", Title: "Gmail"}, {App: "google-chrome", Title: "Outlook"},
-			{App: zen, Title: "Gmail"}, {App: zen, Title: "Outlook"},
-		},
+			{App: "outlook"}, {App: "olk"},
+		}, websites("Gmail", "Outlook")...),
 		Instructions: emailInstructions,
 		Examples: []Example{
 			{Spoken: "Hi Lee I got your message I'll call tonight best Mia.", Expected: "Hi Lee,\n\nI got your message. I'll call tonight.\n\nBest,\nMia"},
@@ -39,12 +37,9 @@ var builtins = []Style{
 	},
 	{
 		ID: "chat", Name: "Chat",
-		Matches: []Match{
+		Matches: append([]Match{
 			{App: "slack"}, {App: "com.slack.Slack"}, {App: "discord"}, {App: "com.discordapp.Discord"},
-			{App: "firefox", Title: "Slack"}, {App: "firefox", Title: "Discord"},
-			{App: "google-chrome", Title: "Slack"}, {App: "google-chrome", Title: "Discord"},
-			{App: zen, Title: "Slack"}, {App: zen, Title: "Discord"},
-		},
+		}, websites("Slack", "Discord")...),
 		Instructions: chatInstructions,
 		Examples: []Example{
 			{Spoken: "Sounds good I'll call in 5.", Expected: "Sounds good, I'll call in 5"},
@@ -54,7 +49,15 @@ var builtins = []Style{
 	},
 	{
 		ID: "coding-agent", Name: "Coding agent",
-		Matches:      []Match{{App: "org.gnome.Ptyxis", Title: "claude"}, {App: "org.gnome.Ptyxis", Title: "opencode"}, {App: "org.gnome.Terminal", Title: "claude"}, {App: "org.gnome.Terminal", Title: "opencode"}},
+		Matches: []Match{
+			{App: "org.gnome.Ptyxis", Title: "claude"}, {App: "org.gnome.Ptyxis", Title: "opencode"},
+			{App: "org.gnome.Terminal", Title: "claude"}, {App: "org.gnome.Terminal", Title: "opencode"},
+			{App: "WindowsTerminal", Title: "claude"}, {App: "WindowsTerminal", Title: "opencode"},
+			{App: "pwsh", Title: "claude"}, {App: "pwsh", Title: "opencode"},
+			{App: "powershell", Title: "claude"}, {App: "powershell", Title: "opencode"},
+			{App: "cmd", Title: "claude"}, {App: "cmd", Title: "opencode"},
+			{App: "Code", Title: "claude"}, {App: "Code", Title: "opencode"},
+		},
 		Instructions: "Coding agent prompt. Preserve every constraint and the order of operations. Keep exact identifier case, commands, flags, versions and paths. Join spoken symbols inside technical names. Separate distinct requests with periods. No Markdown, quotes around code or explanations.",
 		Examples: []Example{
 			{Spoken: "Check lib slash store dot py don't edit it.", Expected: "Check lib/store.py. Don't edit it."},
@@ -64,11 +67,7 @@ var builtins = []Style{
 	},
 	{
 		ID: "social", Name: "Social post",
-		Matches: []Match{
-			{App: "firefox", Title: "LinkedIn"}, {App: "firefox", Title: " / X"},
-			{App: "google-chrome", Title: "LinkedIn"}, {App: "google-chrome", Title: " / X"},
-			{App: zen, Title: "LinkedIn"}, {App: zen, Title: " / X"},
-		},
+		Matches: websites("LinkedIn", " / X"),
 		Instructions: "Social post. Keep fragments, contractions and the speaker's voice. Group one or two related sentences per paragraph. Break before a change in time, idea or contrast. Keep short thoughts together. No invented hooks, hashtags, emoji, hype or calls to action.",
 		Examples: []Example{
 			{Spoken: "A year ago I couldn't read music now I play every weekend.", Expected: "A year ago, I couldn't read music.\n\nNow I play every weekend."},
@@ -80,7 +79,7 @@ var builtins = []Style{
 	},
 	{
 		ID: "notes", Name: "Notes", Formatting: true,
-		Matches:      []Match{{App: "obsidian"}, {App: "md.obsidian.Obsidian"}, {App: "net.cozic.joplin_desktop"}},
+		Matches:      []Match{{App: "obsidian"}, {App: "md.obsidian.Obsidian"}, {App: "net.cozic.joplin_desktop"}, {App: "Joplin"}},
 		Instructions: "Notes. Preserve fragments, observations and open questions. Keep spoken labels above their items. Separate distinct points without splitting a single thought. Never invent headings, decisions or conclusions.",
 		Examples: []Example{
 			{"Ideas offline search better filters and bookmarks.", "Ideas:\n- offline search\n- better filters\n- bookmarks"},
@@ -98,7 +97,7 @@ var builtins = []Style{
 	},
 	{
 		ID: "tasks", Name: "Tasks", Formatting: true,
-		Matches:      []Match{{App: "com.todoist.Todoist"}, {App: "todoist"}, {App: "com.ticktick.TickTick"}},
+		Matches:      []Match{{App: "com.todoist.Todoist"}, {App: "todoist"}, {App: "com.ticktick.TickTick"}, {App: "TickTick"}},
 		Instructions: taskInstructions,
 		Examples: []Example{
 			{"Ask Ben to call the plumber on Monday.", "Ask Ben to call the plumber on Monday"},

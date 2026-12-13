@@ -32,8 +32,21 @@ type Hub struct {
 	// InstalledApps lists the desktop apps for the Styles screen's App
 	// picker; in practice hub.InstalledApps.
 	InstalledApps func() []hub.InstalledApp
+	// Capabilities overrides the default Linux capability flags reported by
+	// platform.info when non-nil (e.g. on Windows).
+	Capabilities *Capabilities
+	// ServiceControl backs internal tray/lifecycle actions (Pause/Resume,
+	// Quit) invoked by the Tauri shell.
+	ServiceControl ServiceControlAPI
 	// Version is the engine's version, reported by platform.info.
 	Version string
+}
+
+// ServiceControlAPI is the subset of service control actions the Tauri tray
+// invokes through the sidecar (ADR 0010).
+type ServiceControlAPI interface {
+	SetPaused(on bool) error
+	Shutdown() error
 }
 
 // HistoryAPI is hub.History's List, the part the History screen and the
@@ -203,14 +216,18 @@ type modelIDParams struct {
 // contract and the e2e smoke test pick new ones up from the Registry.
 func registerMethods(r *Registry, h Hub) {
 	DeclareVoid(r, "platform.info", true, func(context.Context) (PlatformInfo, error) {
+		caps := Capabilities{
+			HotkeyConfig: true, FocusedAppDetection: true, FormattedInsertion: true,
+			InsertAgain: true, GnomeExtension: true, RightCtrl: true,
+			InstalledApps: true, ServiceStartHint: true,
+		}
+		if h.Capabilities != nil {
+			caps = *h.Capabilities
+		}
 		return PlatformInfo{
-			Version:    h.Version,
-			APIVersion: APIVersion,
-			Capabilities: Capabilities{
-				HotkeyConfig: true, FocusedAppDetection: true, FormattedInsertion: true,
-				InsertAgain: true, GnomeExtension: true, RightCtrl: true,
-				InstalledApps: true, ServiceStartHint: true,
-			},
+			Version:      h.Version,
+			APIVersion:   APIVersion,
+			Capabilities: caps,
 		}, nil
 	})
 	registerSetupMethods(r, h)

@@ -8,6 +8,17 @@ import { createHubRuntime } from "./hub/select";
 import { installLogForwarding } from "./lib/logging";
 
 async function start() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("window") === "overlay") {
+    const { OverlayApp } = await import("./overlay/OverlayApp");
+    createRoot(document.getElementById("root")!).render(
+      <StrictMode>
+        <OverlayApp />
+      </StrictMode>,
+    );
+    return;
+  }
+
   installLogForwarding();
   const runtime = await createHubRuntime();
   let root: ReactNode = <App runtime={runtime} />;

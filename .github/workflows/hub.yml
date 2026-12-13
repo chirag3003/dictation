@@ -191,9 +191,91 @@ jobs:
         working-directory: packages/engine
         run: dbus-run-session -- test/e2e/harness.sh test/e2e/bridge.sh
 
-  # The Go sidecar is Linux-only (it links the Linux speech runtime), so these
-  # jobs stage a stub in its place. The app is the real Tauri shell and webview;
-  # nothing talks to a sidecar, which is what "mock" means here.
+  # Real Windows build: compiles the native windows/amd64 Go service, Hub bridge
+  # sidecar, and CLI, runs Go/Rust/Vitest tests, and packages the per-user NSIS
+  # installer with sherpa-onnx DLLs.
+  windows:
+    name: Windows (tests, engine, NSIS bundle)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packages/engine/go.mod
+          cache-dependency-path: packages/engine/go.sum
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+
+      - name: Cache Cargo (registry and target)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          cache-on-failure: true
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Go tests (Windows)
+        working-directory: packages/engine
+        run: go test ./...
+
+      - name: Build Windows engine, sidecar and CLI
+        working-directory: packages/engine
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          mkdir -p bin
+          go build -o bin/dictationd.exe ./cmd/dictationd
+          go build -o bin/dictation-hub-bridge.exe ./cmd/dictation-hub-bridge
+          go build -o bin/dictation.exe ./cmd/dictation
+
+      - name: Stage Windows binaries and sherpa-onnx DLLs
+        working-directory: apps/desktop
+        run: |
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          mkdir -p src-tauri/binaries src-tauri/resources
+          cp ../../packages/engine/bin/dictation-hub-bridge.exe "src-tauri/binaries/dictation-hub-bridge-$triple.exe"
+          cp ../../packages/engine/bin/dictationd.exe "src-tauri/binaries/dictationd-$triple.exe"
+          gomodcache=$(cd ../../packages/engine && go env GOMODCACHE)
+          find "$gomodcache/github.com/k2-fsa" -name "*.dll" -exec cp {} src-tauri/resources/ \; || true
+
+      - name: Typecheck & Vitest
+        working-directory: apps/desktop
+        run: |
+          pnpm run typecheck
+          pnpm run test
+
+      - name: Rust tests
+        working-directory: apps/desktop/src-tauri
+        run: cargo test
+
+      - name: Tauri NSIS build
+        working-directory: apps/desktop
+        run: pnpm tauri build --bundles nsis
+
+      - name: Upload Windows NSIS installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: dictation-windows-nsis
+          path: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # The Go sidecar does not have a macOS engine yet, so macOS stages a stub.
   desktop:
     name: ${{ matrix.name }} (mock Tauri build)
     runs-on: ${{ matrix.os }}
@@ -204,8 +286,6 @@ jobs:
         include:
           - name: macOS
             os: macos-latest
-          - name: Windows
-            os: windows-latest
     defaults:
       run:
         shell: bash

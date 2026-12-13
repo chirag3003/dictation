@@ -7,6 +7,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
+	"github.com/chirag3003/dictation/internal/ipc"
 	"github.com/chirag3003/dictation/internal/keystore"
 	"github.com/chirag3003/dictation/internal/provider"
 )
@@ -19,9 +20,9 @@ const (
 var (
 	// ErrNoKeyring is returned when a key cannot be saved because there is
 	// no working desktop keyring.
-	ErrNoKeyring = errors.New("no keyring")
+	ErrNoKeyring = ipc.ErrNoKeyring
 	// ErrProviderInUse is returned when removing a Provider a stage uses.
-	ErrProviderInUse = provider.ErrInUse
+	ErrProviderInUse = ipc.ErrProviderInUse
 )
 
 // providerTimeout bounds a key check or model listing.

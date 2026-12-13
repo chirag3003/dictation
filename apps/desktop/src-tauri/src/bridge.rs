@@ -179,6 +179,14 @@ impl Bridge {
         }
     }
 
+    /// Starts the sidecar eagerly if it is not already running (used on
+    /// Windows so tray and Overlay events flow immediately in --background).
+    pub fn ensure_started(&self) {
+        if let Err(e) = start(&self.inner) {
+            log::warn!("eager sidecar start failed: {e}");
+        }
+    }
+
     /// Makes one call to the sidecar and waits for its answer. A sidecar
     /// that dies fails every waiting call with `bridge-unavailable`.
     pub async fn call(&self, method: &str, params: Option<Value>) -> Result<Value, CallError> {
@@ -238,7 +246,15 @@ impl Inner {
             }
             Some(Incoming::Notification { method, params }) => {
                 if method == rpc::EVENT_METHOD {
-                    if let Err(e) = self.app.emit(EVENT_CHANNEL, params) {
+                    let is_overlay = params
+                        .get("type")
+                        .and_then(Value::as_str)
+                        .map(|t| t.starts_with("overlay."))
+                        .unwrap_or(false);
+                    crate::tray::handle_event(&self.app, &params);
+                    if is_overlay {
+                        crate::overlay::handle_event(&self.app, &params);
+                    } else if let Err(e) = self.app.emit(EVENT_CHANNEL, params) {
                         log::error!("emitting helper event: {e}");
                     }
                 }

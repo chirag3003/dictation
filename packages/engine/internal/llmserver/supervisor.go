@@ -25,7 +25,6 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -84,7 +83,7 @@ type attempt struct {
 // New returns a Supervisor. Nothing is started until Ensure is called.
 func New(cfg Config) *Supervisor {
 	if cfg.OnAC == nil {
-		cfg.OnAC = func() bool { return OnACPower("/sys/class/power_supply") }
+		cfg.OnAC = SystemOnACPower
 	}
 	if cfg.StartTimeout == 0 {
 		cfg.StartTimeout = 60 * time.Second
@@ -266,7 +265,14 @@ func (s *Supervisor) load(a *attempt) {
 			_ = cmd.Process.Kill()
 		} else {
 			log.Printf("llmserver: healthy %v after spawn", time.Since(t0).Round(time.Millisecond))
-			s.warmUp(url, a.abort)
+			if !s.warmUp(url, a.abort) {
+				// On Windows, a TCP reset from a crashing child can arrive a few
+				// milliseconds before cmd.Wait() closes exited.
+				select {
+				case <-exited:
+				case <-time.After(25 * time.Millisecond):
+				}
+			}
 		}
 	}
 	s.mu.Lock()
@@ -309,7 +315,7 @@ func (s *Supervisor) spawn() (*exec.Cmd, string, chan struct{}, error) {
 	args := append([]string{"-m", s.cfg.ModelPath, "--host", "127.0.0.1", "--port", strconv.Itoa(port)}, s.cfg.Args...)
 	cmd := exec.Command(s.cfg.Binary, args...)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	prepareChildProc(cmd)
 
 	started := make(chan error, 1)
 	exited := make(chan struct{})
@@ -319,6 +325,8 @@ func (s *Supervisor) spawn() (*exec.Cmd, string, chan struct{}, error) {
 			started <- err
 			return
 		}
+		detach := attachChildProc(cmd)
+		defer detach()
 		started <- nil
 		_ = cmd.Wait()
 		close(exited)
@@ -366,15 +374,16 @@ func (s *Supervisor) waitHealthy(url string, exited, abort <-chan struct{}) erro
 // warmUp sends a fresh child one throwaway request, so its first real
 // request does not pay for one-off work such as compiling Vulkan shaders.
 // A failure is only logged: the child still serves, just slowly at first.
-func (s *Supervisor) warmUp(url string, abort <-chan struct{}) {
+func (s *Supervisor) warmUp(url string, abort <-chan struct{}) bool {
 	ctx, cancel := s.loadContext(abort, s.cfg.WarmupTimeout)
 	defer cancel()
 	t0 := time.Now()
 	if err := poke(ctx, url, nil); err != nil {
 		log.Printf("llmserver: warm-up failed after %v (serving anyway): %v", time.Since(t0).Round(time.Millisecond), err)
-		return
+		return false
 	}
 	log.Printf("llmserver: warm-up done in %v", time.Since(t0).Round(time.Millisecond))
+	return true
 }
 
 // poke runs the model once: a one-token chat completion without thinking,

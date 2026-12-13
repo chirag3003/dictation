@@ -1,3 +1,5 @@
+//go:build cgo && (linux || windows)
+
 package stt
 
 import (
@@ -5,30 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	sherpa "github.com/k2-fsa/sherpa-onnx-go-linux/v2"
+	sherpa "github.com/chirag3003/dictation/internal/stt/sherpabind"
 )
-
-// Model kinds that Load understands.
-const (
-	KindStreamingTransducer = "streaming-transducer" // e.g. Nemotron Streaming
-	KindNemoTransducer      = "nemo-transducer"      // non-streaming Parakeet TDT / Unified
-	KindMoonshine           = "moonshine"            // non-streaming Moonshine v2
-)
-
-// LoadConfig says which model to load and how.
-type LoadConfig struct {
-	Kind       string
-	Name       string // reported by Engine.Name
-	Dir        string // the model's directory
-	VADModel   string // Silero VAD .onnx file; needed by non-streaming kinds
-	NumThreads int
-	// Hotwords (the Personal dictionary) apply to streaming kinds only.
-	Hotwords []Hotword
-}
-
-// Streaming reports whether a model kind decodes audio as it arrives;
-// other kinds are segmented by voice-activity detection.
-func Streaming(kind string) bool { return kind == KindStreamingTransducer }
 
 // Load loads any supported model on the CPU.
 func Load(cfg LoadConfig) (Engine, error) {

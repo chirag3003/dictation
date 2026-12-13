@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
+	"runtime"
 )
 
 // Backend is one packaged llama-server build (ADR 0005).
@@ -22,8 +21,7 @@ type GPU struct {
 }
 
 // PickBackend chooses the best llama-server build in dir for gpu, falling
-// back down CUDA, Vulkan, CPU when a build is missing. Builds are named
-// llama-server-cuda, llama-server-vulkan and llama-server-cpu.
+// back down CUDA, Vulkan, CPU when a build is missing.
 func PickBackend(dir string, gpu GPU) (Backend, error) {
 	var order []string
 	if gpu.NVIDIA {
@@ -34,29 +32,30 @@ func PickBackend(dir string, gpu GPU) (Backend, error) {
 	}
 	order = append(order, "cpu")
 	for _, name := range order {
-		p := filepath.Join(dir, "llama-server-"+name)
-		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
+		if p, ok := findBackendBinary(dir, name); ok {
 			return Backend{Name: name, Path: p}, nil
 		}
 	}
 	return Backend{}, fmt.Errorf("llmserver: no llama-server build in %s", dir)
 }
 
-// DetectGPU inspects the running system. NVIDIA is detected by its kernel
-// driver; another discrete GPU by a DRM device reporting at least 4 GiB of
-// dedicated VRAM (amdgpu's mem_info_vram_total), which excludes typical
-// integrated GPUs.
-func DetectGPU() GPU {
-	var g GPU
-	if _, err := os.Stat("/proc/driver/nvidia/version"); err == nil {
-		g.NVIDIA = true
-	}
-	cards, _ := filepath.Glob("/sys/class/drm/card*/device/mem_info_vram_total")
-	for _, c := range cards {
-		n, err := strconv.ParseInt(strings.TrimSpace(readTrim(c)), 10, 64)
-		if err == nil && n >= 4<<30 {
-			g.Vulkan = true
+func findBackendBinary(dir, name string) (string, bool) {
+	if runtime.GOOS == "windows" {
+		candidates := []string{
+			filepath.Join(dir, "llama-server-"+name, "llama-server.exe"),
+			filepath.Join(dir, "llama-server-"+name+".exe"),
+			filepath.Join(dir, "llama-server-"+name),
 		}
+		for _, p := range candidates {
+			if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+				return p, true
+			}
+		}
+		return "", false
 	}
-	return g
+	p := filepath.Join(dir, "llama-server-"+name)
+	if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
+		return p, true
+	}
+	return "", false
 }

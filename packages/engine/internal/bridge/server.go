@@ -29,6 +29,9 @@ type Server struct {
 
 	// mic is the mic test, nil without a microphone.
 	mic *micTest
+	// ctrl backs internal tray/lifecycle calls (service.setPaused,
+	// service.shutdown) that are not part of the webview Hub contract.
+	ctrl ServiceControlAPI
 
 	mu  sync.Mutex
 	out io.Writer
@@ -37,7 +40,7 @@ type Server struct {
 // New returns a Server with every Hub API method registered over the Go
 // Hub logic in h. Logs go to logw (the sidecar's stderr).
 func New(h Hub, logw io.Writer) *Server {
-	s := &Server{reg: NewRegistry(), log: log.New(logw, "bridge: ", log.LstdFlags)}
+	s := &Server{reg: NewRegistry(), log: log.New(logw, "bridge: ", log.LstdFlags), ctrl: h.ServiceControl}
 	if h.History != nil {
 		s.probe = func(context.Context) (string, string, error) {
 			p, err := h.History.List("")
@@ -138,6 +141,16 @@ func (s *Server) handle(ctx context.Context, line []byte) (resp response, answer
 			JSONRPC: "2.0", ID: json.RawMessage("null"),
 			Error: &Error{Code: CodeRequest, Message: "not a JSON-RPC 2.0 request"},
 		}, true
+	}
+	if res, err, handled := s.handleInternal(req.Method, req.Params); handled {
+		if len(req.ID) == 0 {
+			return response{}, false
+		}
+		if err != nil {
+			return response{JSONRPC: "2.0", ID: req.ID, Error: &Error{Code: CodeInternal, Message: err.Error()}}, true
+		}
+		raw, _ := json.Marshal(res)
+		return response{JSONRPC: "2.0", ID: req.ID, Result: raw}, true
 	}
 	m, ok := s.reg.Lookup(req.Method)
 	if !ok {

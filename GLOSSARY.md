@@ -1,6 +1,6 @@
 # Dictation
 
-An offline voice-dictation app for Linux: the user speaks, and clean text appears in whatever application has focus.
+An offline voice-dictation app for Linux, Windows and macOS: the user speaks, and clean text appears in whatever application has focus.
 
 ## Language
 

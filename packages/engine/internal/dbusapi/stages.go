@@ -7,6 +7,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/chirag3003/dictation/internal/config"
+	"github.com/chirag3003/dictation/internal/ipc"
 	"github.com/chirag3003/dictation/internal/provider"
 )
 
@@ -18,7 +19,7 @@ const errNeedsConsent = Interface + ".Error.NeedsConsent"
 
 // ErrNeedsConsent is returned when a stage would go to a Provider the user
 // has not yet agreed to send its data to.
-var ErrNeedsConsent = errors.New("needs consent")
+var ErrNeedsConsent = ipc.ErrNeedsConsent
 
 // SetStageConfig sets the config file the stage methods read and write.
 func (s *Server) SetStageConfig(path string) {
@@ -135,11 +136,7 @@ func whatIsSent(st provider.Stage) string {
 }
 
 // StageInfo is a stage as the service reports it.
-type StageInfo struct {
-	Stage     config.Stage
-	Consented []string // Provider IDs the user agreed to send to
-	Status    string
-}
+type StageInfo = ipc.StageInfo
 
 func fromStageDBus(err error) error {
 	var derr dbus.Error

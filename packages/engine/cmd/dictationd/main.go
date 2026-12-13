@@ -1,3 +1,5 @@
+//go:build linux
+
 // Command dictationd is the per-user background service: it keeps the speech
 // model loaded, owns the mic and serves Dictations over D-Bus (ADR 0003).
 package main

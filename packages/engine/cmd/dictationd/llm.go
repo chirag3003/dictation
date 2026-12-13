@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,6 +23,7 @@ import (
 	"github.com/chirag3003/dictation/internal/keystore"
 	"github.com/chirag3003/dictation/internal/llmserver"
 	"github.com/chirag3003/dictation/internal/models"
+	"github.com/chirag3003/dictation/internal/paths"
 	"github.com/chirag3003/dictation/internal/provider"
 	"github.com/chirag3003/dictation/internal/style"
 )
@@ -75,7 +77,7 @@ func (l *llmCleanup) set(c config.Config) {
 	l.report("loading")
 	sup := llmserver.New(cfg)
 	l.sup, l.key = sup, key
-	l.cpu = strings.HasSuffix(cfg.Binary, "llama-server-cpu")
+	l.cpu = strings.Contains(cfg.Binary, "llama-server-cpu")
 	l.guard = &guard.Guard{Model: eval.ServerCompleter{URL: sup.Ensure}}
 	go func() { // load now so the first Dictation does not wait for it
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -153,11 +155,31 @@ func (l *llmCleanup) resolve(c config.Config) (string, llmserver.Config, string)
 	}
 	dir := c.LlamaDir
 	if dir == "" {
-		if exe, err := os.Executable(); err == nil {
+		if runtime.GOOS == "windows" {
+			dir = paths.LlamaDir()
+		} else if exe, err := os.Executable(); err == nil {
 			dir = filepath.Dir(exe)
 		}
 	}
-	b, err := llmserver.PickBackend(dir, llmserver.DetectGPU())
+	gpu := llmserver.DetectGPU()
+	b, err := llmserver.PickBackend(dir, gpu)
+	if err != nil && runtime.GOOS == "windows" && c.LlamaDir == "" {
+		// On Windows, download the GPU-matched llama.cpp runtime on demand.
+		if spec, serr := llmserver.SelectRuntimeSpec(llmserver.WindowsRuntimeSpecs(), gpu); serr == nil {
+			go func(cfgCopy config.Config, targetDir string, rtSpec llmserver.RuntimeSpec) {
+				l.report("downloading llama-server (" + rtSpec.Backend + ")")
+				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+				defer cancel()
+				if _, derr := llmserver.DownloadRuntime(ctx, targetDir, rtSpec, nil, nil); derr != nil {
+					log.Printf("LLM cleanup: downloading runtime failed: %v", derr)
+					l.report("error: " + derr.Error())
+					return
+				}
+				l.set(cfgCopy)
+			}(c, dir, spec)
+			return "", llmserver.Config{}, "downloading llama-server"
+		}
+	}
 	if err != nil {
 		log.Printf("LLM cleanup: %v", err)
 		return "", llmserver.Config{}, "llama-server not installed"

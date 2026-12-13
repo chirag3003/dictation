@@ -50,6 +50,10 @@ type Config struct {
 	HistoryDays int `toml:"history_days"`
 	// Sounds turns the quiet start and stop sounds on or off.
 	Sounds bool `toml:"sounds"`
+	// Hotkey is the global Dictation hotkey on non-GNOME platforms (e.g.
+	// "RightCtrl" or "<Ctrl><Alt>space" on Windows). On GNOME, the Shell
+	// extension's GSettings key is used instead.
+	Hotkey string `toml:"hotkey"`
 	// RightCtrl turns on Right Ctrl mode: holding Right Ctrl alone is the
 	// hotkey, read from keyboard input devices. Off by default, because
 	// reading them needs the input group, which lets any program the user

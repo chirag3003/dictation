@@ -225,6 +225,7 @@ func TestContractGoldens(t *testing.T) {
 func checkGolden(t *testing.T, path string, data []byte) {
 	t.Helper()
 	want, err := os.ReadFile(path)
+	want = bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))
 	switch {
 	case err == nil && bytes.Equal(want, data):
 		return

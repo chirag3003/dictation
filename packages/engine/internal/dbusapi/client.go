@@ -7,6 +7,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/chirag3003/dictation/internal/dictation"
+	"github.com/chirag3003/dictation/internal/ipc"
 )
 
 // Client talks to the background service.
@@ -21,10 +22,10 @@ func NewClient(conn *dbus.Conn) *Client {
 }
 
 // ErrNotListening is returned by Stop when no Dictation is in progress.
-var ErrNotListening = dictation.ErrNotListening
+var ErrNotListening = ipc.ErrNotListening
 
 // ErrNotReady is returned while the service is still loading its model.
-var ErrNotReady = errors.New("service is still loading")
+var ErrNotReady = ipc.ErrNotReady
 
 func (c *Client) call(method string, args ...any) *dbus.Call {
 	return c.obj.Call(Interface+"."+method, 0, args...)
@@ -85,11 +86,7 @@ func (c *Client) State() (dictation.State, error) {
 }
 
 // Stats describe the running service.
-type Stats struct {
-	RSS       int64 // resident memory in bytes
-	Model     string
-	Latencies []time.Duration // recent release-to-text, oldest first
-}
+type Stats = ipc.Stats
 
 // Stats fetches the service's stats.
 func (c *Client) Stats() (Stats, error) {

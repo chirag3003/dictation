@@ -11,6 +11,10 @@ async function current() {
   return getCurrentWindow();
 }
 
+function isWindows(): boolean {
+  return typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
+}
+
 export const windowControls = {
   async minimize() {
     if (isTauriWindow()) await (await current()).minimize();
@@ -20,7 +24,13 @@ export const windowControls = {
   },
   async close() {
     await flushBeforeClose();
-    if (isTauriWindow()) await (await current()).destroy();
+    if (!isTauriWindow()) return;
+    const win = await current();
+    if (isWindows()) {
+      await win.hide();
+    } else {
+      await win.destroy();
+    }
   },
 };
 
@@ -31,6 +41,10 @@ export async function installCloseRequestedHook(): Promise<void> {
   await win.onCloseRequested(async (event) => {
     event.preventDefault();
     await flushBeforeClose();
-    await win.destroy();
+    if (isWindows()) {
+      await win.hide();
+    } else {
+      await win.destroy();
+    }
   });
 }

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["nsis"],
+    "externalBin": [
+      "binaries/dictation-hub-bridge",
+      "binaries/dictationd"
+    ],
+    "resources": ["resources/*.dll"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

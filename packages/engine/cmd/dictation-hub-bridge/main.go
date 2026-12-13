@@ -1,3 +1,5 @@
+//go:build linux
+
 // Command dictation-hub-bridge is the Hub's sidecar (ADR 0008): it wraps
 // the Go Hub logic in internal/hub and the background service's D-Bus
 // API, and speaks JSON-RPC 2.0 on stdin/stdout, one message per line,

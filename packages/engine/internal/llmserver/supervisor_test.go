@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -219,7 +218,11 @@ func TestRestartsChildAfterCrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid := s.PID()
-	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := proc.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "restarted child", func() bool { p := s.PID(); return p != 0 && p != pid })

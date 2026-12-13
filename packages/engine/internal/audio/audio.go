@@ -1,10 +1,11 @@
+//go:build cgo
+
 // Package audio captures the microphone at 16 kHz mono float32.
 package audio
 
 import (
 	"encoding/binary"
 	"fmt"
-	"math"
 	"strings"
 	"sync"
 
@@ -33,7 +34,7 @@ func (m *Mic) Open(onFrames func([]float32)) error {
 	if m.device != nil {
 		return nil
 	}
-	ctx, err := malgo.InitContext([]malgo.Backend{malgo.BackendPulseaudio, malgo.BackendAlsa}, malgo.ContextConfig{}, nil)
+	ctx, err := malgo.InitContext(captureBackends(), malgo.ContextConfig{}, nil)
 	if err != nil {
 		return fmt.Errorf("audio: %w", err)
 	}
@@ -114,22 +115,10 @@ func decodeF32(dst []float32, b []byte) []float32 {
 	return dst
 }
 
-// RMS is the root-mean-square level of samples, 0..1.
-func RMS(samples []float32) float64 {
-	if len(samples) == 0 {
-		return 0
-	}
-	var sum float64
-	for _, s := range samples {
-		sum += float64(s) * float64(s)
-	}
-	return math.Sqrt(sum / float64(len(samples)))
-}
-
 // CaptureDevices lists the names of the capture devices, for the Hub's
 // microphone picker. Mic.Device matches a substring of one of them.
 func CaptureDevices() ([]string, error) {
-	ctx, err := malgo.InitContext([]malgo.Backend{malgo.BackendPulseaudio, malgo.BackendAlsa}, malgo.ContextConfig{}, nil)
+	ctx, err := malgo.InitContext(captureBackends(), malgo.ContextConfig{}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("audio: %w", err)
 	}

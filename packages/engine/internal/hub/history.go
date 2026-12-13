@@ -10,6 +10,7 @@ import (
 
 	"github.com/chirag3003/dictation/internal/dbusapi"
 	"github.com/chirag3003/dictation/internal/history"
+	"github.com/chirag3003/dictation/internal/ipc"
 )
 
 // Service is the part of the background service the History screen uses:
@@ -129,6 +130,9 @@ func state(err error) (string, bool) {
 }
 
 func serviceDown(err error) bool {
+	if ipc.IsUnavailable(err) {
+		return true
+	}
 	var derr dbus.Error
 	if !errors.As(err, &derr) {
 		return false

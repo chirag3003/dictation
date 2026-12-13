@@ -7,6 +7,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/chirag3003/dictation/internal/history"
+	"github.com/chirag3003/dictation/internal/ipc"
 )
 
 const (
@@ -16,7 +17,7 @@ const (
 
 // ErrHistoryOff is returned by the history methods when History is turned
 // off in the config.
-var ErrHistoryOff = errors.New("history is off")
+var ErrHistoryOff = ipc.ErrHistoryOff
 
 // HistoryStore is the History the server exposes: in practice a
 // *history.Store.

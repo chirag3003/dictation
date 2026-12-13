@@ -1,3 +1,5 @@
+//go:build cgo && (linux || windows)
+
 package stt
 
 /*
@@ -14,7 +16,7 @@ import "C"
 import (
 	"unsafe"
 
-	sherpa "github.com/k2-fsa/sherpa-onnx-go-linux/v2"
+	sherpa "github.com/chirag3003/dictation/internal/stt/sherpabind"
 )
 
 // The Go wrapper (v2.0.3) does not expose per-stream hotwords, which the

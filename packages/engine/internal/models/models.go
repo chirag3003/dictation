@@ -92,6 +92,9 @@ func (s Store) Pull(ctx context.Context, m Model, progress Progress) (err error)
 	defer os.RemoveAll(staging)
 
 	if m.File != "" {
+		if err := archive.Close(); err != nil {
+			return err
+		}
 		if err := os.Mkdir(filepath.Join(staging, m.Dir), 0o755); err != nil {
 			return err
 		}
