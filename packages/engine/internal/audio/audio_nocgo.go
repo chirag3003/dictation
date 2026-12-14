@@ -15,3 +15,4 @@ func (m *Mic) Open(func([]float32)) error { return errNoAudio }
 func (m *Mic) Close()                     {}
 
 func CaptureDevices() ([]string, error) { return nil, errNoAudio }
+

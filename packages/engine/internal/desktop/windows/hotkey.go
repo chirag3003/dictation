@@ -279,3 +279,4 @@ func (m *hotkeyMatcher) handleKey(vk uint32, down bool) bool {
 	m.mu.Unlock()
 	return false
 }
+

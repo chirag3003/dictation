@@ -234,3 +234,4 @@ func extractZipSafe(zipPath, dst string) error {
 	}
 	return nil
 }
+

@@ -128,3 +128,4 @@ func cmdStats() error {
 	fmt.Printf("recent latencies: %s ms (release-to-text, oldest first)\n", strings.Join(parts, ", "))
 	return nil
 }
+

@@ -18,3 +18,4 @@ func (stubInsertOS) writeClipboard(string, string) error {
 func (stubInsertOS) modifiersHeld() bool   { return false }
 func (stubInsertOS) sendPaste(bool) error  { return errors.New("windesktop: only supported on windows") }
 func (stubInsertOS) sleep(d time.Duration) { time.Sleep(d) }
+

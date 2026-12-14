@@ -31,3 +31,4 @@ type LoadConfig struct {
 // Streaming reports whether a model kind decodes audio as it arrives;
 // other kinds are segmented by voice-activity detection.
 func Streaming(kind string) bool { return kind == KindStreamingTransducer }
+

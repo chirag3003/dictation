@@ -3,3 +3,4 @@
 package llmserver
 
 func DetectGPU() GPU { return GPU{} }
+

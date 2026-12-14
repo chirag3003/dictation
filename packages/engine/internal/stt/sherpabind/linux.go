@@ -30,3 +30,4 @@ var (
 	NewVoiceActivityDetector    = sherpa.NewVoiceActivityDetector
 	DeleteVoiceActivityDetector = sherpa.DeleteVoiceActivityDetector
 )
+

@@ -12,3 +12,4 @@ func prepareChildProc(cmd *exec.Cmd) {
 }
 
 func attachChildProc(*exec.Cmd) func() { return func() {} }
+

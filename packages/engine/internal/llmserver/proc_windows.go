@@ -55,3 +55,4 @@ func attachChildProc(cmd *exec.Cmd) func() {
 	}
 	return func() { _ = windows.CloseHandle(job) }
 }
+

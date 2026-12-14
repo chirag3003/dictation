@@ -16,3 +16,4 @@ func DetectGPU() GPU {
 	}
 	return g
 }
+

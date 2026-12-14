@@ -120,3 +120,4 @@ export function reduceOverlayEvent(state: OverlayState, event: OverlayEvent): Ov
       return state;
   }
 }
+

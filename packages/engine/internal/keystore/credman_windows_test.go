@@ -55,3 +55,4 @@ func TestCredentialManagerSaveReadDelete(t *testing.T) {
 		t.Fatalf("Delete missing = %v, want nil", err)
 	}
 }
+

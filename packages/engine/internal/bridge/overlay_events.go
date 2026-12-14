@@ -74,3 +74,4 @@ func (s *Server) OverlayEvents() ipc.ServiceEvents {
 		},
 	}
 }
+

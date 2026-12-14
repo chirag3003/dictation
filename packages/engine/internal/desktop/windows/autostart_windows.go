@@ -55,3 +55,4 @@ func (win32RegStore) deleteValue(path, name string) error {
 	}
 	return err
 }
+

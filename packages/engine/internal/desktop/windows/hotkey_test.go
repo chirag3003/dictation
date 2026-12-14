@@ -94,3 +94,4 @@ func TestHotkeyMatcherChordSwallowsMainKey(t *testing.T) {
 		t.Fatalf("ups = %d, want 1", ups)
 	}
 }
+

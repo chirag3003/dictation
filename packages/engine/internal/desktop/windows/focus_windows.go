@@ -79,3 +79,4 @@ func isProcessElevated(hProc windows.Handle) bool {
 	defer token.Close()
 	return token.IsElevated()
 }
+

@@ -162,3 +162,4 @@ func TestFormatCFHTMLOffsets(t *testing.T) {
 		t.Fatalf("missing fragment markers: %q", out)
 	}
 }
+

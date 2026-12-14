@@ -168,3 +168,4 @@ func (win32CredBackend) del(target string) error {
 	}
 	return nil
 }
+

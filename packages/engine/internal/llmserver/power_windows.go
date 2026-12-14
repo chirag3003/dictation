@@ -35,3 +35,4 @@ func SystemOnACPower() bool {
 	}
 	return st.ACLineStatus != 0
 }
+

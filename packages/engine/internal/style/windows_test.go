@@ -32,3 +32,4 @@ func TestBuiltinsMatchWindowsApps(t *testing.T) {
 		})
 	}
 }
+

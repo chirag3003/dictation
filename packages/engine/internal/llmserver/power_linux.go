@@ -6,3 +6,4 @@ package llmserver
 func SystemOnACPower() bool {
 	return OnACPower("/sys/class/power_supply")
 }
+

@@ -48,3 +48,4 @@ func (a *Autostart) SetEnabled(on bool, exePath string) error {
 	cmd := fmt.Sprintf(`"%s" --background`, exePath)
 	return a.store.setString(autostartRegPath, autostartValueName, cmd)
 }
+

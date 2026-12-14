@@ -18,3 +18,4 @@ func TestWindowsOnline(t *testing.T) {
 		t.Fatal("expected Online=true fallback when probe errors")
 	}
 }
+

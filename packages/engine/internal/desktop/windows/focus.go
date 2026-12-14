@@ -43,3 +43,4 @@ func classifyTerminal(appID string) (isTerminal, isMintty bool) {
 		return false, false
 	}
 }
+

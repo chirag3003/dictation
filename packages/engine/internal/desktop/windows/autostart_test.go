@@ -49,3 +49,4 @@ func TestAutostartToggle(t *testing.T) {
 		t.Fatalf("Enabled after disable = (%v, %v), want (false, nil)", on, err)
 	}
 }
+

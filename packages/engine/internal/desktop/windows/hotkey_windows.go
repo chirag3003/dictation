@@ -186,3 +186,4 @@ func llKeyboardProc(nCode int32, wParam, lParam uintptr) uintptr {
 	r, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, lParam)
 	return r
 }
+

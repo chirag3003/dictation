@@ -33,3 +33,4 @@ func (w Windows) Online() bool {
 	r1, _, _ := procInternetGetConnected.Call(uintptr(unsafe.Pointer(&flags)), 0)
 	return r1 != 0
 }
+

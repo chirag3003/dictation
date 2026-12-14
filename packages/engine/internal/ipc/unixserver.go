@@ -1029,3 +1029,4 @@ func (s *UnixServer) dispatch(method string, raw json.RawMessage) (any, *rpcErro
 		return nil, &rpcError{Code: -32601, Message: fmt.Sprintf("unknown method %q", method)}
 	}
 }
+

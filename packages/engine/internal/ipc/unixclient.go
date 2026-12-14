@@ -566,3 +566,4 @@ func (c *UnixClient) TryStyle(styleJSON, transcript string) (text, verdict strin
 	err = c.call("TryStyle", map[string]string{"styleJson": styleJSON, "transcript": transcript}, &res)
 	return res.Text, res.Verdict, err
 }
+

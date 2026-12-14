@@ -3,3 +3,4 @@
 package llmserver
 
 func SystemOnACPower() bool { return true }
+

@@ -134,3 +134,4 @@ func TestDownloadRuntimeRejectsZipSlip(t *testing.T) {
 		t.Fatalf("expected zip-slip error, got %v", err)
 	}
 }
+

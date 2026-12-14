@@ -13,3 +13,4 @@ func RMS(samples []float32) float64 {
 	}
 	return math.Sqrt(sum / float64(len(samples)))
 }
+

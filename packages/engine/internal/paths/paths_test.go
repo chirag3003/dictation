@@ -40,3 +40,4 @@ func TestWindowsPathsUseAppDataAndLocalAppData(t *testing.T) {
 		t.Fatalf("SocketFile = %q, unexpected path", got)
 	}
 }
+

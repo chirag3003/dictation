@@ -169,3 +169,4 @@ func (w *win32InsertOS) sendPaste(useShiftInsert bool) error {
 }
 
 func (w *win32InsertOS) sleep(d time.Duration) { time.Sleep(d) }
+

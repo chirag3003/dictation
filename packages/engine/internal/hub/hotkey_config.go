@@ -39,3 +39,4 @@ func (h ConfigHotkey) Set(accel string) error {
 	}
 	return nil
 }
+
