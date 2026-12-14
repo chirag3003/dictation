@@ -59,9 +59,10 @@ install -Dm644 packaging/applications/io.github.chirag3003.Dictation.desktop "$R
 install -Dm644 packaging/udev/70-dictation-right-ctrl.rules "$ROOT/usr/share/dictation/udev/70-dictation-right-ctrl.rules"
 
 EXT=$ROOT/usr/share/gnome-shell/extensions/$UUID
+EXT_SRC=../../apps/$UUID
 install -d "$EXT/schemas"
-install -m644 extension/$UUID/metadata.json extension/$UUID/*.js extension/$UUID/stylesheet.css "$EXT/"
-install -m644 extension/$UUID/schemas/*.gschema.xml "$EXT/schemas/"
+install -m644 $EXT_SRC/metadata.json $EXT_SRC/*.js $EXT_SRC/stylesheet.css "$EXT/"
+install -m644 $EXT_SRC/schemas/*.gschema.xml "$EXT/schemas/"
 glib-compile-schemas "$EXT/schemas"
 
 sed -e "s/@VERSION@/$VERSION/" -e "s/@ARCH@/$ARCH/" packaging/deb/control.in > "$ROOT/DEBIAN/control"

@@ -2,6 +2,7 @@ name: Hub
 
 # CI for the new Hub (apps/desktop, Tauri v2) and its Go sidecar.
 #   linux:   typecheck, Vitest, Go tests, visual parity diffs, Tauri build with the sidecar
+#   bridge-smoke: the real sidecar against the real background service
 #   desktop: macOS and Windows Tauri build with a stub sidecar, to catch
 #            webview and toolchain problems on those platforms early
 
@@ -137,6 +138,58 @@ jobs:
           name: hub-linux-deb
           path: apps/desktop/src-tauri/target/release/bundle/deb/*.deb
           retention-days: 7
+
+  # Starts the real sidecar against the real background service (with the
+  # Speech model) inside the headless GNOME Shell harness, and calls every
+  # read method (issue #52). Not under `make e2e`, which needs a user systemd
+  # instance for its memory-capped scopes; the runner has none.
+  bridge-smoke:
+    name: Linux (sidecar smoke test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SPEECH_MODEL: nemotron-en-0.6b-560ms-int8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libasound2-dev \
+            gnome-shell dbus-daemon dconf-service libglib2.0-bin python3
+
+      - uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+
+      - name: Cache Go modules and build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('packages/engine/go.sum') }}
+          restore-keys: go-${{ runner.os }}-
+
+      - name: Build the service, CLI and sidecar
+        run: moon run engine:build engine:bridge
+
+      - name: Cache the Speech model
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/dictation/models
+          key: speech-model-${{ env.SPEECH_MODEL }}
+
+      - name: Download the Speech model
+        if: steps.model-cache.outputs.cache-hit != 'true'
+        working-directory: packages/engine
+        run: bin/dictation models pull "$SPEECH_MODEL"
+
+      - name: Sidecar smoke test
+        working-directory: packages/engine
+        run: dbus-run-session -- test/e2e/harness.sh test/e2e/bridge.sh
 
   # The Go sidecar is Linux-only (it links the Linux speech runtime), so these
   # jobs stage a stub in its place. The app is the real Tauri shell and webview;

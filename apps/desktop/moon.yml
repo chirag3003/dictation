@@ -91,6 +91,9 @@ tasks:
     description: Tauri CLI. Pass a subcommand, for example `moon run desktop:tauri -- dev`.
     options:
       interactive: false
+      # The utility preset skips the task in CI, where the Hub workflow
+      # needs it for `tauri build`.
+      runInCI: true
 
   cargo-check:
     command: cargo check --manifest-path src-tauri/Cargo.toml --locked

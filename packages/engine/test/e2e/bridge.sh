@@ -53,7 +53,9 @@ OUT=$W/bridge-out.jsonl
 n=$(grep -c . "$REQ")
 check "bridge: one response per request" "$(grep -c '"id"' "$OUT")" "$n"
 check "bridge: every method answered" "$(grep -c '"result"' "$OUT")" "$n"
-check "bridge: no errors" "$(grep -c '"error"' "$OUT")" 0
+# '"error":{' is a JSON-RPC error; a bare '"error"' also matches the
+# error field of every model in models.list and models.cleanupList.
+check "bridge: no errors" "$(grep -c '"error":{' "$OUT")" 0
 check "bridge: state events are pushed" "$(grep -c '"method":"event"' "$OUT" || true)" 1
 
 echo; grep -h "bridge:" "$W/bridge.log" | tail -3
