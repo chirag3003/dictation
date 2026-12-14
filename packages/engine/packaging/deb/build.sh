@@ -39,7 +39,11 @@ elif [ -z "${NO_HUB:-}" ]; then
 	go build -trimpath -tags gtk3 -o "$ROOT/usr/bin/dictation-hub" ./cmd/dictation-hub
 fi
 if [ -e "$ROOT/usr/bin/dictation-hub" ]; then
-	install -Dm644 packaging/applications/io.github.chirag3003.Dictation.Hub.desktop "$ROOT/usr/share/applications/io.github.chirag3003.Dictation.Hub.desktop"
+	# The shared launcher opens the Tauri Hub (make install); the .deb still
+	# ships the Wails Hub, so point the launcher back at it.
+	sed -e 's/^Exec=.*/Exec=dictation-hub/' -e 's/^StartupWMClass=.*/StartupWMClass=dictation-hub/' \
+		packaging/applications/io.github.chirag3003.Dictation.Hub.desktop \
+		| install -Dm644 /dev/stdin "$ROOT/usr/share/applications/io.github.chirag3003.Dictation.Hub.desktop"
 fi
 
 case "$ARCH" in

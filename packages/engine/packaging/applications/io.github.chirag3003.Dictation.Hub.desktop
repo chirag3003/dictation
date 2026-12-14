@@ -2,7 +2,7 @@
 Type=Application
 Name=Dictation
 Comment=Dictation history and settings
-Exec=dictation-hub
+Exec=dictation-desktop
 Icon=audio-input-microphone
 Categories=Utility;Accessibility;
-StartupWMClass=dictation-hub
+StartupWMClass=codes.chirag.dictation

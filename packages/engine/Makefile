@@ -7,11 +7,18 @@ EXT_DIR     ?= $(HOME)/.local/share/gnome-shell/extensions/$(EXT_UUID)
 # The extension's source lives in its own workspace project.
 EXT_SRC     := ../../apps/$(EXT_UUID)
 
-# The Hub (Wails v3) builds against GTK3 and WebKitGTK 4.1
-# (libgtk-3-dev, libwebkit2gtk-4.1-dev).
+# The legacy Hub (Wails v3) builds against GTK3 and WebKitGTK 4.1
+# (libgtk-3-dev, libwebkit2gtk-4.1-dev). It is no longer installed.
 HUB_TAGS := gtk3
 
-.PHONY: build bridge hub test e2e eval vet install install-extension uninstall clean deb llama
+# The Hub (Tauri, ADR 0008): apps/desktop, built through moon, which
+# provides node, pnpm and rust. It needs the same GTK3 and WebKitGTK 4.1
+# development packages, plus librsvg2-dev, libssl-dev and libxdo-dev.
+MOON        ?= moon
+DESKTOP_DIR := ../../apps/desktop
+DESKTOP_BIN := $(DESKTOP_DIR)/src-tauri/target/release/dictation-desktop
+
+.PHONY: build bridge hub desktop test e2e eval vet install install-extension uninstall clean deb llama
 
 build:
 	go build -o bin/dictation ./cmd/dictation
@@ -22,6 +29,13 @@ bridge:
 
 hub:
 	go build -tags $(HUB_TAGS) -o bin/dictation-hub ./cmd/dictation-hub
+
+# The Tauri Hub's release binary. desktop:sidecar builds the Go bridge and
+# stages it for tauri-build; the bridge is installed next to the Hub, where
+# Tauri looks for its sidecar.
+desktop:
+	cd ../.. && $(MOON) run desktop:sidecar
+	cd ../.. && $(MOON) run desktop:tauri -- build --no-bundle
 
 test:
 	go test -race ./...
@@ -51,10 +65,12 @@ vet:
 
 # Local install for the current user. The binaries find the sherpa-onnx
 # shared libraries in the Go module cache through their rpath.
-install: build hub
+install: build desktop
 	install -Dm755 bin/dictation $(PREFIX_BIN)/dictation
 	install -Dm755 bin/dictationd $(PREFIX_BIN)/dictationd
-	install -Dm755 bin/dictation-hub $(PREFIX_BIN)/dictation-hub
+	install -Dm755 $(DESKTOP_BIN) $(PREFIX_BIN)/dictation-desktop
+	install -Dm755 bin/dictation-hub-bridge $(PREFIX_BIN)/dictation-hub-bridge
+	rm -f $(PREFIX_BIN)/dictation-hub
 	@[ -e $(PREFIX_BIN)/llama-server-vulkan ] || echo "note: no llama-server for the Cleanup LLM; run: make llama"
 	install -Dm644 packaging/systemd/dictationd.service $(SYSTEMD_DIR)/dictationd.service
 	install -Dm644 packaging/dbus/io.github.chirag3003.Dictation.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service
@@ -95,7 +111,7 @@ install-extension:
 
 uninstall:
 	-systemctl --user disable --now dictationd.service
-	rm -f $(PREFIX_BIN)/dictation $(PREFIX_BIN)/dictationd $(PREFIX_BIN)/dictation-hub
+	rm -f $(PREFIX_BIN)/dictation $(PREFIX_BIN)/dictationd $(PREFIX_BIN)/dictation-desktop $(PREFIX_BIN)/dictation-hub-bridge $(PREFIX_BIN)/dictation-hub
 	-gnome-extensions disable $(EXT_UUID)
 	rm -rf $(EXT_DIR)
 	rm -f $(SYSTEMD_DIR)/dictationd.service $(DBUS_DIR)/io.github.chirag3003.Dictation.service $(APPS_DIR)/io.github.chirag3003.Dictation.desktop $(APPS_DIR)/io.github.chirag3003.Dictation.Hub.desktop
